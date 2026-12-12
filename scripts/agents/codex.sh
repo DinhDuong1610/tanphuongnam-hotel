@@ -11,7 +11,7 @@ LOG="$REPO/.agents/logs/$TASK.log"
 mkdir -p "$REPO/.agents/logs" "$REPO/.agents/outbox"
 [ -d "$WT" ] || { echo "Worktree $WT missing (create it first)"; exit 2; }
 
-MODE=(-s workspace-write)
+MODE=(-s workspace-write -c sandbox_workspace_write.network_access=true)
 [ "${CODEX_BYPASS:-0}" = "1" ] && MODE=(--dangerously-bypass-approvals-and-sandbox)
 
 HEADER="You are the BACKEND engineer of the Tan Phuong Nam Hotel project. The PM/Lead (Claude) assigns you task $TASK.
