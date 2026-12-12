@@ -1,0 +1,25 @@
+# DECISIONS (đã chốt — không bàn lại)
+
+## 2026-12-13 — Phạm vi hệ thống mới (người dùng chốt)
+1. **Chỉ xây phần Lễ tân** (Front office) của PMS cũ. Không làm phần Quản trị (admin) và Nhà hàng.
+2. **Bỏ** phiếu dịch vụ, minibar, giặt là, hỏng đồ và các báo cáo liên quan (doanh thu dịch vụ, doanh thu minibar, tổng hợp minibar), vì khách sạn đã ngưng kinh doanh các dịch vụ này.
+3. **Không có website cho khách tự đặt phòng** (không làm booking engine).
+4. Danh mục **hạng phòng, giá phòng, danh sách phòng** và các danh mục khác: hardcode hoặc cấu hình sẵn (seed) giống hệt hệ thống cũ, vì khách sạn không thay đổi.
+5. **Có chuyển dữ liệu cũ** sang hệ thống mới. Rất quan trọng, nhưng chỉ làm **sau khi** hệ thống mới hoàn thiện ở mức cơ bản. Do đó schema mới phải giữ được các khóa/mã cũ (mã đặt phòng `B…`/`W…`, mã CO bill, số hóa đơn) để import về sau.
+6. **Giá phòng thay đổi theo mùa** → cần bảng giá theo mùa (hạng phòng × khoảng ngày), seed giống hệ thống cũ.
+7. **Phải khai báo lưu trú với công an** → hồ sơ khách cần đủ trường theo mẫu khai báo; có chức năng xuất danh sách khai báo.
+8. **Chưa làm hóa đơn điện tử.** Thay vào đó làm **đầy đủ báo cáo** (tất cả báo cáo lễ tân của hệ thống cũ, trừ các báo cáo dịch vụ/minibar đã bỏ), có xuất file.
+9. **Không tách quyền** Lễ tân / Quản lý: mọi tài khoản cùng một quyền (vẫn có đăng nhập và nhật ký thao tác theo từng người).
+10. **Giữ phòng ảo 9000, 9001** (hạng DOOM) như hệ thống cũ.
+## 2026-12-13 (tối) — Cắt phạm vi (khách hàng chốt, thay thế các mục liên quan ở trên)
+13. **Không có AI** trong hệ thống: bỏ toàn bộ AI-1 → AI-5 (quét giấy tờ, trợ lý hỏi đáp, đọc email OTA, tóm tắt ngày, gợi ý giá). Codex chỉ còn vai backend + test.
+14. **Bỏ popup "Danh sách chưa check-out"** khi mở Tiền sảnh.
+15. **Chưa làm giá theo mùa** (thay mục #6). Thay vào đó, **lễ tân tự sửa giá của từng hạng phòng** (giá công bố VND/USD) trên giao diện; giá mới áp dụng cho các đặt phòng tạo sau khi sửa. Vẫn sửa được giá riêng cho từng đặt phòng như hệ thống cũ.
+16. **Bỏ nhật ký thao tác** (màn hình tra cứu và bảng audit log). Chứng từ tài chính vẫn lưu người tạo, người hủy và thời điểm (BR-05).
+17. **Bỏ kiểm toán đêm (night audit).** Trạng thái No-show do lễ tân đánh dấu bằng tay.
+12. **Stack:** Next.js (App Router) + TypeScript + PostgreSQL + Prisma; Tailwind CSS; Postgres chạy bằng Docker Compose. (chốt 2026-12-13)
+11. **Cách lấy dữ liệu cũ:** bắt request của web cũ và đọc response (gọi lại các endpoint mà giao diện web cũ dùng, với phiên đăng nhập của người dùng). Thực hiện ở giai đoạn 2.
+
+## 2026-12-13 04:28 — Khách hàng DUYỆT bộ thiết kế v0.2 ("Duyệt, bắt đầu")
+18. Duyệt `docs/design/01–04` v0.2, gồm kiến trúc tách `apps/web` (Next.js) + `apps/api` (NestJS) và "app" = PWA (mặc định trong thiết kế). **Đồng hồ 100 giờ bắt đầu lúc 2026-12-13 04:28.**
+19. Postgres dev chạy cổng host **5544** (tránh đụng container của dự án khác trên máy).

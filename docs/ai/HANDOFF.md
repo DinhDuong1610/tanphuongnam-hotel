@@ -1,0 +1,30 @@
+# HANDOFF
+
+## Đã làm (2026-12-12)
+- Tạo skill dự án `.claude/skills/scan-web` (quy trình quét web cũ, chỉ đọc).
+- Quét đợt 1 hệ thống cũ One Hotel PMS (`gialinh.onehotelonline.com`) bằng tài khoản lễ tân → tài liệu trong `docs/legacy/` (tổng quan, sitemap, module đặt phòng, data model, luồng nghiệp vụ, gaps).
+
+- 2026-12-13: chốt phạm vi (DECISIONS #1–#11); lấy danh sách phòng; quét kết quả báo cáo SSRS; dò giá theo tháng (form đặt phòng trả cùng giá cho mọi tháng năm 2027, nên giá mùa nằm ở admin hoặc do lễ tân nhập tay); cập nhật đề xuất kiến trúc.
+
+## Còn lại
+- Quét menu Quản trị và Quản lý nhà hàng (cần tài khoản admin).
+- Mở các form chi tiết: phiếu dịch vụ/minibar/giặt là/hỏng đồ, phiếu chi, đặt cọc, thanh toán/CO bill, chuyển phòng, chuyển thanh toán; các mẫu in.
+- Bấm "Xem" trên các báo cáo in để lấy cột kết quả.
+- Chốt danh sách tính năng mới, rồi đề xuất kiến trúc vào `docs/ai/DECISIONS.md`.
+
+## Vướng
+- Tài khoản hiện tại không thấy menu Quản trị và Quản lý nhà hàng.
+
+## Cách tiếp tục
+- Dùng skill `scan-web` với Claude in Chrome; web cũ phải đang đăng nhập trong Chrome.
+
+## 2026-12-13 (chiều) — Chuẩn bị điều phối 3 AI
+- Khách hàng giao: Claude = PM nghiệm thu + Lead/BA điều phối; Codex = backend + AI + test; Gemini (Antigravity, không dùng Gemini CLI) = frontend + test; mục tiêu 100 giờ.
+- Kênh đã kiểm thử: `codex exec` (Codex 0.172, cờ `-s workspace-write`; `--full-auto` không còn) và Antigravity `agentapi` (`~/.gemini/antigravity/bin/agentapi.bat`, env lấy từ `daemon/hub_*.json`), kết quả trả qua `.agents/outbox/`.
+- Quét thêm: màn hình thanh toán, phiếu chi (`docs/legacy/modules/payment.md`).
+- Viết bộ thiết kế `docs/design/00–04`, context agent, template, script `scripts/agents/{gemini.ps1,codex.sh}`, skill dispatch/review/pm-acceptance.
+- **Đang chờ khách hàng duyệt + trả lời `docs/ai/QUESTIONS.md` mục 1–5. Chưa viết code, chưa push GitHub.**
+- 2026-12-13 (tối): khách hàng cắt phạm vi (DECISIONS #13–#17): bỏ AI, popup chưa check-out, giá theo mùa (thay bằng lễ tân sửa giá hạng phòng), nhật ký thao tác, night audit. Thiết kế nâng lên v0.2; kế hoạch còn 5 mốc (M0–M4), 28 task.
+
+## 2026-12-13 04:28 — BẮT ĐẦU TRIỂN KHAI (giờ 0)
+- Đang làm M0. Figma chưa có link → FE-01 dùng design tokens tạm, sẽ khớp Figma khi khách gửi.

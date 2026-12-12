@@ -1,0 +1,34 @@
+name: CI
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: tpn
+          POSTGRES_PASSWORD: tpn_dev_password
+          POSTGRES_DB: tpn_test
+        ports: ["5544:5432"]
+        options: >-
+          --health-cmd "pg_isready -U tpn" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://tpn:tpn_dev_password@localhost:5544/tpn_test
+      TEST_DATABASE_URL: postgresql://tpn:tpn_dev_password@localhost:5544/tpn_test
+      TZ: Asia/Ho_Chi_Minh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: PGPASSWORD=tpn_dev_password psql -h localhost -p 5544 -U tpn -d tpn_test -c "CREATE EXTENSION IF NOT EXISTS btree_gist"
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test

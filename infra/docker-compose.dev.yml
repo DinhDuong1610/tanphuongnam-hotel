@@ -1,0 +1,21 @@
+name: tpn-dev
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tpn
+      POSTGRES_PASSWORD: tpn_dev_password
+      POSTGRES_DB: tpn
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "5544:5432"
+    volumes:
+      - tpn_pgdata:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tpn -d tpn"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  tpn_pgdata:

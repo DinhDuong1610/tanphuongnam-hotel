@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.next/
+out/
+coverage/
+.turbo/
+*.log
+.env
+.env.*
+!.env.example
+playwright-report/
+test-results/
+.DS_Store
+# agent runtime state (tasks and outbox are tracked)
+.agents/state/
+.agents/logs/
