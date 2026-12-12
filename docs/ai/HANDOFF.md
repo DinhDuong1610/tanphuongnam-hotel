@@ -31,3 +31,9 @@
 - Giờ ~1.6: BE-01, FE-01 ACCEPT và merge vào develop (develop xanh 16/16 task turbo). Đang chạy BE-02 (Codex), FE-02 (Gemini). Ảnh FE-01 ở `docs/reports/M0/`.
 - Lưu ý chạy local: cần `apps/api/.env` (copy từ `.env.example`), vì `prisma generate` đọc DATABASE_URL.
 - Sửa `scripts/agents/codex.sh`: thêm `--add-dir $REPO/.git` để Codex tự commit được trong worktree.
+
+## 2026-12-13 ~07:05 (giờ ~2.6) — TẠM DỪNG theo yêu cầu khách hàng
+- Đã merge vào develop: PM-01, BE-01, BE-02, FE-01, FE-02 (develop xanh 16/16 task turbo, đã push).
+- **Đang chạy dở khi dừng:** BE-03 (Codex, worktree `../tanphuongnam-wt/BE-03`, log `.agents/logs/BE-03.log`). Để Codex chạy hết; khi tiếp tục: đọc `.agents/outbox/BE-03.md` → skill review-task (Lead commit thay nếu sandbox chặn git).
+- **Việc tiếp theo khi khách bảo tiếp tục:** (1) review BE-03; (2) PM-02 nghiệm thu M0: `npm run db:up`, `npm run dev -w @tpn/api` + `npm run dev -w @tpn/web` (không bật mock), đăng nhập `minh`/`ChangeMe@123` → đổi mật khẩu → shell; chụp ảnh vào `docs/reports/M0/`, viết README, gửi khách, merge develop → main, tag m0; (3) viết + giao FE-03 (Tiền sảnh) cho Gemini và BE-04 (Board API) cho Codex.
+- Ghi chú: merge nào cũng hay xung đột `package-lock.json` → `git checkout --theirs package-lock.json && npm install` rồi commit.

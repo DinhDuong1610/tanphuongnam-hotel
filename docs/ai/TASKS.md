@@ -16,5 +16,7 @@
 | BE-01 | Codex | DONE (giờ ~1.3) — 31 bảng, exclusion constraint, seed, 18 test |
 | BE-02 | Codex | DONE (giờ ~2.3) — NestJS, auth cookie, khóa 5 lần sai, code sequence, 42+17 test |
 | FE-01 | Gemini | DONE (giờ ~0.9) — @tpn/ui, /dev/ui, Vitest+Playwright |
-| FE-02 | Gemini | IN_PROGRESS (giao giờ ~1.6, conversation d3f586af) |
+| FE-02 | Gemini | DONE (giờ ~2.6) — shell, login, i18n, PWA, MSW, 14 test + 4 e2e |
+| BE-03 | Codex | IN_PROGRESS (giao giờ ~2.4) |
+| PM-02 | Claude-PM | TODO — nghiệm thu M0 (chạy web + API thật, chụp ảnh) |
 | … M1–M4 | | TODO |
