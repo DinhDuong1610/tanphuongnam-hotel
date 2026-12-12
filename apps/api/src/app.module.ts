@@ -1,0 +1,77 @@
+import { Inject } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  Module,
+  ServiceUnavailableException,
+} from "@nestjs/common";
+import { ConfigModule } from "@nestjs/config";
+import { APP_FILTER, APP_GUARD } from "@nestjs/core";
+import { ThrottlerModule } from "@nestjs/throttler";
+import { LoggerModule } from "nestjs-pino";
+import { AuthController } from "./auth/auth.controller";
+import { AuthGuard, Public } from "./auth/auth.guard";
+import { AuthService } from "./auth/auth.service";
+import { CodeSequenceService } from "./code-sequence.service";
+import { ApiExceptionFilter } from "./common/errors";
+import { PrismaModule, PrismaService } from "./prisma.module";
+import { ApiOkResponse } from "@nestjs/swagger";
+import { environmentSchema } from "./config";
+import { httpLoggerOptions } from "./logging";
+import { CatalogController } from "./catalog/catalog.controller";
+import { CatalogService } from "./catalog/catalog.service";
+import { PricingController } from "./pricing/pricing.controller";
+import { PricingService } from "./pricing/pricing.service";
+
+@Controller("health")
+class HealthController {
+  constructor(@Inject(PrismaService) private readonly db: PrismaService) {}
+  @Public()
+  @Get()
+  @ApiOkResponse({
+    schema: {
+      type: "object",
+      required: ["status", "db"],
+      properties: {
+        status: { type: "string", enum: ["ok"] },
+        db: { type: "string", enum: ["ok"] },
+      },
+    },
+  })
+  async health() {
+    try {
+      await this.db.$queryRaw`SELECT 1`;
+    } catch {
+      throw new ServiceUnavailableException();
+    }
+    return { status: "ok", db: "ok" };
+  }
+}
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validate: (env) => ({ ...env, ...environmentSchema.parse(env) }),
+    }),
+    LoggerModule.forRoot({ pinoHttp: httpLoggerOptions }),
+    PrismaModule,
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
+  ],
+  controllers: [
+    AuthController,
+    HealthController,
+    CatalogController,
+    PricingController,
+  ],
+  providers: [
+    AuthService,
+    CodeSequenceService,
+    CatalogService,
+    PricingService,
+    { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_FILTER, useClass: ApiExceptionFilter },
+  ],
+  exports: [CodeSequenceService, PricingService],
+})
+export class AppModule {}

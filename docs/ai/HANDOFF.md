@@ -28,3 +28,20 @@
 
 ## 2026-12-13 04:28 — BẮT ĐẦU TRIỂN KHAI (giờ 0)
 - Đang làm M0. Figma chưa có link → FE-01 dùng design tokens tạm, sẽ khớp Figma khi khách gửi.
+- Giờ ~1.6: BE-01, FE-01 ACCEPT và merge vào develop (develop xanh 16/16 task turbo). Đang chạy BE-02 (Codex), FE-02 (Gemini). Ảnh FE-01 ở `docs/reports/M0/`.
+- Lưu ý chạy local: cần `apps/api/.env` (copy từ `.env.example`), vì `prisma generate` đọc DATABASE_URL.
+- Sửa `scripts/agents/codex.sh`: thêm `--add-dir $REPO/.git` để Codex tự commit được trong worktree.
+
+## 2026-12-13 ~07:05 (giờ ~2.6) — TẠM DỪNG theo yêu cầu khách hàng
+- Đã merge vào develop: PM-01, BE-01, BE-02, FE-01, FE-02 (develop xanh 16/16 task turbo, đã push).
+- **Đang chạy dở khi dừng:** BE-03 (Codex, worktree `../tanphuongnam-wt/BE-03`, log `.agents/logs/BE-03.log`). Để Codex chạy hết; khi tiếp tục: đọc `.agents/outbox/BE-03.md` → skill review-task (Lead commit thay nếu sandbox chặn git).
+- **Việc tiếp theo khi khách bảo tiếp tục:** (1) review BE-03; (2) PM-02 nghiệm thu M0: `npm run db:up`, `npm run dev -w @tpn/api` + `npm run dev -w @tpn/web` (không bật mock), đăng nhập `minh`/`ChangeMe@123` → đổi mật khẩu → shell; chụp ảnh vào `docs/reports/M0/`, viết README, gửi khách, merge develop → main, tag m0; (3) viết + giao FE-03 (Tiền sảnh) cho Gemini và BE-04 (Board API) cho Codex.
+- Ghi chú: merge nào cũng hay xung đột `package-lock.json` → `git checkout --theirs package-lock.json && npm install` rồi commit.
+
+## 2026-12-13 ~07:30 (giờ ~3.3) — TIẾP TỤC SAU TẠM DỪNG
+- **BE-03 ACCEPT**: tự chạy lại lint/typecheck/98 unit/45 e2e đều xanh trong worktree; Lead commit thay Codex (`ea5d413`), merge `develop` (`36f0c64`), push. Báo cáo đã cất vào `.agents/outbox/done/BE-03.md`.
+- **M0 nghiệm thu (PM-02)**: chạy API + web thật (không mock), đăng nhập/đổi mật khẩu/đăng xuất thật, chụp 8 ảnh vào `docs/reports/M0/`, viết `README.md`. Kết luận M0 ĐẠT (Figma còn thiếu link → tokens tạm).
+- **Đang chạy:** BE-04 (Codex, board API) worktree `../tanphuongnam-wt/BE-04`; FE-03 (Gemini, Tiền sảnh) worktree `../tanphuongnam-wt/FE-03`. Task: `.agents/tasks/BE-04.md`, `FE-03.md`.
+- **Khi có báo cáo:** chạy skill `review-task` cho từng task. BE-04 cần Postgres; FE-03 cần `NEXT_PUBLIC_API_MOCKING=enabled` khi tự dựng app để xem.
+- **Việc tiếp theo:** BE-05 (Reservation API — dùng `PricingService.calculate`, xem README BE-03), FE-04 (form đặt lẻ), FE-05 (đoàn + Giá phòng). PM-03 ráp FE↔BE thật, e2e "đặt phòng".
+- **Lưu ý môi trường:** Chrome extension không kết nối được (OAuth lệch tài khoản) → dùng Playwright script `.agents/tools/m0-screenshots.mjs` để chụp nghiệm thu. Worktree `../tanphuongnam-wt/BE-03` còn sót (xóa bị chặn bởi chính sách) — có thể xóa tay bằng `git worktree remove ../tanphuongnam-wt/BE-03 --force`.

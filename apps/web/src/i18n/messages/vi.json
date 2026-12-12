@@ -1,0 +1,181 @@
+{
+  "app": {
+    "hotelName": "Tân Phương Nam Hotel",
+    "shortName": "TPN Lễ tân",
+    "subtitle": "Hệ thống quản lý lễ tân & thu ngân",
+    "location": "Đà Nẵng · 44 phòng",
+    "loadingSession": "Đang tải phiên làm việc...",
+    "mockHint": "Chế độ mô phỏng (MSW): minh / ChangeMe@123 (hoặc huyen để thử đổi mật khẩu lần đầu)"
+  },
+  "common": {
+    "home": "Trang chủ",
+    "language": "Ngôn ngữ",
+    "vietnamese": "Tiếng Việt",
+    "english": "English",
+    "switchToEn": "Chuyển sang tiếng Anh",
+    "switchToVi": "Chuyển sang tiếng Việt",
+    "cancel": "Hủy",
+    "backToFrontdesk": "Về sơ đồ Tiền sảnh",
+    "inDevelopmentBadge": "Đang phát triển",
+    "milestoneLabel": "Mốc triển khai",
+    "routeLabel": "Đường dẫn",
+    "loading": "Đang tải...",
+    "catalogSummaryTitle": "Danh mục hệ thống đã sẵn sàng",
+    "catalogSummaryDesc": "Dữ liệu danh mục được nạp và kiểm tra bằng zod schema từ @tpn/contracts.",
+    "catalogRoomClassesCount": "{count} hạng phòng",
+    "catalogRoomsCount": "{count} phòng ({realCount} phòng thật, {virtualCount} phòng ảo)",
+    "catalogCompaniesCount": "{count} công ty / nguồn khách",
+    "catalogPaymentMethodsCount": "{count} phương thức thanh toán",
+    "colCode": "Mã hạng",
+    "colName": "Tên hạng phòng",
+    "colRackRateVnd": "Giá công bố (VNĐ)",
+    "colRackRateUsd": "Giá (USD)",
+    "colStdPersons": "Số người chuẩn"
+  },
+  "nav": {
+    "openMenu": "Mở menu điều hướng",
+    "closeMenu": "Đóng menu điều hướng",
+    "navigationTitle": "Điều hướng lễ tân",
+    "userMenuLabel": "Tài khoản nhân viên",
+    "changePassword": "Đổi mật khẩu",
+    "logout": "Đăng xuất",
+    "loggingOut": "Đang đăng xuất...",
+    "mustChangePasswordNotice": "Bạn cần đổi mật khẩu mặc định trước khi truy cập các chức năng khác.",
+    "groups": {
+      "hotel": "Quản lý khách sạn",
+      "reservations": "Quản lý đặt phòng",
+      "payments": "Quản lý thanh toán",
+      "residence": "Khai báo lưu trú",
+      "reports": "Báo cáo"
+    },
+    "items": {
+      "frontdesk": "Tiền sảnh",
+      "housekeeping": "Buồng phòng",
+      "newIndividual": "Tạo đặt phòng lẻ",
+      "newGroup": "Tạo đặt phòng đoàn",
+      "reservations": "Tìm kiếm đặt phòng",
+      "availability": "Tìm phòng trống",
+      "checkIn": "Check-in",
+      "checkOut": "Check-out",
+      "rates": "Giá phòng",
+      "invoices": "Danh sách thanh toán",
+      "deposits": "Đặt cọc",
+      "vouchers": "Phiếu chi",
+      "residence": "Khai báo lưu trú",
+      "reports": "Báo cáo"
+    }
+  },
+  "auth": {
+    "loginTitle": "Đăng nhập hệ thống",
+    "loginSubtitle": "Dành cho nhân viên lễ tân và thu ngân Tân Phương Nam Hotel",
+    "usernameLabel": "Tên đăng nhập",
+    "usernamePlaceholder": "Nhập tên đăng nhập (ví dụ: minh)",
+    "passwordLabel": "Mật khẩu",
+    "passwordPlaceholder": "Nhập mật khẩu",
+    "showPassword": "Hiện mật khẩu",
+    "hidePassword": "Ẩn mật khẩu",
+    "loginSubmit": "Đăng nhập",
+    "loggingIn": "Đang đăng nhập...",
+    "validation": {
+      "usernameRequired": "Vui lòng nhập tên đăng nhập.",
+      "passwordRequired": "Vui lòng nhập mật khẩu.",
+      "currentPasswordRequired": "Vui lòng nhập mật khẩu hiện tại.",
+      "newPasswordMin": "Mật khẩu mới phải có ít nhất 8 ký tự.",
+      "newPasswordMax": "Mật khẩu mới tối đa 128 ký tự.",
+      "confirmPasswordMismatch": "Xác nhận mật khẩu chưa khớp."
+    },
+    "errors": {
+      "invalidCredentials": "Tên đăng nhập hoặc mật khẩu không đúng.",
+      "accountLocked": "Tài khoản tạm thời bị khóa do nhập sai nhiều lần. Vui lòng thử lại sau hoặc liên hệ quản trị kỹ thuật.",
+      "rateLimited": "Quá nhiều lần thử đăng nhập. Vui lòng chờ một lát rồi thử lại.",
+      "network": "Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng.",
+      "generic": "Đăng nhập thất bại. Vui lòng thử lại."
+    },
+    "changePassword": {
+      "title": "Đổi mật khẩu tài khoản",
+      "description": "Cập nhật mật khẩu đăng nhập cá nhân để bảo mật hệ thống lễ tân.",
+      "forcedNoticeTitle": "Yêu cầu đổi mật khẩu lần đầu",
+      "forcedNoticeBody": "Tài khoản của bạn đang dùng mật khẩu khởi tạo. Vui lòng đặt mật khẩu mới (tối thiểu 8 ký tự) để tiếp tục làm việc.",
+      "currentPasswordLabel": "Mật khẩu hiện tại",
+      "currentPasswordPlaceholder": "Nhập mật khẩu hiện tại",
+      "newPasswordLabel": "Mật khẩu mới",
+      "newPasswordPlaceholder": "Ít nhất 8 ký tự",
+      "newPasswordHint": "Mật khẩu mới tối thiểu 8 ký tự, nên kết hợp chữ hoa, chữ thường và số.",
+      "confirmPasswordLabel": "Xác nhận mật khẩu mới",
+      "confirmPasswordPlaceholder": "Nhập lại mật khẩu mới",
+      "submit": "Lưu mật khẩu mới",
+      "submitting": "Đang cập nhật...",
+      "successToast": "Đổi mật khẩu thành công.",
+      "errorWrongCurrent": "Mật khẩu hiện tại không đúng.",
+      "errorGeneric": "Không thể đổi mật khẩu. Vui lòng thử lại."
+    }
+  },
+  "pages": {
+    "placeholderTitle": "Màn hình đang được phát triển",
+    "placeholderHint": "Khung giao diện và phân quyền phiên đăng nhập đã sẵn sàng. Chức năng chi tiết sẽ được triển khai ở mốc tiếp theo theo kế hoạch dự án.",
+    "frontdesk": {
+      "title": "Tiền sảnh",
+      "description": "Sơ đồ Gantt 44 phòng theo ngày (2 tuần / 3 tuần / tháng), bộ đếm trạng thái và thao tác nhanh lễ tân."
+    },
+    "housekeeping": {
+      "title": "Buồng phòng",
+      "description": "Theo dõi trạng thái sạch/bẩn/đang dọn/sửa chữa/khóa của từng phòng và thao tác theo tầng."
+    },
+    "newIndividual": {
+      "title": "Tạo đặt phòng khách lẻ",
+      "description": "Tạo đặt phòng mã W, chọn hạng phòng/phòng trống, nhập danh sách khách và thông tin giá."
+    },
+    "newGroup": {
+      "title": "Tạo đặt phòng đoàn",
+      "description": "Tạo đặt phòng đoàn mã B theo số lượng hạng phòng, gán phòng tự động và in đăng ký."
+    },
+    "reservations": {
+      "title": "Tìm kiếm đặt phòng",
+      "description": "Tra cứu đặt phòng theo ngày đến/đi, mã đặt phòng, mã đoàn, tên khách và gán phòng."
+    },
+    "reservationDetail": {
+      "title": "Chi tiết đặt phòng",
+      "description": "Xem và cập nhật thông tin đặt phòng, gán phòng, khách lưu trú và thanh toán."
+    },
+    "folio": {
+      "title": "Thanh toán / CO Bill",
+      "description": "Quản lý tiền phòng theo đêm, đặt cọc đối trừ, thanh toán đa tiền tệ VNĐ/USD và in hóa đơn."
+    },
+    "availability": {
+      "title": "Tìm phòng trống",
+      "description": "Kiểm tra nhanh số lượng phòng trống theo hạng phòng và khoảng ngày lưu trú."
+    },
+    "checkIn": {
+      "title": "Quản lý Check-in",
+      "description": "Danh sách khách dự kiến đến trong ngày và hỗ trợ check-in nhiều phòng cùng lúc."
+    },
+    "checkOut": {
+      "title": "Quản lý Check-out",
+      "description": "Danh sách khách dự kiến đi, kiểm tra công nợ còn lại và hoàn tất trả phòng."
+    },
+    "rates": {
+      "title": "Giá phòng (9 hạng phòng)",
+      "description": "Xem và cập nhật giá công bố VNĐ/USD của 9 hạng phòng áp dụng cho đặt phòng mới."
+    },
+    "invoices": {
+      "title": "Danh sách thanh toán",
+      "description": "Tra cứu chứng từ CO Bill, lọc theo ngày thanh toán, công ty, hình thức và in lại."
+    },
+    "deposits": {
+      "title": "Đặt cọc",
+      "description": "Quản lý phiếu thu cọc, hoàn trả cọc và hủy phiếu cọc theo đặt phòng."
+    },
+    "vouchers": {
+      "title": "Phiếu chi",
+      "description": "Lập, tra cứu và in phiếu chi theo 21 lý do chi quy định của khách sạn."
+    },
+    "residence": {
+      "title": "Khai báo lưu trú",
+      "description": "Kiểm tra thiếu thông tin khách Việt Nam/nước ngoài, xuất file khai báo công an và đánh dấu đã nộp."
+    },
+    "reports": {
+      "title": "Báo cáo lễ tân & thu ngân",
+      "description": "Tổng hợp 9 báo cáo vận hành, xem trực tiếp, in khổ A4 và xuất Excel/PDF."
+    }
+  }
+}

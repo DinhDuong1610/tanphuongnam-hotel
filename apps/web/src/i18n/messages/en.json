@@ -1,0 +1,181 @@
+{
+  "app": {
+    "hotelName": "Tân Phương Nam Hotel",
+    "shortName": "TPN Front Desk",
+    "subtitle": "Front Desk & Cashier Management System",
+    "location": "Da Nang · 44 rooms",
+    "loadingSession": "Loading session...",
+    "mockHint": "Mock mode (MSW): minh / ChangeMe@123 (or huyen for first-login password change)"
+  },
+  "common": {
+    "home": "Home",
+    "language": "Language",
+    "vietnamese": "Tiếng Việt",
+    "english": "English",
+    "switchToEn": "Switch to English",
+    "switchToVi": "Switch to Vietnamese",
+    "cancel": "Cancel",
+    "backToFrontdesk": "Back to Front Desk",
+    "inDevelopmentBadge": "In development",
+    "milestoneLabel": "Target milestone",
+    "routeLabel": "Route",
+    "loading": "Loading...",
+    "catalogSummaryTitle": "System catalog ready",
+    "catalogSummaryDesc": "Master catalog data fetched and validated against zod schemas from @tpn/contracts.",
+    "catalogRoomClassesCount": "{count} room classes",
+    "catalogRoomsCount": "{count} rooms ({realCount} physical, {virtualCount} virtual)",
+    "catalogCompaniesCount": "{count} companies / sources",
+    "catalogPaymentMethodsCount": "{count} payment methods",
+    "colCode": "Class code",
+    "colName": "Room class",
+    "colRackRateVnd": "Rack rate (VND)",
+    "colRackRateUsd": "Rate (USD)",
+    "colStdPersons": "Std. guests"
+  },
+  "nav": {
+    "openMenu": "Open navigation menu",
+    "closeMenu": "Close navigation menu",
+    "navigationTitle": "Front Desk Navigation",
+    "userMenuLabel": "Staff account",
+    "changePassword": "Change password",
+    "logout": "Sign out",
+    "loggingOut": "Signing out...",
+    "mustChangePasswordNotice": "You must change your default password before accessing other screens.",
+    "groups": {
+      "hotel": "Hotel Management",
+      "reservations": "Reservations",
+      "payments": "Cashier & Billing",
+      "residence": "Residence Declaration",
+      "reports": "Reports"
+    },
+    "items": {
+      "frontdesk": "Front Desk",
+      "housekeeping": "Housekeeping",
+      "newIndividual": "New Individual Booking",
+      "newGroup": "New Group Booking",
+      "reservations": "Search Reservations",
+      "availability": "Room Availability",
+      "checkIn": "Check-in",
+      "checkOut": "Check-out",
+      "rates": "Room Rates",
+      "invoices": "Invoices",
+      "deposits": "Deposits",
+      "vouchers": "Payment Vouchers",
+      "residence": "Residence Declaration",
+      "reports": "Reports"
+    }
+  },
+  "auth": {
+    "loginTitle": "Staff Sign In",
+    "loginSubtitle": "Front desk & cashier portal for Tan Phuong Nam Hotel",
+    "usernameLabel": "Username",
+    "usernamePlaceholder": "Enter username (e.g. minh)",
+    "passwordLabel": "Password",
+    "passwordPlaceholder": "Enter password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "loginSubmit": "Sign in",
+    "loggingIn": "Signing in...",
+    "validation": {
+      "usernameRequired": "Please enter your username.",
+      "passwordRequired": "Please enter your password.",
+      "currentPasswordRequired": "Please enter your current password.",
+      "newPasswordMin": "New password must be at least 8 characters.",
+      "newPasswordMax": "New password must be at most 128 characters.",
+      "confirmPasswordMismatch": "Password confirmation does not match."
+    },
+    "errors": {
+      "invalidCredentials": "Incorrect username or password.",
+      "accountLocked": "Your account is temporarily locked after too many failed attempts. Please try again later or contact support.",
+      "rateLimited": "Too many sign-in attempts. Please wait a moment and try again.",
+      "network": "Unable to reach the server. Please check your connection.",
+      "generic": "Sign-in failed. Please try again."
+    },
+    "changePassword": {
+      "title": "Change Password",
+      "description": "Update your staff sign-in password to keep front-desk access secure.",
+      "forcedNoticeTitle": "Password change required",
+      "forcedNoticeBody": "Your account is using a temporary password. Please set a new password (minimum 8 characters) to continue.",
+      "currentPasswordLabel": "Current password",
+      "currentPasswordPlaceholder": "Enter current password",
+      "newPasswordLabel": "New password",
+      "newPasswordPlaceholder": "Minimum 8 characters",
+      "newPasswordHint": "Use at least 8 characters with a mix of letters and numbers.",
+      "confirmPasswordLabel": "Confirm new password",
+      "confirmPasswordPlaceholder": "Re-enter new password",
+      "submit": "Update password",
+      "submitting": "Updating...",
+      "successToast": "Password updated successfully.",
+      "errorWrongCurrent": "Current password is incorrect.",
+      "errorGeneric": "Could not update password. Please try again."
+    }
+  },
+  "pages": {
+    "placeholderTitle": "Screen under development",
+    "placeholderHint": "The application shell and authentication guard are ready. Detailed workflows for this screen will be built in the scheduled milestone.",
+    "frontdesk": {
+      "title": "Front Desk",
+      "description": "Interactive 44-room Gantt board (2w / 3w / month), live status counters, and quick reception actions."
+    },
+    "housekeeping": {
+      "title": "Housekeeping",
+      "description": "Track Clean, Dirty, Cleaning, Repair, Out-of-order, and Locked room states across floors."
+    },
+    "newIndividual": {
+      "title": "New Individual Reservation",
+      "description": "Create W-code individual bookings, select available rooms, manage guest profiles, and set nightly rates."
+    },
+    "newGroup": {
+      "title": "New Group Reservation",
+      "description": "Create B-code group bookings by room class quantity, auto-assign rooms, and print registration cards."
+    },
+    "reservations": {
+      "title": "Search Reservations",
+      "description": "Filter reservations by arrival/departure dates, booking code, group code, guest name, and assign rooms."
+    },
+    "reservationDetail": {
+      "title": "Reservation Details",
+      "description": "Inspect and edit reservation header, assigned rooms, guest list, and billing actions."
+    },
+    "folio": {
+      "title": "Folio & CO Bill",
+      "description": "Review nightly room charges, apply deposits, settle in VND/USD, and print receipts."
+    },
+    "availability": {
+      "title": "Room Availability",
+      "description": "Check free room counts by class and individual available rooms across stay dates."
+    },
+    "checkIn": {
+      "title": "Check-in Desk",
+      "description": "View expected arrivals and check in single or multiple assigned rooms."
+    },
+    "checkOut": {
+      "title": "Check-out Desk",
+      "description": "View in-house guests and expected departures, settle remaining balances, and complete check-out."
+    },
+    "rates": {
+      "title": "Room Rates (9 Classes)",
+      "description": "View and update published VND/USD rack rates for the 9 hotel room classes."
+    },
+    "invoices": {
+      "title": "Invoices (CO Bills)",
+      "description": "Search issued bills by payment date, company, payment method, and print copies."
+    },
+    "deposits": {
+      "title": "Deposits",
+      "description": "Collect, refund, or cancel reservation deposits with printable receipts."
+    },
+    "vouchers": {
+      "title": "Payment Vouchers",
+      "description": "Record, filter, and print cash disbursement vouchers across 21 standard hotel reasons."
+    },
+    "residence": {
+      "title": "Residence Declaration",
+      "description": "Validate Vietnamese & foreign guest records, export police declaration files, and mark declared."
+    },
+    "reports": {
+      "title": "Front Desk & Cashier Reports",
+      "description": "Browse 9 operational reports with web preview, A4 print layout, and Excel/PDF export."
+    }
+  }
+}
