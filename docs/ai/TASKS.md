@@ -18,7 +18,9 @@
 | FE-01 | Gemini | DONE (giờ ~0.9) — @tpn/ui, /dev/ui, Vitest+Playwright |
 | FE-02 | Gemini | DONE (giờ ~2.6) — shell, login, i18n, PWA, MSW, 14 test + 4 e2e |
 | BE-03 | Codex | DONE (giờ ~3.0) — catalog, room-classes + sửa giá, pricing quote, 98 unit + 45 e2e |
-| BE-04 | Codex | IN_PROGRESS (giao giờ ~3.1) — board API |
-| FE-03 | Gemini | IN_PROGRESS (giao giờ ~3.1) — Tiền sảnh (lưới Gantt) |
-| PM-02 | Claude-PM | TODO — nghiệm thu M0 (chạy web + API thật, chụp ảnh) |
+| BE-04 | Codex | DONE (giờ ~3.5) — board API, 142 unit + 65 e2e, 44×31 dưới 120ms |
+| FE-03 | Gemini | DONE (giờ ~3.7) — Tiền sảnh Gantt, 29 test + 5 e2e, ảnh outbox/FE-03 |
+| BE-05 | Codex | IN_PROGRESS (giao giờ ~3.9) — Reservation API |
+| FE-04 | Gemini | IN_PROGRESS (giao giờ ~3.9) — Form đặt phòng lẻ |
+| PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |

@@ -45,3 +45,10 @@
 - **Khi có báo cáo:** chạy skill `review-task` cho từng task. BE-04 cần Postgres; FE-03 cần `NEXT_PUBLIC_API_MOCKING=enabled` khi tự dựng app để xem.
 - **Việc tiếp theo:** BE-05 (Reservation API — dùng `PricingService.calculate`, xem README BE-03), FE-04 (form đặt lẻ), FE-05 (đoàn + Giá phòng). PM-03 ráp FE↔BE thật, e2e "đặt phòng".
 - **Lưu ý môi trường:** Chrome extension không kết nối được (OAuth lệch tài khoản) → dùng Playwright script `.agents/tools/m0-screenshots.mjs` để chụp nghiệm thu. Worktree `../tanphuongnam-wt/BE-03` còn sót (xóa bị chặn bởi chính sách) — có thể xóa tay bằng `git worktree remove ../tanphuongnam-wt/BE-03 --force`.
+
+## 2026-12-13 (giờ ~4.0) — BE-04 + FE-03 accepted, M0 đã release
+- **BE-04 ACCEPT** (board API): tự chạy 142 unit + 65 e2e (TZ Honolulu) xanh; commit thay Codex `7b0d60f`, merge `efcc6f8`, push. | **FE-03 ACCEPT** (Tiền sảnh): 29 test + 5 e2e + build xanh, ảnh trong `.agents/outbox/FE-03/`; merge `89b3b09`, push.
+- **M0 đã merge `main` + tag `m0`**, biên bản `docs/reports/M0/README.md`. Develop xanh 6/6 task turbo.
+- Ảnh FE-03 trong outbox bị Lead xóa nhầm rồi chụp lại từ e2e (`apps/web/test-results/screenshots`).
+- **Đang chạy:** BE-05 (Reservation API, Codex) + FE-04 (form đặt lẻ, Gemini).
+- **Quy ước mới của khách/Lead:** review giao subagent để tiết kiệm context; task file ngắn, chi tiết link SRS/design; gộp verify một lần; chỉ xem ảnh khi cần đánh giá UI.
