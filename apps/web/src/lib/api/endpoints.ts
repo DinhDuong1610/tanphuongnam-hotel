@@ -1,4 +1,6 @@
 import {
+  BoardQuery,
+  BoardResponse,
   CatalogResponse,
   ChangePasswordRequest,
   LoginRequest,
@@ -49,6 +51,21 @@ export const catalogApi = {
     return apiRequest('/catalog', {
       method: 'GET',
       responseSchema: CatalogResponse,
+      signal,
+    });
+  },
+};
+
+export const boardApi = {
+  get(params: BoardQuery, signal?: AbortSignal): Promise<BoardResponse> {
+    const validated = BoardQuery.parse(params);
+    const search = new URLSearchParams({
+      from: validated.from,
+      days: String(validated.days),
+    });
+    return apiRequest(`/frontdesk/board?${search.toString()}`, {
+      method: 'GET',
+      responseSchema: BoardResponse,
       signal,
     });
   },

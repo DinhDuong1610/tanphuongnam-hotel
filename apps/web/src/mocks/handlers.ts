@@ -1,11 +1,14 @@
 import {
   ApiError,
+  BoardQuery,
+  BoardResponse,
   CatalogResponse,
   ChangePasswordRequest,
   LoginRequest,
   SessionResponse,
 } from '@tpn/contracts';
 import { HttpResponse, http } from 'msw';
+import { buildMockBoardResponse } from './data/board';
 import { mockCatalog } from './data/catalog';
 import {
   completeMockPasswordChange,
@@ -148,5 +151,31 @@ export const handlers = [
     }
 
     return HttpResponse.json(CatalogResponse.parse(mockCatalog), { status: 200 });
+  }),
+
+  http.get(/\/api\/v1\/frontdesk\/board(?:\?.*)?$/, ({ request }) => {
+    const active = getActiveMockUser();
+    if (!active) {
+      return errorJson(401, {
+        code: 'UNAUTHENTICATED',
+        message: 'Vui lòng đăng nhập để tải sơ đồ tiền sảnh.',
+      });
+    }
+
+    const url = new URL(request.url);
+    const parsedQuery = BoardQuery.safeParse({
+      from: url.searchParams.get('from'),
+      days: url.searchParams.get('days'),
+    });
+    if (!parsedQuery.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Tham số truy vấn sơ đồ tiền sảnh không hợp lệ.',
+        details: parsedQuery.error.flatten(),
+      });
+    }
+
+    const response = buildMockBoardResponse(parsedQuery.data.from, parsedQuery.data.days);
+    return HttpResponse.json(BoardResponse.parse(response), { status: 200 });
   }),
 ];

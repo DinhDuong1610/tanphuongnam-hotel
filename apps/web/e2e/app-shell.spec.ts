@@ -73,6 +73,8 @@ test.describe('App shell, auth gate, i18n, and PWA (MSW enabled)', () => {
     await page.getByLabel(/Mật khẩu/).press('Enter');
     await expect(page).toHaveURL(/\/rates$/);
     await expect(page.getByRole('heading', { name: 'Giá phòng (9 hạng phòng)' })).toBeVisible();
+    await expect(page.getByText('Đang phát triển').first()).toBeVisible();
+    await expect(page.getByText('1.090.000 ₫').first()).toBeVisible();
     await expect(page.getByText('TWJUI').first()).toBeVisible();
 
     // 4. Desktop menu navigation across legacy groups
@@ -80,8 +82,7 @@ test.describe('App shell, auth gate, i18n, and PWA (MSW enabled)', () => {
     await page.getByRole('menuitem', { name: 'Tiền sảnh' }).click();
     await expect(page).toHaveURL(/\/frontdesk$/);
     await expect(page.getByRole('heading', { name: 'Tiền sảnh' })).toBeVisible();
-    await expect(page.getByText('Đang phát triển').first()).toBeVisible();
-    await expect(page.getByText('1.090.000 ₫').first()).toBeVisible();
+    await expect(page.getByTestId('board-grid')).toBeVisible();
 
     // Capture desktop shell screenshot on /frontdesk
     await page.screenshot({

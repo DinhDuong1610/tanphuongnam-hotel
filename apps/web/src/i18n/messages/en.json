@@ -30,7 +30,87 @@
     "colName": "Room class",
     "colRackRateVnd": "Rack rate (VND)",
     "colRackRateUsd": "Rate (USD)",
-    "colStdPersons": "Std. guests"
+    "colStdPersons": "Std. guests",
+    "retry": "Retry",
+    "close": "Close",
+    "nightCount": "{count, plural, one {# night} other {# nights}}",
+    "dayUse": "Day use (same day)"
+  },
+  "frontdesk": {
+    "toolbar": {
+      "prevWindow": "Previous window",
+      "nextWindow": "Next window",
+      "today": "Today",
+      "startDate": "Start date",
+      "rangeLabel": "Range",
+      "range14": "2 weeks",
+      "range21": "3 weeks",
+      "range31": "Month",
+      "sortLabel": "Sort",
+      "sortByClass": "By class",
+      "sortByNumber": "By room no.",
+      "unassignedButton": "Unassigned"
+    },
+    "grid": {
+      "ariaLabel": "Front Desk Reservation Grid",
+      "colIndex": "#",
+      "colClass": "Class",
+      "colRoom": "Room",
+      "colHk": "HK",
+      "virtualRoomTag": "Virtual",
+      "todayBadge": "Today",
+      "continuedBefore": "Continues from previous window",
+      "continuedAfter": "Continues into next window",
+      "emptyCellLabel": "Room {room} on {date} (available)"
+    },
+    "tooltip": {
+      "code": "Booking code",
+      "guestOrGroup": "Guest / Group",
+      "group": "Group",
+      "stayDates": "Arrival – Departure",
+      "nights": "Nights",
+      "company": "Company",
+      "otaRef": "OTA ref",
+      "guestsCount": "Guests",
+      "adultsChildren": "{adults} adults, {children} children",
+      "status": "Status",
+      "none": "—"
+    },
+    "actions": {
+      "barLabel": "Reservation action bar",
+      "selectedBooking": "Selected {code} · Room {room}",
+      "selectedRange": "Room {room} ({roomClass}) · {from} – {to}",
+      "createIndividual": "New booking",
+      "createGroup": "New group",
+      "editReservation": "Edit booking",
+      "cancelRoom": "Cancel room",
+      "cancelGroup": "Cancel group",
+      "updateRate": "Update rate",
+      "checkIn": "Check-in",
+      "checkOut": "Check-out",
+      "moveRoom": "Move room",
+      "payment": "Payment",
+      "clearSelection": "Clear selection (Esc)",
+      "comingSoonTooltip": "Available in a later step"
+    },
+    "legend": {
+      "ariaLabel": "Reservation status legend"
+    },
+    "unassigned": {
+      "title": "Unassigned reservations",
+      "description": "Bookings that have not been assigned to a specific room yet.",
+      "emptyTitle": "No unassigned bookings",
+      "emptyDesc": "All reservations in this window have assigned rooms on the board.",
+      "openReservation": "Open booking",
+      "roomClass": "Class {code}"
+    },
+    "states": {
+      "loadingLabel": "Loading Front Desk board...",
+      "errorTitle": "Failed to load Front Desk board",
+      "errorFallback": "Could not load board data from the server. Please try again.",
+      "emptyTitle": "No rooms configured",
+      "emptyDesc": "No hotel rooms were returned to render the Front Desk board."
+    }
   },
   "nav": {
     "openMenu": "Open navigation menu",
