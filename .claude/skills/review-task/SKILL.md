@@ -16,7 +16,7 @@ description: Cổng chất lượng khi Codex hoặc Gemini nộp báo cáo task
    - FE: xem ảnh chụp; nếu cần thì tự chạy app và chụp lại; giao diện khớp Figma và màu trạng thái đúng.
    - Bảo mật: không có secret, có validate input.
 5. **Quyết định:**
-   - ACCEPT: `git checkout develop && git merge --no-ff feat/<ID>-…`, chạy test trên develop, `git push origin develop`, xóa worktree, chuyển báo cáo vào `.agents/outbox/done/`, cập nhật `docs/ai/TASKS.md` (DONE + giờ).
+   - ACCEPT: nếu agent không commit được (sandbox Codex trên Windows chặn ghi `.git/worktrees`), Lead tự `git add` + commit trong worktree với trailer `Co-Authored-By: Codex`. Merge lệnh từng bước, KHÔNG nối `;` sau `git merge` (xung đột `package-lock.json`: `git checkout --theirs package-lock.json && npm install` rồi commit). Sau đó `git checkout develop && git merge --no-ff feat/<ID>-…`, chạy test trên develop, `git push origin develop`, xóa worktree, chuyển báo cáo vào `.agents/outbox/done/`, cập nhật `docs/ai/TASKS.md` (DONE + giờ).
    - REWORK: liệt kê lỗi cụ thể (file:dòng, tiêu chí, lệnh tái hiện), gửi lại bằng `dispatch-codex` hoặc `dispatch-gemini` (bước rework). Tối đa 3 vòng; quá 3 vòng thì Lead tự sửa hoặc chia lại task.
 6. Ghi quyết định kỹ thuật mới (nếu có) vào `docs/ai/DECISIONS.md`. Câu hỏi cần khách hàng trả lời thì gom vào `docs/ai/QUESTIONS.md`.
 7. Giao ngay task kế tiếp theo WBS để không agent nào phải ngồi chờ.

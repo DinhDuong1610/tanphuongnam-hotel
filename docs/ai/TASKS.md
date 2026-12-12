@@ -14,7 +14,7 @@
 |---|---|---|
 | PM-01 | Claude | DONE (giờ ~0.5) — monorepo, contracts v0, CI, Postgres :5544, GitHub main/develop |
 | BE-01 | Codex | DONE (giờ ~1.3) — 31 bảng, exclusion constraint, seed, 18 test |
-| BE-02 | Codex | IN_PROGRESS (giao giờ ~1.4) |
+| BE-02 | Codex | DONE (giờ ~2.3) — NestJS, auth cookie, khóa 5 lần sai, code sequence, 42+17 test |
 | FE-01 | Gemini | DONE (giờ ~0.9) — @tpn/ui, /dev/ui, Vitest+Playwright |
 | FE-02 | Gemini | IN_PROGRESS (giao giờ ~1.6, conversation d3f586af) |
 | … M1–M4 | | TODO |
