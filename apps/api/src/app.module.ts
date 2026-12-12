@@ -18,6 +18,10 @@ import { PrismaModule, PrismaService } from "./prisma.module";
 import { ApiOkResponse } from "@nestjs/swagger";
 import { environmentSchema } from "./config";
 import { httpLoggerOptions } from "./logging";
+import { CatalogController } from "./catalog/catalog.controller";
+import { CatalogService } from "./catalog/catalog.service";
+import { PricingController } from "./pricing/pricing.controller";
+import { PricingService } from "./pricing/pricing.service";
 
 @Controller("health")
 class HealthController {
@@ -54,13 +58,20 @@ class HealthController {
     PrismaModule,
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
   ],
-  controllers: [AuthController, HealthController],
+  controllers: [
+    AuthController,
+    HealthController,
+    CatalogController,
+    PricingController,
+  ],
   providers: [
     AuthService,
     CodeSequenceService,
+    CatalogService,
+    PricingService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
   ],
-  exports: [CodeSequenceService],
+  exports: [CodeSequenceService, PricingService],
 })
 export class AppModule {}

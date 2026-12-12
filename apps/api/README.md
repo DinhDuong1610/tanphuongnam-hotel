@@ -39,6 +39,48 @@ All seeded accounts must change their password. Rerunning seed creates missing
 records without overwriting credentials, edited catalog values, or counters.
 USD's initial VND exchange rate of 25000 is a placeholder.
 
+## Catalog and pricing (BE-03)
+
+All endpoints below use `/api/v1` and require the `tpn_session` cookie:
+
+- `GET /catalog`: dropdown lists, companies with contacts, active users only.
+  Sends a content-derived `ETag` and `Cache-Control: private, max-age=60`;
+  `If-None-Match` supports 304 revalidation. After editing rates or adding a
+  company/contact, clients should invalidate their catalog cache immediately.
+- `GET /room-classes` and `PATCH /room-classes/:id`: the patch accepts
+  `{ rackRateVnd, rackRateUsd, stdPersons? }`. Prices must be nonnegative;
+  VND is an integer and USD is a decimal string. Returns the latest editor's
+  full name and timestamp with `+07:00`. Existing room nights are untouched.
+- `GET /pricing/quote?roomClassId=UUID&from=2026-12-13&to=2026-12-16`:
+  departure date is exclusive; day use counts as one night. Optional
+  `priceTypeId` selects FOC, and `priceVnd` overrides the nightly VND amount
+  (including zero). A VND-only override retains the room class's USD rack rate.
+- `POST /companies` and `POST /companies/:id/contacts`: contract-validated
+  quick-add operations returning the company with its contacts. Duplicate
+  company codes return `409 CONFLICT`; unknown parent IDs return 404.
+
+`src/pricing/pricing.service.ts` exports the pure `PricingService.calculate`
+calculator, also registered/exported through Nest. BE-05 can pass a rack-rate
+snapshot, offset-aware arrival/departure timestamps (or `Date` instants),
+`priceType: { isFoc }`, `fixedPrice`, optional `priceVnd`/`priceUsd`,
+`discountPercent` (integer 0–100) and `discountAmountVnd`.
+It returns `{ nights, totalVnd }`; each night includes the hotel calendar
+`stayDate`, bigint `priceVnd`, two-digit `priceUsd`, and `RACK`/`MANUAL` source.
+Persist these nights when creating reservations; do not recalculate existing
+nights from later rack rates. FOC has source `RACK` and overrides both currencies.
+Fixed pricing requires a VND price; omitted manual USD retains the rack rate.
+Discounts apply once after summing the nights, with half-up percentage rounding
+using bigint arithmetic and a zero floor on the final total.
+
+`src/common/serialize.ts` provides reusable safe bigint-to-number, exact
+USD-to-string and hotel date/timestamp serializers. HTTP responses are parsed
+with shared schemas, stripping database-only fields.
+
+For a fresh worktree, build contracts first with `npm run build -w @tpn/contracts`.
+Run `npm run lint -w @tpn/api`, `npm run typecheck -w @tpn/api`,
+`npm test -w @tpn/api`, and `npm run e2e -w @tpn/api`. E2E runs both the
+authentication and catalog/pricing HTTP suites against the separate test DB.
+
 ## Data conventions
 
 - Prisma uses camelCase, PostgreSQL uses snake_case, and business references
