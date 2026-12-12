@@ -7,13 +7,15 @@ export {
   mapHttpStatusToErrorCode,
   type ApiRequestOptions,
 } from './client';
-export { authApi, catalogApi } from './endpoints';
+export { authApi, boardApi, catalogApi } from './endpoints';
 export {
   createAppQueryClient,
+  useBoard,
   useCatalog,
   useChangePassword,
   useLogin,
   useLogout,
   useMe,
+  type BoardRangeDays,
 } from './hooks';
 export { queryKeys } from './query-keys';

@@ -7,13 +7,14 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import type {
+  BoardResponse,
   CatalogResponse,
   ChangePasswordRequest,
   LoginRequest,
   SessionResponse,
 } from '@tpn/contracts';
 import { isApiClientError } from './client';
-import { authApi, catalogApi } from './endpoints';
+import { authApi, boardApi, catalogApi } from './endpoints';
 import { useMswReady } from './msw-context';
 import { queryKeys } from './query-keys';
 
@@ -98,6 +99,8 @@ export function useChangePassword() {
   });
 }
 
+export type BoardRangeDays = 14 | 21 | 31;
+
 export function useCatalog(options?: { enabled?: boolean }) {
   const mswReady = useMswReady();
 
@@ -106,5 +109,20 @@ export function useCatalog(options?: { enabled?: boolean }) {
     queryFn: ({ signal }) => catalogApi.getCatalog(signal),
     enabled: mswReady && (options?.enabled ?? true),
     staleTime: 5 * 60_000,
+  });
+}
+
+export function useBoard(
+  from: string,
+  days: BoardRangeDays,
+  options?: { enabled?: boolean },
+) {
+  const mswReady = useMswReady();
+
+  return useQuery<BoardResponse>({
+    queryKey: queryKeys.board(from, days),
+    queryFn: ({ signal }) => boardApi.get({ from, days }, signal),
+    enabled: mswReady && Boolean(from) && (options?.enabled ?? true),
+    staleTime: 10_000,
   });
 }

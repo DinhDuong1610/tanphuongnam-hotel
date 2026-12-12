@@ -30,7 +30,87 @@
     "colName": "Tên hạng phòng",
     "colRackRateVnd": "Giá công bố (VNĐ)",
     "colRackRateUsd": "Giá (USD)",
-    "colStdPersons": "Số người chuẩn"
+    "colStdPersons": "Số người chuẩn",
+    "retry": "Thử lại",
+    "close": "Đóng",
+    "nightCount": "{count, plural, other {# đêm}}",
+    "dayUse": "Trong ngày (Day use)"
+  },
+  "frontdesk": {
+    "toolbar": {
+      "prevWindow": "Kỳ trước",
+      "nextWindow": "Kỳ sau",
+      "today": "Hôm nay",
+      "startDate": "Ngày bắt đầu",
+      "rangeLabel": "Khoảng xem",
+      "range14": "2 tuần",
+      "range21": "3 tuần",
+      "range31": "Tháng",
+      "sortLabel": "Sắp xếp",
+      "sortByClass": "Theo hạng",
+      "sortByNumber": "Theo số phòng",
+      "unassignedButton": "Chưa xếp phòng"
+    },
+    "grid": {
+      "ariaLabel": "Sơ đồ đặt phòng Tiền sảnh",
+      "colIndex": "STT",
+      "colClass": "Hạng",
+      "colRoom": "Phòng",
+      "colHk": "Buồng",
+      "virtualRoomTag": "Ảo",
+      "todayBadge": "Hôm nay",
+      "continuedBefore": "Tiếp tục từ kỳ trước",
+      "continuedAfter": "Còn tiếp sang kỳ sau",
+      "emptyCellLabel": "Phòng {room} ngày {date} (trống)"
+    },
+    "tooltip": {
+      "code": "Mã đặt phòng",
+      "guestOrGroup": "Khách / Đoàn",
+      "group": "Đoàn",
+      "stayDates": "Ngày đến – đi",
+      "nights": "Số đêm",
+      "company": "Công ty",
+      "otaRef": "Mã OTA",
+      "guestsCount": "Khách",
+      "adultsChildren": "{adults} người lớn, {children} trẻ em",
+      "status": "Trạng thái",
+      "none": "—"
+    },
+    "actions": {
+      "barLabel": "Thanh thao tác đặt phòng",
+      "selectedBooking": "Đang chọn {code} · Phòng {room}",
+      "selectedRange": "Phòng {room} ({roomClass}) · {from} – {to}",
+      "createIndividual": "Tạo đặt phòng",
+      "createGroup": "Tạo đặt đoàn",
+      "editReservation": "Sửa đặt phòng",
+      "cancelRoom": "Hủy phòng",
+      "cancelGroup": "Hủy nhóm",
+      "updateRate": "Cập nhật giá",
+      "checkIn": "Check-in",
+      "checkOut": "Check-out",
+      "moveRoom": "Chuyển phòng",
+      "payment": "Thanh toán",
+      "clearSelection": "Bỏ chọn (Esc)",
+      "comingSoonTooltip": "Tính năng sẽ có ở bước sau"
+    },
+    "legend": {
+      "ariaLabel": "Chú thích trạng thái đặt phòng"
+    },
+    "unassigned": {
+      "title": "Đặt phòng chưa xếp phòng",
+      "description": "Danh sách đặt phòng chưa được gán số phòng cụ thể trong giai đoạn hiện tại.",
+      "emptyTitle": "Không có đặt phòng chờ xếp",
+      "emptyDesc": "Tất cả đặt phòng trong kỳ này đã được gán phòng trên sơ đồ.",
+      "openReservation": "Mở đặt phòng",
+      "roomClass": "Hạng {code}"
+    },
+    "states": {
+      "loadingLabel": "Đang tải sơ đồ Tiền sảnh...",
+      "errorTitle": "Không tải được sơ đồ Tiền sảnh",
+      "errorFallback": "Không thể tải dữ liệu sơ đồ từ máy chủ. Vui lòng thử lại.",
+      "emptyTitle": "Chưa có dữ liệu phòng",
+      "emptyDesc": "Hệ thống chưa ghi nhận danh sách phòng để hiển thị trên sơ đồ Tiền sảnh."
+    }
   },
   "nav": {
     "openMenu": "Mở menu điều hướng",
