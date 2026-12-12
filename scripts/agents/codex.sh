@@ -22,11 +22,11 @@ Do not stop to ask questions: record assumptions in the report and continue."
 case "$ACTION" in
   new)
     { echo "$HEADER"; echo; cat "$REPO/.agents/tasks/$TASK.md"; } |
-      codex exec "${MODE[@]}" --skip-git-repo-check -C "$WT" --add-dir "$REPO/.agents" - >>"$LOG" 2>&1 ;;
+      codex exec "${MODE[@]}" --skip-git-repo-check -C "$WT" --add-dir "$REPO/.agents" --add-dir "$REPO/.git" - >>"$LOG" 2>&1 ;;
   rework)
     rm -f "$REPO/.agents/outbox/$TASK.md"
     (cd "$WT" && echo "Review feedback from the Lead — fix everything, re-run tests, then rewrite the report: $FEEDBACK" |
-      codex exec "${MODE[@]}" --skip-git-repo-check --add-dir "$REPO/.agents" resume --last - >>"$LOG" 2>&1) ;;
+      codex exec "${MODE[@]}" --skip-git-repo-check --add-dir "$REPO/.agents" --add-dir "$REPO/.git" resume --last - >>"$LOG" 2>&1) ;;
   *) echo "unknown action"; exit 2 ;;
 esac
 echo "EXIT $? $TASK" >>"$LOG"
