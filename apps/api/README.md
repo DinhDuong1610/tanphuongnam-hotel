@@ -1,7 +1,7 @@
-# Backend database workspace
+# Backend API workspace
 
 PostgreSQL schema, Prisma 7.10.1 client/pg adapter, migrations and bootstrap seed.
-The HTTP layer is assigned to BE-02.
+NestJS 11 HTTP API with session authentication, OpenAPI and structured logging.
 
 ## Local setup
 
@@ -12,6 +12,7 @@ npm install
 Copy-Item .env.example apps/api/.env
 npm run db:reset -w @tpn/api
 npm run db:seed -w @tpn/api
+npm run dev -w @tpn/api
 npm run lint -- --filter=@tpn/api
 npm run typecheck -- --filter=@tpn/api
 npm test -- --filter=@tpn/api
@@ -28,6 +29,9 @@ in `/tpn_test` for integration tests. Tests refuse to use the development URL,
 reset the test schema before the suite, and run against PostgreSQL (no mocks).
 They leave test fixtures behind for inspection; each run resets them again.
 The SQL migrations install `btree_gist`; the DB user needs extension privileges.
+Vitest `globalSetup` resets/migrates/seeds the test database once per run.
+`setup-env.ts` selects the test URL before importing the Nest configuration;
+the HTTP suite additionally checks `current_database()` before every test.
 
 Set `SEED_DEFAULT_PASSWORD` before provisioning users. Outside production the
 bootstrap fallback is `ChangeMe@123`; production requires an explicit value.
@@ -60,7 +64,50 @@ USD's initial VND exchange rate of 25000 is a placeholder.
   start empty. Nation names come from `i18n-iso-countries` Vietnamese/English
   locale data; `VNM` is explicitly named `Việt Nam`.
 
-## BE-01 handoff
+## HTTP / BE-02 handoff
+
+- `GET http://localhost:4000/api/v1/health` checks the database connection.
+- OpenAPI UI: `http://localhost:4000/api/docs`; JSON: `/api/docs-json`.
+- `POST /api/v1/auth/login` accepts `{ "username": "minh", "password": "<seed password>" }`.
+  Outside production the seed password defaults to `ChangeMe@123`.
+  Responses from login and `GET /api/v1/auth/me` match `SessionResponse`.
+- Use the returned `tpn_session` cookie for `me`, `logout`, and `change-password`.
+  Password change accepts `currentPassword` and `newPassword`; change and logout
+  return 204. A password change revokes other sessions and keeps the current one.
+- Cookies are httpOnly, SameSite=Lax, path `/`, Secure in production.
+  Both cookie and database expiry slide 12 hours on authenticated requests.
+  Only SHA-256 token hashes are stored. Expired rows are rejected; automatic
+  cleanup of historical expired rows is left to a later operational job.
+- Five consecutive wrong passwords lock an account for 15 minutes; successful
+  login resets the counter. Row locks serialize concurrent attempts. Login is
+  limited to ten requests/minute/IP using the default in-memory throttler store.
+  Multiple API replicas need a shared throttler store before scaling out.
+- `API_PORT` defaults to 4000, `WEB_ORIGIN` to `http://localhost:3000`.
+  State changes reject untrusted Origin / cross-site Fetch Metadata headers;
+  browser clients should send JSON bodies and credentialed requests.
+- `TRUST_PROXY_HOPS=0` is safe for direct local access. Set `1` for one trusted
+  Caddy proxy only when direct external API access is blocked; do not trust
+  arbitrary forwarded IP headers. This ensures per-client-IP throttling.
+- Pino omits request bodies, headers, query strings and raw error objects;
+  it also redacts password, cookie and `idNumber` fields. `LOG_LEVEL` defaults
+  to `info`; tests use `silent`. Never add personal data to log messages.
+- `ZodValidationPipe` works with `@Body`, `@Query`, `@Param` and shared contracts.
+  Auth responses are parsed at runtime and in tests. Swagger schemas are
+  generated from shared Zod 4 schemas with `z.toJSONSchema` (OpenAPI 3 target),
+  attached via explicit Swagger decorators; no duplicate DTO contract layer.
+- `PrismaModule` is global; Nest shutdown hooks disconnect the pg adapter.
+  `CodeSequenceService` is exported by AppModule for future feature modules.
+  Codes consume the seeded next value atomically in a transaction. Six-digit
+  exhaustion is rejected with BUSINESS_RULE instead of returning wider codes.
+- `npm run build -w @tpn/api` then `npm run start -w @tpn/api` runs compiled JS.
+  `npm run e2e -w @tpn/api` runs the HTTP suite; `npm test -w @tpn/api` also
+  covers database integrity, code-sequence concurrency and foundation units.
+
+BE-02 is complete; no schema or shared contract changes are required. Shared
+`docs/ai/HANDOFF.md` and `TASKS.md` are outside this task's allowed write paths;
+the Lead should sync their status from the final BE-02 outbox report.
+
+## BE-01 handoff (historical)
 
 Schema, migrations, catalog/bootstrap seed and PostgreSQL integrity tests are
 implemented. Next: BE-02 auth/HTTP integration using `createDatabase()` from

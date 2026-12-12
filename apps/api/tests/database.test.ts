@@ -1,6 +1,4 @@
 ﻿import "dotenv/config";
-import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
 import { Pool } from "pg";
 import { verify } from "argon2";
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -27,7 +25,7 @@ if (!url)
     "TEST_DATABASE_URL is required; tests never fall back to DATABASE_URL",
   );
 const target = new URL(url);
-if (target.pathname !== "/tpn_test" || url === process.env.DATABASE_URL)
+if (target.pathname !== "/tpn_test")
   throw new Error("Tests may reset only a separate tpn_test database");
 const db = createDatabase(url);
 const pool = new Pool({ connectionString: url });
@@ -38,20 +36,6 @@ let roomClassId: string;
 let priceTypeId: string;
 
 beforeAll(async () => {
-  const cli = resolve(
-    require.resolve("prisma/package.json"),
-    "../build/index.js",
-  );
-  execFileSync(process.execPath, [cli, "migrate", "reset", "--force"], {
-    env: {
-      ...process.env,
-      DATABASE_URL: url,
-      PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION:
-        "User explicitly requested reset of TEST_DATABASE_URL schema before BE-01 tests.",
-    },
-    stdio: "pipe",
-  });
-  await seed(db);
   const room = await db.room.findUniqueOrThrow({ where: { number: "201" } });
   roomId = room.id;
   roomClassId = room.roomClassId;
