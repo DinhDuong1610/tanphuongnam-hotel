@@ -22,6 +22,8 @@ import { CatalogController } from "./catalog/catalog.controller";
 import { CatalogService } from "./catalog/catalog.service";
 import { PricingController } from "./pricing/pricing.controller";
 import { PricingService } from "./pricing/pricing.service";
+import { BoardController } from "./board/board.controller";
+import { BoardService } from "./board/board.service";
 
 @Controller("health")
 class HealthController {
@@ -63,12 +65,14 @@ class HealthController {
     HealthController,
     CatalogController,
     PricingController,
+    BoardController,
   ],
   providers: [
     AuthService,
     CodeSequenceService,
     CatalogService,
     PricingService,
+    BoardService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
   ],

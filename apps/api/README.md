@@ -149,6 +149,34 @@ BE-02 is complete; no schema or shared contract changes are required. Shared
 `docs/ai/HANDOFF.md` and `TASKS.md` are outside this task's allowed write paths;
 the Lead should sync their status from the final BE-02 outbox report.
 
+## BE-04 board handoff
+
+- `GET /api/v1/frontdesk/board?from=YYYY-MM-DD&days=14|21|31` requires
+  the session cookie. Unknown query keys and impossible calendar dates return
+  `400 VALIDATION_ERROR`. Swagger includes query, response and cookie security.
+- Window and today's counters use `Asia/Ho_Chi_Minh`, independently of server TZ.
+  Windows are start-inclusive/end-exclusive. Day-use bars keep their actual
+  timestamps and occupy their arrival day; the client clips bars for display.
+- Counters count assigned, non-cancelled bars overlapping today's calendar window,
+  including departure-day bars until their departure instant. Unassigned bars do
+  not count as occupied rooms. LOCK counts housekeeping blocks independently;
+  EMPTY may therefore include a locked room. Counters remain for today even when
+  the visible window excludes today.
+- Only ACTIVE reservation-wide deposits (`reservationRoomId = null`) or deposits
+  on the particular room affect its display status. A missing actual checkout
+  timestamp falls back to CHECKED_OUT. Missing representative names use company,
+  booker, then reservation code. Only full names are selected from guest records.
+- Prisma batches room/stay relations; there are no queries inside the row loop.
+  The response is parsed with `BoardResponse`, using shared timestamp serializers;
+  this contract has no money fields requiring VND serialization.
+- Build the shared dependency first in a fresh worktree:
+  `npm run build -w @tpn/contracts`. Then run API lint/typecheck/test/e2e.
+  PowerShell timezone regression: `$env:TZ='Pacific/Honolulu'; npm test -w @tpn/api`.
+  Tests reset only `TEST_DATABASE_URL` (`tpn_test`) through the existing globalSetup.
+- BE-04 is implemented; no remaining backend work or contract changes. Lead should
+  update `docs/ai/HANDOFF.md` and `docs/ai/TASKS.md` from the main-repo BE-04 report:
+  the task explicitly excludes writes to `docs/`.
+
 ## BE-01 handoff (historical)
 
 Schema, migrations, catalog/bootstrap seed and PostgreSQL integrity tests are
