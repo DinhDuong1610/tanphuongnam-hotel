@@ -52,3 +52,4 @@
 - Ảnh FE-03 trong outbox bị Lead xóa nhầm rồi chụp lại từ e2e (`apps/web/test-results/screenshots`).
 - **Đang chạy:** BE-05 (Reservation API, Codex) + FE-04 (form đặt lẻ, Gemini).
 - **Quy ước mới của khách/Lead:** review giao subagent để tiết kiệm context; task file ngắn, chi tiết link SRS/design; gộp verify một lần; chỉ xem ảnh khi cần đánh giá UI.
+- **CI:** GitHub Actions chưa từng tạo run (0 run, repo private) dù workflow active; cần khách kiểm tra Settings → Billing/Actions. Cục bộ turbo vẫn xanh; đã sửa báo cáo M0 thành "đạt một phần".
