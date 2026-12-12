@@ -1,6 +1,6 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Be_Vietnam_Pro, JetBrains_Mono } from 'next/font/google';
-import { UiProviders } from '../components/ui-providers';
+import { AppProviders } from '../components/providers/app-providers';
 import './globals.css';
 
 const beVietnamPro = Be_Vietnam_Pro({
@@ -20,6 +20,26 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: 'Tân Phương Nam Hotel — Lễ tân & Thu ngân',
   description: 'Hệ thống quản lý lễ tân và thu ngân khách sạn Tân Phương Nam Đà Nẵng',
+  applicationName: 'TPN Lễ tân',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'TPN Lễ tân',
+  },
+  icons: {
+    icon: [
+      { url: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/icon-512x512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#c84b18',
+  width: 'device-width',
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
@@ -29,7 +49,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       className={`${beVietnamPro.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-[var(--color-bg)] text-[var(--color-text)]">
-        <UiProviders>{children}</UiProviders>
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );
