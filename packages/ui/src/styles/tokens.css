@@ -1,0 +1,195 @@
+/*
+ * Tan Phuong Nam Hotel — Design Tokens (v0.1 placeholder until client Figma link)
+ * Swap values here in one place when Figma tokens arrive.
+ */
+:root {
+  /* Typography */
+  --font-sans: var(--font-be-vietnam-pro), 'Be Vietnam Pro', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --text-xs: 0.75rem;      /* 12px */
+  --text-sm: 0.8125rem;    /* 13px */
+  --text-base: 0.875rem;   /* 14px — dense front-desk baseline */
+  --text-md: 0.9375rem;    /* 15px */
+  --text-lg: 1.0625rem;    /* 17px */
+  --text-xl: 1.25rem;      /* 20px */
+  --text-2xl: 1.5rem;      /* 24px */
+
+  /* Brand Accent — Warm Terracotta / Orange (legacy header heritage) */
+  --color-brand-50: #fff5f0;
+  --color-brand-100: #ffe6d8;
+  --color-brand-200: #ffc9ad;
+  --color-brand-300: #ffa173;
+  --color-brand-400: #f2743c;
+  --color-brand-500: #e05a24;
+  --color-brand-600: #c84b18;
+  --color-brand-700: #a4390e;
+  --color-brand-800: #842e0f;
+  --color-brand-900: #6c2710;
+
+  --color-brand: var(--color-brand-600);
+  --color-brand-hover: var(--color-brand-700);
+  --color-brand-subtle: var(--color-brand-50);
+  --color-brand-foreground: #ffffff;
+
+  /* Neutral Slate Greys — Light Theme */
+  --color-bg: #f4f6f8;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f8fafc;
+  --color-surface-subtle: #f1f5f9;
+  --color-surface-hover: #f1f5f9;
+
+  --color-border: #dbe2ea;
+  --color-border-strong: #b8c4d4;
+  --color-border-subtle: #e8edf3;
+
+  --color-text: #0f172a;
+  --color-text-secondary: #334155;
+  --color-text-muted: #64748b;
+  --color-text-placeholder: #94a3b8;
+
+  --color-focus-ring: rgba(200, 75, 24, 0.28);
+
+  /* Semantic Colors */
+  --color-success-50: #ecfdf5;
+  --color-success-200: #a7f3d0;
+  --color-success-600: #059669;
+  --color-success-700: #047857;
+
+  --color-warning-50: #fffbeb;
+  --color-warning-200: #fde68a;
+  --color-warning-600: #d97706;
+  --color-warning-700: #b45309;
+
+  --color-danger-50: #fef2f2;
+  --color-danger-200: #fecaca;
+  --color-danger-600: #dc2626;
+  --color-danger-700: #b91c1c;
+
+  --color-info-50: #eff6ff;
+  --color-info-200: #bfdbfe;
+  --color-info-600: #2563eb;
+  --color-info-700: #1d4ed8;
+
+  /* Front-Desk Board Status Colors (Legacy PMS Meaning) */
+  --status-confirmed-bg: #ede4ff;
+  --status-confirmed-border: #9f7aea;
+  --status-confirmed-fg: #4c1d95;
+  --status-confirmed-dot: #8b5cf6;
+
+  --status-tentative-bg: #eef2f7;
+  --status-tentative-border: #94a3b8;
+  --status-tentative-fg: #334155;
+  --status-tentative-dot: #64748b;
+
+  --status-deposited-bg: #cffafe;
+  --status-deposited-border: #06b6d4;
+  --status-deposited-fg: #164e63;
+  --status-deposited-dot: #0891b2;
+
+  --status-exp-arrival-bg: #dcfce7;
+  --status-exp-arrival-border: #22c55e;
+  --status-exp-arrival-fg: #14532d;
+  --status-exp-arrival-dot: #16a34a;
+
+  --status-no-show-bg: #fef3c7;
+  --status-no-show-border: #f59e0b;
+  --status-no-show-fg: #78350f;
+  --status-no-show-dot: #d97706;
+
+  --status-foc-bg: #ffd6cc;
+  --status-foc-border: #fa8072;
+  --status-foc-fg: #7f2318;
+  --status-foc-dot: #e05a47;
+
+  --status-in-house-bg: #581c87;
+  --status-in-house-border: #3b0764;
+  --status-in-house-fg: #ffffff;
+  --status-in-house-dot: #d8b4fe;
+
+  --status-exp-departure-bg: #3b6e9c;
+  --status-exp-departure-border: #2c567d;
+  --status-exp-departure-fg: #ffffff;
+  --status-exp-departure-dot: #bae6fd;
+
+  --status-checked-out-bg: #fce7f3;
+  --status-checked-out-border: #ec4899;
+  --status-checked-out-fg: #831843;
+  --status-checked-out-dot: #db2777;
+
+  --status-late-checked-out-bg: #ecfccb;
+  --status-late-checked-out-border: #84cc16;
+  --status-late-checked-out-fg: #365314;
+  --status-late-checked-out-dot: #65a30d;
+
+  --status-lock-bg: #7f1d1d;
+  --status-lock-border: #450a0a;
+  --status-lock-fg: #ffffff;
+  --status-lock-dot: #fca5a5;
+
+  --status-empty-bg: #ffffff;
+  --status-empty-border: #cbd5e1;
+  --status-empty-fg: #475569;
+  --status-empty-dot: #cbd5e1;
+
+  /* Housekeeping Status Colors */
+  --hk-clean-bg: #ecfdf5;
+  --hk-clean-border: #34d399;
+  --hk-clean-fg: #065f46;
+
+  --hk-dirty-bg: #fff7ed;
+  --hk-dirty-border: #fb923c;
+  --hk-dirty-fg: #9a3412;
+
+  --hk-cleaning-bg: #e0f2fe;
+  --hk-cleaning-border: #38bdf8;
+  --hk-cleaning-fg: #075985;
+
+  --hk-out-of-order-bg: #f1f5f9;
+  --hk-out-of-order-border: #94a3b8;
+  --hk-out-of-order-fg: #334155;
+
+  --hk-repair-bg: #fef3c7;
+  --hk-repair-border: #f59e0b;
+  --hk-repair-fg: #78350f;
+
+  --hk-locked-bg: #fee2e2;
+  --hk-locked-border: #ef4444;
+  --hk-locked-fg: #7f1d1d;
+
+  /* Spacing Scale */
+  --space-1: 0.25rem;  /* 4px */
+  --space-2: 0.5rem;   /* 8px */
+  --space-3: 0.75rem;  /* 12px */
+  --space-4: 1rem;     /* 16px */
+  --space-5: 1.25rem;  /* 20px */
+  --space-6: 1.5rem;   /* 24px */
+  --space-8: 2rem;     /* 32px */
+  --space-10: 2.5rem;  /* 40px */
+  --space-12: 3rem;    /* 48px */
+
+  /* Radii */
+  --radius-xs: 0.25rem;  /* 4px */
+  --radius-sm: 0.375rem; /* 6px */
+  --radius-md: 0.5rem;   /* 8px */
+  --radius-lg: 0.75rem;  /* 12px */
+  --radius-xl: 1rem;     /* 16px */
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+  --shadow-sm: 0 1px 3px 0 rgba(15, 23, 42, 0.08), 0 1px 2px -1px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 12px -2px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 12px 24px -4px rgba(15, 23, 42, 0.12), 0 4px 8px -2px rgba(15, 23, 42, 0.06);
+  --shadow-xl: 0 20px 40px -8px rgba(15, 23, 42, 0.18);
+
+  /* Z-index Scale */
+  --z-base: 0;
+  --z-sticky: 20;
+  --z-dropdown: 40;
+  --z-overlay: 50;
+  --z-modal: 60;
+  --z-popover: 70;
+  --z-toast: 80;
+  --z-tooltip: 90;
+}
