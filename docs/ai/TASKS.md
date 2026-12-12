@@ -7,14 +7,14 @@
 - [x] Bộ thiết kế `docs/design/00–04`, context `AGENTS.md`/`GEMINI.md`/`CLAUDE.md`, template, script, skill
 
 ## Đang chờ
-- [ ] **Khách hàng duyệt thiết kế + trả lời `docs/ai/QUESTIONS.md` mục 1–5** → bắt đầu tính 100 giờ
+- [x] Khách hàng duyệt thiết kế v0.2 — **giờ 0 = 2026-12-13 04:28**
 
 ## Backlog (WBS chi tiết: `docs/design/03-plan.md` mục 4)
 | ID | Ai | Trạng thái |
 |---|---|---|
-| PM-01 | Claude | TODO |
-| BE-01, BE-02 | Codex | TODO |
-| FE-01, FE-02 | Gemini | TODO |
+| PM-01 | Claude | DONE (giờ ~0.5) — monorepo, contracts v0, CI, Postgres :5544, GitHub main/develop |
+| BE-01 | Codex | DONE (giờ ~1.3) — 31 bảng, exclusion constraint, seed, 18 test |
+| BE-02 | Codex | IN_PROGRESS (giao giờ ~1.4) |
+| FE-01 | Gemini | DONE (giờ ~0.9) — @tpn/ui, /dev/ui, Vitest+Playwright |
+| FE-02 | Gemini | IN_PROGRESS (giao giờ ~1.6, conversation d3f586af) |
 | … M1–M4 | | TODO |
-
-Ghi chú: thư mục `app/` (khung Next.js tạo trước đó) sẽ được chuyển thành `apps/web` ở PM-01.

@@ -28,3 +28,6 @@
 
 ## 2026-12-13 04:28 — BẮT ĐẦU TRIỂN KHAI (giờ 0)
 - Đang làm M0. Figma chưa có link → FE-01 dùng design tokens tạm, sẽ khớp Figma khi khách gửi.
+- Giờ ~1.6: BE-01, FE-01 ACCEPT và merge vào develop (develop xanh 16/16 task turbo). Đang chạy BE-02 (Codex), FE-02 (Gemini). Ảnh FE-01 ở `docs/reports/M0/`.
+- Lưu ý chạy local: cần `apps/api/.env` (copy từ `.env.example`), vì `prisma generate` đọc DATABASE_URL.
+- Sửa `scripts/agents/codex.sh`: thêm `--add-dir $REPO/.git` để Codex tự commit được trong worktree.
