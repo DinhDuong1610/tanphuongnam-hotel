@@ -1,0 +1,33 @@
+{
+  "name": "@tpn/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "npm run prisma:generate && tsc -p tsconfig.build.json",
+    "typecheck": "npm run prisma:generate && tsc --noEmit",
+    "lint": "eslint .",
+    "test": "npm run prisma:generate && vitest run",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:seed": "npm run build && prisma db seed",
+    "db:reset": "npm run build && node dist/scripts/reset.js",
+    "prisma:generate": "prisma generate"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "@tpn/contracts": "*",
+    "argon2": "^0.44.0",
+    "dotenv": "^17.2.0",
+    "i18n-iso-countries": "^7.14.0",
+    "pg": "^8.16.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.15.0",
+    "eslint": "^9.39.0",
+    "prisma": "7.10.1",
+    "typescript-eslint": "^8.48.0",
+    "vitest": "^5.1.2"
+  }
+}

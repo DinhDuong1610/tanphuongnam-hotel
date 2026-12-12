@@ -1,0 +1,839 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ReservationRoomStatus {
+  TENTATIVE
+  CONFIRMED
+  IN_HOUSE
+  CHECKED_OUT
+  CANCELLED
+  NO_SHOW
+}
+
+enum HousekeepingStatus {
+  CLEAN
+  DIRTY
+  CLEANING
+  OUT_OF_ORDER
+  REPAIR
+  LOCKED
+}
+
+enum ReservationKind {
+  INDIVIDUAL
+  GROUP
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum IdDocType {
+  CCCD
+  CMND
+  PASSPORT
+  OTHER
+}
+
+enum RoomNightSource {
+  RACK
+  MANUAL
+}
+
+enum DeclarationStatus {
+  PENDING
+  EXPORTED
+  DECLARED
+}
+
+enum DepositStatus {
+  ACTIVE
+  APPLIED
+  REFUNDED
+  CANCELLED
+}
+
+enum ReceiptType {
+  NORMAL
+  VAT
+}
+
+enum InvoiceStatus {
+  PAID
+  CANCELLED
+}
+
+enum TransferStatus {
+  ACTIVE
+  CANCELLED
+}
+
+model RoomClass {
+  id                                String            @id @default(uuid()) @db.Uuid
+  createdAt                         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                        String?           @unique @map("legacy_code")
+  code                              String            @unique
+  name                              String
+  rackRateVnd                       BigInt            @map("rack_rate_vnd")
+  rackRateUsd                       Decimal           @default(0) @map("rack_rate_usd") @db.Decimal(12, 2)
+  stdPersons                        Int               @default(2) @map("std_persons")
+  sort                              Int               @default(0)
+  priceUpdatedAt                    DateTime?         @map("price_updated_at") @db.Timestamptz(6)
+  priceUpdatedBy                    String?           @map("price_updated_by") @db.Uuid
+  priceUpdatedByUser                User?             @relation("RoomClass_priceUpdatedBy", fields: [priceUpdatedBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy                         String?           @map("created_by") @db.Uuid
+  createdByUser                     User?             @relation("RoomClass_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  roomRoomClassIdRecords            Room[]            @relation("Room_roomClassId")
+  reservationRoomRoomClassIdRecords ReservationRoom[] @relation("ReservationRoom_roomClassId")
+
+  @@index([priceUpdatedBy])
+  @@index([createdBy])
+  @@map("room_class")
+}
+
+model Room {
+  id                           String             @id @default(uuid()) @db.Uuid
+  createdAt                    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                   String?            @unique @map("legacy_code")
+  number                       String             @unique
+  floor                        Int
+  area                         String?
+  isVirtual                    Boolean            @default(false) @map("is_virtual")
+  hkStatus                     HousekeepingStatus @default(CLEAN) @map("hk_status")
+  hkNote                       String?            @map("hk_note")
+  roomClassId                  String             @map("room_class_id") @db.Uuid
+  roomClass                    RoomClass          @relation("Room_roomClassId", fields: [roomClassId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy                    String?            @map("created_by") @db.Uuid
+  createdByUser                User?              @relation("Room_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reservationRoomRoomIdRecords ReservationRoom[]  @relation("ReservationRoom_roomId")
+  roomMoveFromRoomIdRecords    RoomMove[]         @relation("RoomMove_fromRoomId")
+  roomMoveToRoomIdRecords      RoomMove[]         @relation("RoomMove_toRoomId")
+
+  @@index([roomClassId])
+  @@index([createdBy])
+  @@map("room")
+}
+
+model Company {
+  id                          String        @id @default(uuid()) @db.Uuid
+  createdAt                   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                  String?       @unique @map("legacy_code")
+  code                        String        @unique
+  name                        String
+  taxCode                     String?       @map("tax_code")
+  address                     String?
+  phone                       String?
+  email                       String?
+  isOta                       Boolean       @default(false) @map("is_ota")
+  createdBy                   String?       @map("created_by") @db.Uuid
+  createdByUser               User?         @relation("Company_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  contactCompanyIdRecords     Contact[]     @relation("Contact_companyId")
+  reservationCompanyIdRecords Reservation[] @relation("Reservation_companyId")
+  invoiceCompanyIdRecords     Invoice[]     @relation("Invoice_companyId")
+
+  @@index([createdBy])
+  @@map("company")
+}
+
+model Contact {
+  id                          String        @id @default(uuid()) @db.Uuid
+  createdAt                   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                  String?       @unique @map("legacy_code")
+  name                        String
+  phone                       String?
+  email                       String?
+  companyId                   String        @map("company_id") @db.Uuid
+  company                     Company       @relation("Contact_companyId", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy                   String?       @map("created_by") @db.Uuid
+  createdByUser               User?         @relation("Contact_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reservationContactIdRecords Reservation[] @relation("Reservation_contactId")
+
+  @@index([companyId])
+  @@index([createdBy])
+  @@map("contact")
+}
+
+model CustomerType {
+  id                               String        @id @default(uuid()) @db.Uuid
+  createdAt                        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                       String?       @unique @map("legacy_code")
+  code                             String        @unique
+  name                             String
+  createdBy                        String?       @map("created_by") @db.Uuid
+  createdByUser                    User?         @relation("CustomerType_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reservationCustomerTypeIdRecords Reservation[] @relation("Reservation_customerTypeId")
+
+  @@index([createdBy])
+  @@map("customer_type")
+}
+
+model Market {
+  id                         String        @id @default(uuid()) @db.Uuid
+  createdAt                  DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                 String?       @unique @map("legacy_code")
+  code                       String        @unique
+  name                       String
+  createdBy                  String?       @map("created_by") @db.Uuid
+  createdByUser              User?         @relation("Market_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reservationMarketIdRecords Reservation[] @relation("Reservation_marketId")
+
+  @@index([createdBy])
+  @@map("market")
+}
+
+model Province {
+  id                           String        @id @default(uuid()) @db.Uuid
+  createdAt                    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                   String?       @unique @map("legacy_code")
+  code                         String        @unique
+  name                         String
+  createdBy                    String?       @map("created_by") @db.Uuid
+  createdByUser                User?         @relation("Province_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reservationProvinceIdRecords Reservation[] @relation("Reservation_provinceId")
+
+  @@index([createdBy])
+  @@map("province")
+}
+
+model SalePlace {
+  id                            String        @id @default(uuid()) @db.Uuid
+  createdAt                     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                    String?       @unique @map("legacy_code")
+  code                          String        @unique
+  name                          String
+  createdBy                     String?       @map("created_by") @db.Uuid
+  createdByUser                 User?         @relation("SalePlace_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reservationSalePlaceIdRecords Reservation[] @relation("Reservation_salePlaceId")
+
+  @@index([createdBy])
+  @@map("sale_place")
+}
+
+model VoucherReason {
+  id                            String           @id @default(uuid()) @db.Uuid
+  createdAt                     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                    String?          @unique @map("legacy_code")
+  code                          String           @unique
+  name                          String
+  createdBy                     String?          @map("created_by") @db.Uuid
+  createdByUser                 User?            @relation("VoucherReason_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  paymentVoucherReasonIdRecords PaymentVoucher[] @relation("PaymentVoucher_reasonId")
+
+  @@index([createdBy])
+  @@map("voucher_reason")
+}
+
+model PaymentMethod {
+  id                                   String           @id @default(uuid()) @db.Uuid
+  createdAt                            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                           String?          @unique @map("legacy_code")
+  code                                 String           @unique
+  name                                 String
+  isDebt                               Boolean          @default(false) @map("is_debt")
+  createdBy                            String?          @map("created_by") @db.Uuid
+  createdByUser                        User?            @relation("PaymentMethod_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reservationPaymentMethodIdRecords    Reservation[]    @relation("Reservation_paymentMethodId")
+  depositPaymentMethodIdRecords        Deposit[]        @relation("Deposit_paymentMethodId")
+  invoicePaymentPaymentMethodIdRecords InvoicePayment[] @relation("InvoicePayment_paymentMethodId")
+  paymentVoucherPaymentMethodIdRecords PaymentVoucher[] @relation("PaymentVoucher_paymentMethodId")
+
+  @@index([createdBy])
+  @@map("payment_method")
+}
+
+model Currency {
+  id                                String           @id @default(uuid()) @db.Uuid
+  createdAt                         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                        String?          @unique @map("legacy_code")
+  code                              String           @unique
+  rateToVnd                         BigInt           @map("rate_to_vnd")
+  createdBy                         String?          @map("created_by") @db.Uuid
+  createdByUser                     User?            @relation("Currency_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reservationCurrencyCodeRecords    Reservation[]    @relation("Reservation_currencyCode")
+  depositCurrencyCodeRecords        Deposit[]        @relation("Deposit_currencyCode")
+  invoicePaymentCurrencyCodeRecords InvoicePayment[] @relation("InvoicePayment_currencyCode")
+
+  @@index([createdBy])
+  @@map("currency")
+}
+
+model PriceType {
+  id                                String            @id @default(uuid()) @db.Uuid
+  createdAt                         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                        String?           @unique @map("legacy_code")
+  code                              String            @unique
+  name                              String
+  isFoc                             Boolean           @default(false) @map("is_foc")
+  createdBy                         String?           @map("created_by") @db.Uuid
+  createdByUser                     User?             @relation("PriceType_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reservationRoomPriceTypeIdRecords ReservationRoom[] @relation("ReservationRoom_priceTypeId")
+
+  @@index([createdBy])
+  @@map("price_type")
+}
+
+model DiscountPreset {
+  id            String   @id @default(uuid()) @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode    String?  @unique @map("legacy_code")
+  percent       Int      @unique
+  createdBy     String?  @map("created_by") @db.Uuid
+  createdByUser User?    @relation("DiscountPreset_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([createdBy])
+  @@map("discount_preset")
+}
+
+model Nation {
+  id                          String   @id @default(uuid()) @db.Uuid
+  createdAt                   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                  String?  @unique @map("legacy_code")
+  iso3                        String   @unique
+  nameVi                      String   @map("name_vi")
+  nameEn                      String   @map("name_en")
+  createdBy                   String?  @map("created_by") @db.Uuid
+  createdByUser               User?    @relation("Nation_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  guestNationalityIso3Records Guest[]  @relation("Guest_nationalityIso3")
+
+  @@index([createdBy])
+  @@map("nation")
+}
+
+model Reservation {
+  id                                    String            @id @default(uuid()) @db.Uuid
+  createdAt                             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                            String?           @unique @map("legacy_code")
+  code                                  String            @unique
+  kind                                  ReservationKind   @default(INDIVIDUAL)
+  groupCode                             String?           @map("group_code")
+  groupName                             String?           @map("group_name")
+  bookerName                            String?           @map("booker_name")
+  bookerPhone                           String?           @map("booker_phone")
+  bookerEmail                           String?           @map("booker_email")
+  fax                                   String?
+  exchangeRate                          BigInt            @default(1) @map("exchange_rate")
+  companyPaysRoom                       Boolean           @default(false) @map("company_pays_room")
+  companyPaysService                    Boolean           @default(false) @map("company_pays_service")
+  hidePriceOnInvoice                    Boolean           @default(false) @map("hide_price_on_invoice")
+  showGuestName                         Boolean           @default(true) @map("show_guest_name")
+  confirmed                             Boolean           @default(false)
+  note                                  String?
+  otaRef                                String?           @map("ota_ref")
+  companyId                             String?           @map("company_id") @db.Uuid
+  company                               Company?          @relation("Reservation_companyId", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  contactId                             String?           @map("contact_id") @db.Uuid
+  contact                               Contact?          @relation("Reservation_contactId", fields: [contactId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  customerTypeId                        String?           @map("customer_type_id") @db.Uuid
+  customerType                          CustomerType?     @relation("Reservation_customerTypeId", fields: [customerTypeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  marketId                              String?           @map("market_id") @db.Uuid
+  market                                Market?           @relation("Reservation_marketId", fields: [marketId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  provinceId                            String?           @map("province_id") @db.Uuid
+  province                              Province?         @relation("Reservation_provinceId", fields: [provinceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  salePlaceId                           String?           @map("sale_place_id") @db.Uuid
+  salePlace                             SalePlace?        @relation("Reservation_salePlaceId", fields: [salePlaceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  paymentMethodId                       String            @map("payment_method_id") @db.Uuid
+  paymentMethod                         PaymentMethod     @relation("Reservation_paymentMethodId", fields: [paymentMethodId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  currencyCode                          String            @map("currency_code")
+  currency                              Currency          @relation("Reservation_currencyCode", fields: [currencyCode], references: [code], onDelete: Restrict, onUpdate: Cascade)
+  createdBy                             String?           @map("created_by") @db.Uuid
+  createdByUser                         User?             @relation("Reservation_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reservationRoomReservationIdRecords   ReservationRoom[] @relation("ReservationRoom_reservationId")
+  depositReservationIdRecords           Deposit[]         @relation("Deposit_reservationId")
+  invoiceReservationIdRecords           Invoice[]         @relation("Invoice_reservationId")
+  paymentTransferToReservationIdRecords PaymentTransfer[] @relation("PaymentTransfer_toReservationId")
+
+  @@index([groupCode])
+  @@index([createdAt])
+  @@index([companyId])
+  @@index([contactId])
+  @@index([customerTypeId])
+  @@index([marketId])
+  @@index([provinceId])
+  @@index([salePlaceId])
+  @@index([paymentMethodId])
+  @@index([currencyCode])
+  @@index([createdBy])
+  @@map("reservation")
+}
+
+model ReservationRoom {
+  id                                          String                @id @default(uuid()) @db.Uuid
+  createdAt                                   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                                   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                                  String?               @unique @map("legacy_code")
+  arrivalAt                                   DateTime              @map("arrival_at") @db.Timestamptz(6)
+  departureAt                                 DateTime              @map("departure_at") @db.Timestamptz(6)
+  adults                                      Int                   @default(2)
+  children                                    Int                   @default(0)
+  breakfast                                   Int                   @default(0)
+  fixedPrice                                  Boolean               @default(false) @map("fixed_price")
+  discountPercent                             Int                   @default(0) @map("discount_percent")
+  discountAmount                              BigInt                @default(0) @map("discount_amount")
+  status                                      ReservationRoomStatus @default(TENTATIVE)
+  checkedInAt                                 DateTime?             @map("checked_in_at") @db.Timestamptz(6)
+  checkedOutAt                                DateTime?             @map("checked_out_at") @db.Timestamptz(6)
+  cancelledAt                                 DateTime?             @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason                                String?               @map("cancel_reason")
+  reservationId                               String                @map("reservation_id") @db.Uuid
+  reservation                                 Reservation           @relation("ReservationRoom_reservationId", fields: [reservationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  roomClassId                                 String                @map("room_class_id") @db.Uuid
+  roomClass                                   RoomClass             @relation("ReservationRoom_roomClassId", fields: [roomClassId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  roomId                                      String?               @map("room_id") @db.Uuid
+  room                                        Room?                 @relation("ReservationRoom_roomId", fields: [roomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  priceTypeId                                 String                @map("price_type_id") @db.Uuid
+  priceType                                   PriceType             @relation("ReservationRoom_priceTypeId", fields: [priceTypeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  cancelledBy                                 String?               @map("cancelled_by") @db.Uuid
+  cancelledByUser                             User?                 @relation("ReservationRoom_cancelledBy", fields: [cancelledBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy                                   String?               @map("created_by") @db.Uuid
+  createdByUser                               User?                 @relation("ReservationRoom_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  roomNightReservationRoomIdRecords           RoomNight[]           @relation("RoomNight_reservationRoomId")
+  roomMoveReservationRoomIdRecords            RoomMove[]            @relation("RoomMove_reservationRoomId")
+  reservationGuestReservationRoomIdRecords    ReservationGuest[]    @relation("ReservationGuest_reservationRoomId")
+  depositReservationRoomIdRecords             Deposit[]             @relation("Deposit_reservationRoomId")
+  invoiceLineReservationRoomIdRecords         InvoiceLine[]         @relation("InvoiceLine_reservationRoomId")
+  paymentTransferFromReservationRoomIdRecords PaymentTransfer[]     @relation("PaymentTransfer_fromReservationRoomId")
+
+  @@index([arrivalAt, departureAt])
+  @@index([status, arrivalAt])
+  @@index([departureAt])
+  @@index([reservationId])
+  @@index([roomClassId])
+  @@index([roomId])
+  @@index([priceTypeId])
+  @@index([cancelledBy])
+  @@index([createdBy])
+  @@map("reservation_room")
+}
+
+model RoomNight {
+  id                            String          @id @default(uuid()) @db.Uuid
+  createdAt                     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                    String?         @unique @map("legacy_code")
+  stayDate                      DateTime        @map("stay_date") @db.Date
+  priceVnd                      BigInt          @map("price_vnd")
+  priceUsd                      Decimal         @default(0) @map("price_usd") @db.Decimal(12, 2)
+  source                        RoomNightSource @default(RACK)
+  reservationRoomId             String          @map("reservation_room_id") @db.Uuid
+  reservationRoom               ReservationRoom @relation("RoomNight_reservationRoomId", fields: [reservationRoomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy                     String?         @map("created_by") @db.Uuid
+  createdByUser                 User?           @relation("RoomNight_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  invoiceLineRoomNightIdRecords InvoiceLine[]   @relation("InvoiceLine_roomNightId")
+
+  @@unique([reservationRoomId, stayDate])
+  @@index([reservationRoomId])
+  @@index([createdBy])
+  @@map("room_night")
+}
+
+model RoomMove {
+  id                String          @id @default(uuid()) @db.Uuid
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode        String?         @unique @map("legacy_code")
+  movedAt           DateTime        @map("moved_at") @db.Timestamptz(6)
+  reason            String?
+  keepPrice         Boolean         @default(true) @map("keep_price")
+  reservationRoomId String          @map("reservation_room_id") @db.Uuid
+  reservationRoom   ReservationRoom @relation("RoomMove_reservationRoomId", fields: [reservationRoomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  fromRoomId        String          @map("from_room_id") @db.Uuid
+  fromRoom          Room            @relation("RoomMove_fromRoomId", fields: [fromRoomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  toRoomId          String          @map("to_room_id") @db.Uuid
+  toRoom            Room            @relation("RoomMove_toRoomId", fields: [toRoomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy         String?         @map("created_by") @db.Uuid
+  createdByUser     User?           @relation("RoomMove_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([reservationRoomId])
+  @@index([fromRoomId])
+  @@index([toRoomId])
+  @@index([createdBy])
+  @@map("room_move")
+}
+
+model Guest {
+  id                             String             @id @default(uuid()) @db.Uuid
+  createdAt                      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                     String?            @unique @map("legacy_code")
+  fullName                       String             @map("full_name")
+  gender                         Gender?
+  dob                            DateTime?          @db.Date
+  idType                         IdDocType?         @map("id_type")
+  idNumber                       String?            @map("id_number")
+  phone                          String?
+  email                          String?
+  addressLine                    String?            @map("address_line")
+  ward                           String?
+  province                       String?
+  visaType                       String?            @map("visa_type")
+  visaNumber                     String?            @map("visa_number")
+  entryDate                      DateTime?          @map("entry_date") @db.Date
+  entryPort                      String?            @map("entry_port")
+  entryPurpose                   String?            @map("entry_purpose")
+  note                           String?
+  nationalityIso3                String?            @map("nationality_iso3")
+  nationality                    Nation?            @relation("Guest_nationalityIso3", fields: [nationalityIso3], references: [iso3], onDelete: Restrict, onUpdate: Cascade)
+  createdBy                      String?            @map("created_by") @db.Uuid
+  createdByUser                  User?              @relation("Guest_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reservationGuestGuestIdRecords ReservationGuest[] @relation("ReservationGuest_guestId")
+
+  @@index([fullName])
+  @@index([idNumber])
+  @@index([phone])
+  @@index([nationalityIso3])
+  @@index([createdBy])
+  @@map("guest")
+}
+
+model ReservationGuest {
+  id                                            String                 @id @default(uuid()) @db.Uuid
+  createdAt                                     DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                                     DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                                    String?                @unique @map("legacy_code")
+  isRepresentative                              Boolean                @default(false) @map("is_representative")
+  isAdult                                       Boolean                @default(true) @map("is_adult")
+  reservationRoomId                             String                 @map("reservation_room_id") @db.Uuid
+  reservationRoom                               ReservationRoom        @relation("ReservationGuest_reservationRoomId", fields: [reservationRoomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  guestId                                       String                 @map("guest_id") @db.Uuid
+  guest                                         Guest                  @relation("ReservationGuest_guestId", fields: [guestId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy                                     String?                @map("created_by") @db.Uuid
+  createdByUser                                 User?                  @relation("ReservationGuest_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  residenceDeclarationReservationGuestIdRecords ResidenceDeclaration[] @relation("ResidenceDeclaration_reservationGuestId")
+
+  @@unique([reservationRoomId, guestId])
+  @@index([reservationRoomId])
+  @@index([guestId])
+  @@index([createdBy])
+  @@map("reservation_guest")
+}
+
+model ResidenceDeclaration {
+  id                 String            @id @default(uuid()) @db.Uuid
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode         String?           @unique @map("legacy_code")
+  status             DeclarationStatus @default(PENDING)
+  exportedAt         DateTime?         @map("exported_at") @db.Timestamptz(6)
+  declaredAt         DateTime?         @map("declared_at") @db.Timestamptz(6)
+  batchId            String?           @map("batch_id") @db.Uuid
+  reservationGuestId String            @map("reservation_guest_id") @db.Uuid
+  reservationGuest   ReservationGuest  @relation("ResidenceDeclaration_reservationGuestId", fields: [reservationGuestId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  declaredBy         String?           @map("declared_by") @db.Uuid
+  declaredByUser     User?             @relation("ResidenceDeclaration_declaredBy", fields: [declaredBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy          String?           @map("created_by") @db.Uuid
+  createdByUser      User?             @relation("ResidenceDeclaration_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([status, createdAt])
+  @@index([reservationGuestId])
+  @@index([declaredBy])
+  @@index([createdBy])
+  @@map("residence_declaration")
+}
+
+model Deposit {
+  id                             String           @id @default(uuid()) @db.Uuid
+  createdAt                      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                     String?          @unique @map("legacy_code")
+  code                           String           @unique
+  amount                         BigInt           @default(0)
+  amountUsd                      Decimal          @default(0) @map("amount_usd") @db.Decimal(12, 2)
+  exchangeRate                   BigInt           @default(1) @map("exchange_rate")
+  receivedAt                     DateTime         @default(now()) @map("received_at") @db.Timestamptz(6)
+  note                           String?
+  status                         DepositStatus    @default(ACTIVE)
+  refundAmount                   BigInt           @default(0) @map("refund_amount")
+  refundAmountUsd                Decimal          @default(0) @map("refund_amount_usd") @db.Decimal(12, 2)
+  refundedAt                     DateTime?        @map("refunded_at") @db.Timestamptz(6)
+  cancelledAt                    DateTime?        @map("cancelled_at") @db.Timestamptz(6)
+  reservationId                  String           @map("reservation_id") @db.Uuid
+  reservation                    Reservation      @relation("Deposit_reservationId", fields: [reservationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  cashierId                      String           @map("cashier_id") @db.Uuid
+  cashier                        User             @relation("Deposit_cashierId", fields: [cashierId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  cancelledBy                    String?          @map("cancelled_by") @db.Uuid
+  cancelledByUser                User?            @relation("Deposit_cancelledBy", fields: [cancelledBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reservationRoomId              String?          @map("reservation_room_id") @db.Uuid
+  reservationRoom                ReservationRoom? @relation("Deposit_reservationRoomId", fields: [reservationRoomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  refundedBy                     String?          @map("refunded_by") @db.Uuid
+  refundedByUser                 User?            @relation("Deposit_refundedBy", fields: [refundedBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  currencyCode                   String           @map("currency_code")
+  currency                       Currency         @relation("Deposit_currencyCode", fields: [currencyCode], references: [code], onDelete: Restrict, onUpdate: Cascade)
+  paymentMethodId                String           @map("payment_method_id") @db.Uuid
+  paymentMethod                  PaymentMethod    @relation("Deposit_paymentMethodId", fields: [paymentMethodId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy                      String?          @map("created_by") @db.Uuid
+  createdByUser                  User?            @relation("Deposit_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  invoiceDepositDepositIdRecords InvoiceDeposit[] @relation("InvoiceDeposit_depositId")
+
+  @@index([receivedAt])
+  @@index([reservationId])
+  @@index([cashierId])
+  @@index([cancelledBy])
+  @@index([reservationRoomId])
+  @@index([refundedBy])
+  @@index([currencyCode])
+  @@index([paymentMethodId])
+  @@index([createdBy])
+  @@map("deposit")
+}
+
+model Invoice {
+  id                             String           @id @default(uuid()) @db.Uuid
+  createdAt                      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                     String?          @unique @map("legacy_code")
+  code                           String           @unique
+  receiptType                    ReceiptType      @default(NORMAL) @map("receipt_type")
+  customerName                   String?          @map("customer_name")
+  taxCode                        String?          @map("tax_code")
+  address                        String?
+  status                         InvoiceStatus    @default(PAID)
+  paidAt                         DateTime         @default(now()) @map("paid_at") @db.Timestamptz(6)
+  printFlags                     Json             @default("{}") @map("print_flags")
+  cancelReason                   String?          @map("cancel_reason")
+  cancelledAt                    DateTime?        @map("cancelled_at") @db.Timestamptz(6)
+  reservationId                  String           @map("reservation_id") @db.Uuid
+  reservation                    Reservation      @relation("Invoice_reservationId", fields: [reservationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  cashierId                      String           @map("cashier_id") @db.Uuid
+  cashier                        User             @relation("Invoice_cashierId", fields: [cashierId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  cancelledBy                    String?          @map("cancelled_by") @db.Uuid
+  cancelledByUser                User?            @relation("Invoice_cancelledBy", fields: [cancelledBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  companyId                      String?          @map("company_id") @db.Uuid
+  company                        Company?         @relation("Invoice_companyId", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy                      String?          @map("created_by") @db.Uuid
+  createdByUser                  User?            @relation("Invoice_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  invoiceLineInvoiceIdRecords    InvoiceLine[]    @relation("InvoiceLine_invoiceId")
+  invoicePaymentInvoiceIdRecords InvoicePayment[] @relation("InvoicePayment_invoiceId")
+  invoiceDepositInvoiceIdRecords InvoiceDeposit[] @relation("InvoiceDeposit_invoiceId")
+
+  @@index([paidAt])
+  @@index([reservationId])
+  @@index([cashierId])
+  @@index([cancelledBy])
+  @@index([companyId])
+  @@index([createdBy])
+  @@map("invoice")
+}
+
+model InvoiceLine {
+  id                String          @id @default(uuid()) @db.Uuid
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode        String?         @unique @map("legacy_code")
+  description       String
+  amountVnd         BigInt          @map("amount_vnd")
+  invoiceId         String          @map("invoice_id") @db.Uuid
+  invoice           Invoice         @relation("InvoiceLine_invoiceId", fields: [invoiceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reservationRoomId String          @map("reservation_room_id") @db.Uuid
+  reservationRoom   ReservationRoom @relation("InvoiceLine_reservationRoomId", fields: [reservationRoomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  roomNightId       String?         @map("room_night_id") @db.Uuid
+  roomNight         RoomNight?      @relation("InvoiceLine_roomNightId", fields: [roomNightId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy         String?         @map("created_by") @db.Uuid
+  createdByUser     User?           @relation("InvoiceLine_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([invoiceId])
+  @@index([reservationRoomId])
+  @@index([roomNightId])
+  @@index([createdBy])
+  @@map("invoice_line")
+}
+
+model InvoicePayment {
+  id              String        @id @default(uuid()) @db.Uuid
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode      String?       @unique @map("legacy_code")
+  amount          BigInt        @default(0)
+  amountUsd       Decimal       @default(0) @map("amount_usd") @db.Decimal(12, 2)
+  exchangeRate    BigInt        @default(1) @map("exchange_rate")
+  amountVnd       BigInt        @map("amount_vnd")
+  currencyCode    String        @map("currency_code")
+  currency        Currency      @relation("InvoicePayment_currencyCode", fields: [currencyCode], references: [code], onDelete: Restrict, onUpdate: Cascade)
+  paymentMethodId String        @map("payment_method_id") @db.Uuid
+  paymentMethod   PaymentMethod @relation("InvoicePayment_paymentMethodId", fields: [paymentMethodId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  invoiceId       String        @map("invoice_id") @db.Uuid
+  invoice         Invoice       @relation("InvoicePayment_invoiceId", fields: [invoiceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy       String?       @map("created_by") @db.Uuid
+  createdByUser   User?         @relation("InvoicePayment_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([currencyCode])
+  @@index([paymentMethodId])
+  @@index([invoiceId])
+  @@index([createdBy])
+  @@map("invoice_payment")
+}
+
+model InvoiceDeposit {
+  id            String   @id @default(uuid()) @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode    String?  @unique @map("legacy_code")
+  appliedVnd    BigInt   @map("applied_vnd")
+  invoiceId     String   @map("invoice_id") @db.Uuid
+  invoice       Invoice  @relation("InvoiceDeposit_invoiceId", fields: [invoiceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  depositId     String   @map("deposit_id") @db.Uuid
+  deposit       Deposit  @relation("InvoiceDeposit_depositId", fields: [depositId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy     String?  @map("created_by") @db.Uuid
+  createdByUser User?    @relation("InvoiceDeposit_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([invoiceId, depositId])
+  @@index([invoiceId])
+  @@index([depositId])
+  @@index([createdBy])
+  @@map("invoice_deposit")
+}
+
+model PaymentTransfer {
+  id                    String          @id @default(uuid()) @db.Uuid
+  createdAt             DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode            String?         @unique @map("legacy_code")
+  amountVnd             BigInt          @map("amount_vnd")
+  status                TransferStatus  @default(ACTIVE)
+  cancelledAt           DateTime?       @map("cancelled_at") @db.Timestamptz(6)
+  fromReservationRoomId String          @map("from_reservation_room_id") @db.Uuid
+  fromReservationRoom   ReservationRoom @relation("PaymentTransfer_fromReservationRoomId", fields: [fromReservationRoomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  toReservationId       String          @map("to_reservation_id") @db.Uuid
+  toReservation         Reservation     @relation("PaymentTransfer_toReservationId", fields: [toReservationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  cancelledBy           String?         @map("cancelled_by") @db.Uuid
+  cancelledByUser       User?           @relation("PaymentTransfer_cancelledBy", fields: [cancelledBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy             String?         @map("created_by") @db.Uuid
+  createdByUser         User?           @relation("PaymentTransfer_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([fromReservationRoomId])
+  @@index([toReservationId])
+  @@index([cancelledBy])
+  @@index([createdBy])
+  @@map("payment_transfer")
+}
+
+model PaymentVoucher {
+  id              String        @id @default(uuid()) @db.Uuid
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode      String?       @unique @map("legacy_code")
+  code            String        @unique
+  receiver        String
+  address         String?
+  accountingDate  DateTime      @map("accounting_date") @db.Date
+  amount          BigInt
+  note            String?
+  deletedAt       DateTime?     @map("deleted_at") @db.Timestamptz(6)
+  paymentMethodId String        @map("payment_method_id") @db.Uuid
+  paymentMethod   PaymentMethod @relation("PaymentVoucher_paymentMethodId", fields: [paymentMethodId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reasonId        String        @map("reason_id") @db.Uuid
+  reason          VoucherReason @relation("PaymentVoucher_reasonId", fields: [reasonId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  deletedBy       String?       @map("deleted_by") @db.Uuid
+  deletedByUser   User?         @relation("PaymentVoucher_deletedBy", fields: [deletedBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy       String?       @map("created_by") @db.Uuid
+  createdByUser   User?         @relation("PaymentVoucher_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([accountingDate])
+  @@index([paymentMethodId])
+  @@index([reasonId])
+  @@index([deletedBy])
+  @@index([createdBy])
+  @@map("payment_voucher")
+}
+
+model User {
+  id                                    String                 @id @default(uuid()) @db.Uuid
+  createdAt                             DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                             DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode                            String?                @unique @map("legacy_code")
+  username                              String                 @unique
+  fullName                              String                 @map("full_name")
+  passwordHash                          String                 @map("password_hash")
+  mustChangePassword                    Boolean                @default(true) @map("must_change_password")
+  active                                Boolean                @default(true)
+  failedAttempts                        Int                    @default(0) @map("failed_attempts")
+  lockedUntil                           DateTime?              @map("locked_until") @db.Timestamptz(6)
+  roomClassPriceUpdatedByRecords        RoomClass[]            @relation("RoomClass_priceUpdatedBy")
+  reservationRoomCancelledByRecords     ReservationRoom[]      @relation("ReservationRoom_cancelledBy")
+  residenceDeclarationDeclaredByRecords ResidenceDeclaration[] @relation("ResidenceDeclaration_declaredBy")
+  depositCashierIdRecords               Deposit[]              @relation("Deposit_cashierId")
+  depositCancelledByRecords             Deposit[]              @relation("Deposit_cancelledBy")
+  invoiceCashierIdRecords               Invoice[]              @relation("Invoice_cashierId")
+  invoiceCancelledByRecords             Invoice[]              @relation("Invoice_cancelledBy")
+  depositRefundedByRecords              Deposit[]              @relation("Deposit_refundedBy")
+  paymentTransferCancelledByRecords     PaymentTransfer[]      @relation("PaymentTransfer_cancelledBy")
+  paymentVoucherDeletedByRecords        PaymentVoucher[]       @relation("PaymentVoucher_deletedBy")
+  sessionUserIdRecords                  Session[]              @relation("Session_userId")
+  roomClassCreatedByRecords             RoomClass[]            @relation("RoomClass_createdBy")
+  roomCreatedByRecords                  Room[]                 @relation("Room_createdBy")
+  companyCreatedByRecords               Company[]              @relation("Company_createdBy")
+  contactCreatedByRecords               Contact[]              @relation("Contact_createdBy")
+  customerTypeCreatedByRecords          CustomerType[]         @relation("CustomerType_createdBy")
+  marketCreatedByRecords                Market[]               @relation("Market_createdBy")
+  provinceCreatedByRecords              Province[]             @relation("Province_createdBy")
+  salePlaceCreatedByRecords             SalePlace[]            @relation("SalePlace_createdBy")
+  voucherReasonCreatedByRecords         VoucherReason[]        @relation("VoucherReason_createdBy")
+  paymentMethodCreatedByRecords         PaymentMethod[]        @relation("PaymentMethod_createdBy")
+  currencyCreatedByRecords              Currency[]             @relation("Currency_createdBy")
+  priceTypeCreatedByRecords             PriceType[]            @relation("PriceType_createdBy")
+  discountPresetCreatedByRecords        DiscountPreset[]       @relation("DiscountPreset_createdBy")
+  nationCreatedByRecords                Nation[]               @relation("Nation_createdBy")
+  reservationCreatedByRecords           Reservation[]          @relation("Reservation_createdBy")
+  reservationRoomCreatedByRecords       ReservationRoom[]      @relation("ReservationRoom_createdBy")
+  roomNightCreatedByRecords             RoomNight[]            @relation("RoomNight_createdBy")
+  roomMoveCreatedByRecords              RoomMove[]             @relation("RoomMove_createdBy")
+  guestCreatedByRecords                 Guest[]                @relation("Guest_createdBy")
+  reservationGuestCreatedByRecords      ReservationGuest[]     @relation("ReservationGuest_createdBy")
+  residenceDeclarationCreatedByRecords  ResidenceDeclaration[] @relation("ResidenceDeclaration_createdBy")
+  depositCreatedByRecords               Deposit[]              @relation("Deposit_createdBy")
+  invoiceCreatedByRecords               Invoice[]              @relation("Invoice_createdBy")
+  invoiceLineCreatedByRecords           InvoiceLine[]          @relation("InvoiceLine_createdBy")
+  invoicePaymentCreatedByRecords        InvoicePayment[]       @relation("InvoicePayment_createdBy")
+  invoiceDepositCreatedByRecords        InvoiceDeposit[]       @relation("InvoiceDeposit_createdBy")
+  paymentTransferCreatedByRecords       PaymentTransfer[]      @relation("PaymentTransfer_createdBy")
+  paymentVoucherCreatedByRecords        PaymentVoucher[]       @relation("PaymentVoucher_createdBy")
+
+  @@map("user")
+}
+
+model Session {
+  id             String   @id @default(uuid()) @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode     String?  @unique @map("legacy_code")
+  tokenHash      String   @unique @map("token_hash")
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(6)
+  lastActivityAt DateTime @default(now()) @map("last_activity_at") @db.Timestamptz(6)
+  userId         String   @map("user_id") @db.Uuid
+  user           User     @relation("Session_userId", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([expiresAt])
+  @@index([userId])
+  @@map("session")
+}
+
+model CodeSequence {
+  id         String   @id @default(uuid()) @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode String?  @unique @map("legacy_code")
+  prefix     String   @unique
+  nextValue  BigInt   @map("next_value")
+
+  @@map("code_sequence")
+}
