@@ -1,4 +1,4 @@
-import { balance } from "../finance/finance.helpers";
+import { balance, loadBalances } from "../finance/finance.helpers";
 import {
   ConflictException,
   Inject,
@@ -8,6 +8,11 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { Prisma, type ReservationRoomStatus } from "@prisma/client";
 import {
+  StayRoomUpdate,
+  StaySelection,
+  MoveRoomRequest,
+  StayListQuery,
+  StayListResponse,
   AvailabilityResponse,
   Reservation,
   ReservationRoom,
@@ -37,12 +42,8 @@ import {
   discountedTotal,
   validDate,
 } from "./reservation.helpers";
-import {
-  StayRoomUpdate,
-  StaySelection,
-  MoveRoomRequest,
-  type StayAction,
-} from "./stay.schemas";
+type StayAction =
+  "check-in" | "check-out" | "restore-check-in" | "revert-check-in";
 
 type Tx = Prisma.TransactionClient;
 type RoomInput = CreateIndividualReservationRequest["room"];
@@ -157,6 +158,96 @@ export class ReservationService {
       }),
     });
   }
+  listStays(query: StayListQuery) {
+    return this.db.$transaction(
+      async (tx) => {
+        const start = dayStart(query.date);
+        const interval = { gte: start, lt: new Date(start.getTime() + DAY) };
+        const contains = { contains: query.q, mode: "insensitive" as const };
+        const rows = await tx.reservationRoom.findMany({
+          where: {
+            status:
+              query.mode === "arrivals"
+                ? { in: ["TENTATIVE", "CONFIRMED"] }
+                : "IN_HOUSE",
+            ...(query.mode === "arrivals"
+              ? { arrivalAt: interval }
+              : query.mode === "departures"
+                ? { departureAt: interval }
+                : {}),
+            roomId: query.roomId,
+            reservationId: query.reservationId,
+            ...(query.q
+              ? {
+                  OR: [
+                    { reservation: { code: contains } },
+                    { reservation: { groupName: contains } },
+                    { reservation: { company: { name: contains } } },
+                    { room: { number: contains } },
+                    {
+                      reservationGuestReservationRoomIdRecords: {
+                        some: { guest: { fullName: contains } },
+                      },
+                    },
+                  ],
+                }
+              : {}),
+          },
+          include: {
+            reservation: { include: { company: true } },
+            room: true,
+            roomClass: true,
+            reservationGuestReservationRoomIdRecords: {
+              include: { guest: true },
+              orderBy: [{ isRepresentative: "desc" }, { id: "asc" }],
+            },
+            _count: { select: { roomNightReservationRoomIdRecords: true } },
+          },
+          orderBy: [{ arrivalAt: "asc" }, { id: "asc" }],
+        });
+        if (!rows.length) return { items: [] };
+        const ids = [...new Set(rows.map((r) => r.reservationId))];
+        const data = await loadBalances(tx, ids);
+        const financial = new Map<string, Folio["rooms"][number]>();
+        for (const id of ids) {
+          for (const room of (await balance(tx, id, undefined, data)).rooms)
+            financial.set(room.reservationRoomId, room);
+        }
+        return StayListResponse.parse({
+          items: rows.map((r) => {
+            const f = financial.get(r.id)!;
+            return {
+              reservationId: r.reservationId,
+              code: r.reservation.code,
+              kind: r.reservation.kind,
+              groupName: r.reservation.groupName,
+              reservationRoomId: r.id,
+              status: r.status,
+              roomId: r.roomId,
+              roomNumber: r.room?.number ?? null,
+              roomClassCode: r.roomClass.code,
+              hkStatus: r.room?.hkStatus ?? null,
+              arrivalAt: serializeDateTime(r.arrivalAt),
+              departureAt: serializeDateTime(r.departureAt),
+              nights: r._count.roomNightReservationRoomIdRecords,
+              guestName:
+                r.reservationGuestReservationRoomIdRecords[0]?.guest.fullName ??
+                null,
+              companyName: r.reservation.company?.name ?? null,
+              currency: r.reservation.currencyCode,
+              totalVnd: f.totalVnd - f.discountVnd,
+              depositVnd: f.depositVnd,
+              paidVnd: f.paidVnd,
+              remainingVnd: f.remainingVnd,
+              note: r.reservation.note,
+            };
+          }),
+        });
+      },
+      { isolationLevel: "RepeatableRead" },
+    );
+  }
+
   get(id: string) {
     return this.db.$transaction((tx) => this.read(tx, id), {
       isolationLevel: "RepeatableRead",

@@ -117,18 +117,13 @@ export const invoiceInclude = {
   invoicePaymentInvoiceIdRecords: true,
   invoiceDepositInvoiceIdRecords: true,
 };
-/** One source of truth for folio, reservation response and checkout. Reads use a snapshot. */
-export async function balance(
-  tx: Tx,
-  reservationId: string,
-  roomFilter?: string,
-): Promise<Folio> {
-  const header = await tx.reservation.findUnique({
-    where: { id: reservationId },
+/** Load complete bookings together so credits include hidden sibling rooms. */
+export async function loadBalances(tx: Tx, reservationIds: string[]) {
+  const headers = await tx.reservation.findMany({
+    where: { id: { in: reservationIds } },
   });
-  if (!header) throw new NotFoundException();
   const allRooms = await tx.reservationRoom.findMany({
-    where: { reservationId },
+    where: { reservationId: { in: reservationIds } },
     include: {
       room: true,
       roomNightReservationRoomIdRecords: {
@@ -137,26 +132,56 @@ export async function balance(
     },
     orderBy: { id: "asc" },
   });
-  if (roomFilter && !allRooms.some((r) => r.id === roomFilter))
-    throw new NotFoundException();
   const deposits = await tx.deposit.findMany({
-    where: { reservationId },
+    where: { reservationId: { in: reservationIds } },
     include: depositInclude,
     orderBy: { id: "asc" },
   });
   const invoices = await tx.invoice.findMany({
-    where: { reservationId, status: "PAID" },
+    where: { reservationId: { in: reservationIds }, status: "PAID" },
     include: invoiceInclude,
   });
   const transfers = await tx.paymentTransfer.findMany({
-    include: transferInclude,
+    include: {
+      ...transferInclude,
+      fromReservationRoom: { select: { reservationId: true } },
+    },
     where: {
       OR: [
-        { toReservationId: reservationId },
-        { fromReservationRoom: { reservationId } },
+        { toReservationId: { in: reservationIds } },
+        { fromReservationRoom: { reservationId: { in: reservationIds } } },
       ],
     },
   });
+  return { headers, allRooms, deposits, invoices, transfers };
+}
+type BalanceData = Awaited<ReturnType<typeof loadBalances>>;
+/** One source of truth for folio, reservation response and checkout. Reads use a snapshot. */
+export async function balance(
+  tx: Tx,
+  reservationId: string,
+  roomFilter?: string,
+  preloaded?: BalanceData,
+): Promise<Folio> {
+  const data = preloaded ?? (await loadBalances(tx, [reservationId]));
+  if (!data.headers.some((h) => h.id === reservationId))
+    throw new NotFoundException();
+  const allRooms = data.allRooms.filter(
+    (r) => r.reservationId === reservationId,
+  );
+  if (roomFilter && !allRooms.some((r) => r.id === roomFilter))
+    throw new NotFoundException();
+  const deposits = data.deposits.filter(
+    (d) => d.reservationId === reservationId,
+  );
+  const invoices = data.invoices.filter(
+    (i) => i.reservationId === reservationId,
+  );
+  const transfers = data.transfers.filter(
+    (t) =>
+      t.toReservationId === reservationId ||
+      t.fromReservationRoom.reservationId === reservationId,
+  );
   const activeTransfers = transfers.filter((t) => t.status === "ACTIVE");
   const lines: Folio["lines"] = [];
   const rooms = allRooms.map((r) => {

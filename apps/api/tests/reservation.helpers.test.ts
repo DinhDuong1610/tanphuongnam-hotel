@@ -67,3 +67,33 @@ describe("PATCH validation", () => {
     expect(() => header.transform({ unknown: "value" })).toThrow();
   });
 });
+
+describe("shared stay contracts", () => {
+  it("validates calendar days and exclusive bulk selection", async () => {
+    const { StayListQuery, StayRoomUpdate, StaySelection, MoveRoomRequest } =
+      await import("@tpn/contracts");
+    expect(
+      StayListQuery.safeParse({ mode: "arrivals", date: "2028-02-29" }).success,
+    ).toBe(true);
+    expect(
+      StayListQuery.safeParse({ mode: "in-house", date: "2027-02-29" }).success,
+    ).toBe(false);
+    expect(
+      StayRoomUpdate.safeParse({ priceFromDate: "2027-04-31" }).success,
+    ).toBe(false);
+    expect(StaySelection.safeParse({}).success).toBe(false);
+    const id = "11111111-1111-4111-8111-111111111111";
+    expect(
+      StaySelection.safeParse({ reservationId: id, reservationRoomIds: [id] })
+        .success,
+    ).toBe(false);
+    expect(StaySelection.safeParse({ reservationRoomIds: [id] }).success).toBe(
+      true,
+    );
+    expect(MoveRoomRequest.parse({ roomId: id, reason: " reason " })).toEqual({
+      roomId: id,
+      reason: "reason",
+      allowDifferentClass: false,
+    });
+  });
+});
