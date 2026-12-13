@@ -20,7 +20,8 @@
 | BE-03 | Codex | DONE (giờ ~3.0) — catalog, room-classes + sửa giá, pricing quote, 98 unit + 45 e2e |
 | BE-04 | Codex | DONE (giờ ~3.5) — board API, 142 unit + 65 e2e, 44×31 dưới 120ms |
 | FE-03 | Gemini | DONE (giờ ~3.7) — Tiền sảnh Gantt, 29 test + 5 e2e, ảnh outbox/FE-03 |
-| BE-05 | Codex | IN_PROGRESS (giao giờ ~3.9) — Reservation API |
-| FE-04 | Gemini | IN_PROGRESS (giao giờ ~3.9) — Form đặt phòng lẻ |
+| BE-05 | Codex | DONE (giờ ~5.1) — Reservation workflow API, 160 unit + 79 e2e |
+| FE-04 | Gemini | DONE (giờ ~5.6) — Form đặt phòng lẻ, 39 test + 6 e2e |
+| BE-06 | Codex | REVIEW (giờ ~6.1) — Check-in/out, move, đổi giá từ ngày X |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |

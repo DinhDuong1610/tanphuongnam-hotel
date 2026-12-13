@@ -53,3 +53,9 @@
 - **Đang chạy:** BE-05 (Reservation API, Codex) + FE-04 (form đặt lẻ, Gemini).
 - **Quy ước mới của khách/Lead:** review giao subagent để tiết kiệm context; task file ngắn, chi tiết link SRS/design; gộp verify một lần; chỉ xem ảnh khi cần đánh giá UI.
 - **CI:** GitHub Actions chưa từng tạo run (0 run, repo private) dù workflow active; cần khách kiểm tra Settings → Billing/Actions. Cục bộ turbo vẫn xanh; đã sửa báo cáo M0 thành "đạt một phần".
+
+## 2026-12-13 (giờ ~6.1) — BE-05 + FE-04 accepted
+- **BE-05 ACCEPT**: 160 unit + 79 e2e độc lập xanh (TZ Honolulu); commit giúp Codex `b938a85`, merge `b4b0909`. **FE-04 ACCEPT**: 39 test + e2e 6/6 (lần đầu fail 1 test do cold-compile networkidle, rerun xanh); merge `648441c`. Ảnh FE-04 trong `.agents/outbox/FE-04/`.
+- **Lưu ý:** subagent review bị hủy do API hết credit → Lead tự review bằng grep chọn lọc; `npm test` full-suite có thể fail `@tpn/ui` do tranh CPU khi e2e chạy song song — chạy riêng lại xanh.
+- **Đang chạy:** BE-06 (check-in/out, restore, move, đổi giá từ X — Codex), verify đang chạy. Codex hỏi enum hk: **không có OCCUPIED trong contracts/SRS** — dùng IN_HOUSE (reservation) + DIRTY (buồng), đã xác nhận đúng SRS BR-07; sẽ ghi DECISIONS.md khi accept.
+- **Tiếp theo:** FE-05 (form đoàn + gán phòng + search + availability + Giá phòng, Gemini) sau khi BE-06 xong; sau đó BE-07 (tài chính).
