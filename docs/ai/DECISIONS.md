@@ -23,3 +23,6 @@
 ## 2026-12-13 04:28 — Khách hàng DUYỆT bộ thiết kế v0.2 ("Duyệt, bắt đầu")
 18. Duyệt `docs/design/01–04` v0.2, gồm kiến trúc tách `apps/web` (Next.js) + `apps/api` (NestJS) và "app" = PWA (mặc định trong thiết kế). **Đồng hồ 100 giờ bắt đầu lúc 2026-12-13 04:28.**
 19. Postgres dev chạy cổng host **5544** (tránh đụng container của dự án khác trên máy).
+
+## 2026-12-13 (giờ ~6.3) — Enum trạng thái buồng khi có khách (BE-06)
+20. Contracts/SRS chỉ có 6 trạng thái buồng (CLEAN, DIRTY, CLEANING, OUT_OF_ORDER, REPAIR, LOCKED) — **không thêm OCCUPIED**. Trạng thái "có khách" suy ra từ reservation_room `IN_HOUSE`. Khi check-in, buồng chuyển `DIRTY` (nghĩa vận hành: phòng đang dùng, cần dọn hằng ngày); check-out/move giữ `DIRTY`; housekeeping screen dựa vào reservation để biết phòng có khách.
