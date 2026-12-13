@@ -7,15 +7,38 @@ export {
   mapHttpStatusToErrorCode,
   type ApiRequestOptions,
 } from './client';
-export { authApi, boardApi, catalogApi } from './endpoints';
+export {
+  authApi,
+  availabilityApi,
+  boardApi,
+  catalogApi,
+  companiesApi,
+  guestsApi,
+  pricingApi,
+  reservationsApi,
+  type AvailabilityData,
+  type AvailabilityQueryInput,
+  type ContactData,
+  type CreateCompanyInput,
+  type CreateContactInput,
+  type GuestSearchData,
+  type PriceQuoteData,
+  type PriceQuoteParams,
+} from './endpoints';
 export {
   createAppQueryClient,
+  useAvailability,
   useBoard,
   useCatalog,
   useChangePassword,
+  useCreateCompany,
+  useCreateContact,
+  useCreateIndividualReservation,
+  useGuestSearch,
   useLogin,
   useLogout,
   useMe,
+  usePricingQuote,
   type BoardRangeDays,
 } from './hooks';
-export { queryKeys } from './query-keys';
+export { queryKeys, type PricingQuoteKeyParams } from './query-keys';

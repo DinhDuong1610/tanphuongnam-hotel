@@ -3,6 +3,7 @@ import {
   BoardRoom,
   BoardSegment,
   BoardStatus,
+  type Reservation,
 } from '@tpn/contracts';
 import { addDaysIso, toHotelDayjs, todayHotelIso } from '@tpn/ui';
 import type { z } from 'zod';
@@ -69,7 +70,7 @@ export const MOCK_BOARD_ROOMS: BoardRoomType[] = mockCatalog.rooms.map((room) =>
   };
 });
 
-function buildAllSegments(todayIso: string): BoardSegment[] {
+export function buildSeedSegments(todayIso: string): BoardSegment[] {
   const d = (offset: number) => addDaysIso(todayIso, offset);
 
   return [
@@ -435,14 +436,92 @@ function buildUnassigned(todayIso: string): BoardUnassignedItem[] {
   ];
 }
 
+function toBoardStatusForExtra(
+  room: Reservation['rooms'][number],
+  todayIso: string,
+): BoardStatus | null {
+  if (room.status === 'CANCELLED') return null;
+  if (room.status === 'NO_SHOW') return 'NO_SHOW';
+  const priceType = mockCatalog.priceTypes.find((pt) => pt.id === room.priceTypeId);
+  if (priceType?.isFoc) return 'FOC';
+  if (room.status === 'CHECKED_OUT') return 'CHECKED_OUT';
+  if (room.status === 'IN_HOUSE') {
+    return toHotelDate(room.departureAt) === todayIso ? 'EXP_DEPARTURE' : 'IN_HOUSE';
+  }
+  if (room.status === 'CONFIRMED') {
+    if (toHotelDate(room.arrivalAt) === todayIso) return 'EXP_ARRIVAL';
+    return room.depositVnd > 0 ? 'DEPOSITED' : 'CONFIRMED';
+  }
+  return 'TENTATIVE';
+}
+
 export function buildMockBoardResponse(
   fromIso: string,
   days: number,
-  options?: { todayIso?: string },
+  options?: {
+    todayIso?: string;
+    extraReservations?: readonly Reservation[];
+    companyNameById?: ReadonlyMap<string, string>;
+  },
 ): BoardResponse {
   const todayIso = options?.todayIso ?? todayHotelIso();
   const windowEndExclusive = addDaysIso(fromIso, days);
-  const allSegments = buildAllSegments(todayIso);
+  const allSegments = [...buildSeedSegments(todayIso)];
+  const unassigned = [...buildUnassigned(todayIso)];
+
+  for (const res of options?.extraReservations ?? []) {
+    const companyName = res.companyId
+      ? options?.companyNameById?.get(res.companyId) ??
+        mockCatalog.companies.find((c) => c.id === res.companyId)?.name ??
+        null
+      : null;
+
+    for (const room of res.rooms) {
+      const boardStatus = toBoardStatusForExtra(room, todayIso);
+      if (!boardStatus) continue;
+
+      const repGuest = room.guests.find((g) => g.isRepresentative)?.guest ?? room.guests[0]?.guest;
+      const label = res.showGuestName
+        ? repGuest?.fullName ?? res.bookerName ?? res.code
+        : res.groupName ?? res.code;
+
+      if (room.roomId) {
+        allSegments.push({
+          reservationRoomId: room.id,
+          reservationId: res.id,
+          reservationCode: res.code,
+          kind: res.kind,
+          roomId: room.roomId,
+          arrivalAt: room.arrivalAt,
+          departureAt: room.departureAt,
+          status: boardStatus,
+          label,
+          groupName: res.groupName,
+          companyName,
+          otaRef: res.otaRef,
+          adults: room.adults,
+          children: room.children,
+        });
+      } else {
+        unassigned.push({
+          reservationRoomId: room.id,
+          reservationId: res.id,
+          reservationCode: res.code,
+          kind: res.kind,
+          roomClassCode: room.roomClassCode,
+          arrivalAt: room.arrivalAt,
+          departureAt: room.departureAt,
+          status: boardStatus,
+          label,
+          groupName: res.groupName,
+          companyName,
+          otaRef: res.otaRef,
+          adults: room.adults,
+          children: room.children,
+        });
+      }
+    }
+  }
 
   const counters = Object.fromEntries(
     BoardStatus.options.map((status) => [status, 0]),
@@ -469,6 +548,6 @@ export function buildMockBoardResponse(
       ...counters,
       EMPTY: Math.max(0, MOCK_BOARD_ROOMS.length - occupiedTodayRoomIds.size),
     },
-    unassigned: buildUnassigned(todayIso),
+    unassigned,
   });
 }
