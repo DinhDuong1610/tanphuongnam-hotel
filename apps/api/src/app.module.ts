@@ -1,3 +1,5 @@
+import { ReservationController } from "./reservations/reservation.controller";
+import { ReservationService } from "./reservations/reservation.service";
 import { Inject } from "@nestjs/common";
 import {
   Controller,
@@ -66,6 +68,7 @@ class HealthController {
     CatalogController,
     PricingController,
     BoardController,
+    ReservationController,
   ],
   providers: [
     AuthService,
@@ -73,6 +76,7 @@ class HealthController {
     CatalogService,
     PricingService,
     BoardService,
+    ReservationService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
   ],
