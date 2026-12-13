@@ -26,3 +26,6 @@
 
 ## 2026-12-13 (giờ ~6.3) — Enum trạng thái buồng khi có khách (BE-06)
 20. Contracts/SRS chỉ có 6 trạng thái buồng (CLEAN, DIRTY, CLEANING, OUT_OF_ORDER, REPAIR, LOCKED) — **không thêm OCCUPIED**. Trạng thái "có khách" suy ra từ reservation_room `IN_HOUSE`. Khi check-in, buồng chuyển `DIRTY` (nghĩa vận hành: phòng đang dùng, cần dọn hằng ngày); check-out/move giữ `DIRTY`; housekeeping screen dựa vào reservation để biết phòng có khách.
+
+## 2026-12-13 (giờ ~7.2) — FE-05
+21. Client không gắn bodySchema cho PATCH dùng `.partial()` (Zod 4 tự chèn default làm ghi đè trường không gửi); MSW/BE vẫn validate body. Follow-up M2: map `ApiError.code` → key i18n thay vì hiện thẳng `message` từ server; thêm test lọc ngày/groupName/bookerName cho màn tìm kiếm.
