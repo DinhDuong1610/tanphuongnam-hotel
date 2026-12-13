@@ -189,3 +189,81 @@ In the restricted Windows runner, Prisma cache commands may need
 `$env:APPDATA="$env:TEMP/tpn-be01-appdata"`; npm may need
 `$env:npm_config_cache="$env:TEMP/tpn-be01-npm"`. These are runner-specific
 workarounds and are not required on an ordinary developer machine.
+
+## BE-05 reservation handoff
+
+All reservation routes are under `/api/v1`, require the session cookie, and are
+included in Swagger. Mutations returning a reservation use `Reservation`; room
+PATCH/cancel/no-show/revert return `ReservationRoom`. POST state/assignment
+operations return 200; creation returns 201.
+
+- `POST /reservations/individual`, `POST /reservations/group`: W/B codes from
+  `CodeSequenceService`; each group's quantity is expanded into exactly that
+  many room slots. A group's slots start unassigned. Pricing is snapshotted with
+  `PricingService.calculate`; rooms on the same group line share one quote.
+  Immediate individual check-in requires a room and a representative guest.
+- `GET/PATCH /reservations/:id`; `PATCH /reservation-rooms/:rid`: the latter
+  supports distinct group-room dates, occupancy, pricing and guest links using
+  the existing shared contract. PATCH only changes explicitly supplied keys:
+  `ZodPatchValidationPipe` prevents Zod 4 partial-schema defaults from resetting
+  omitted header flags, currency, discounts and fixed-price fields.
+- `POST /reservations/:id/rooms/:rid/assign`, `.../auto-assign`: same-class,
+  bookable inventory only; existing tentative/confirmed slots are assigned.
+  Auto-assignment is atomic: insufficient inventory returns 422 without partial
+  assignment. Assigned room changes record a keep-price `room_move`; in-house
+  moves belong to the later stay API. Parent row locks serialize all edits to
+  the same reservation, inventory locks serialize competing assignment, and
+  PostgreSQL exclusion constraints remain the authority for 409 ROOM_OVERLAP.
+- `POST /reservations/:id/confirm`: only tentative children become confirmed.
+  A confirmed header cannot be unset with PATCH. Room no-show requires CONFIRMED;
+  revert restores CONFIRMED and rechecks inventory plus the DB overlap guard.
+- Room and whole-reservation cancellation accept `{ reason? }` and retain child
+  rows, nights, cancellation actor and timestamp. In-house/checked-out rooms
+  cannot be cancelled. Whole cancellation includes no-show children; repeat
+  cancellation preserves the original cancellation metadata.
+- `GET /reservations`: F5 filters, case-insensitive text matching, repeated
+  `state` parameters (single `state=ASSIGNED` also works), stable newest-created
+  ordering, pagination over room rows. A guest filter applies to the matching
+  room. Date filter end dates are inclusive in the hotel's timezone.
+- `GET /availability?from=YYYY-MM-DD&to=YYYY-MM-DD[&roomClassId=UUID]`:
+  checks the complete hotel-calendar interval `[from 00:00, to 00:00)`; `to` must
+  be later than `from`. A stay departing during the arrival day still blocks
+  this complete-day interval until its actual departure; exact timestamp room
+  assignment can allow the later, back-to-back stay. CLEAN/DIRTY/CLEANING rooms
+  are bookable; OUT_OF_ORDER/REPAIR/LOCKED are excluded from free inventory.
+  Total counts all rooms including blocked/virtual inventory (this is inventory,
+  not the occupancy report). Rates are current rack VND values.
+
+Editing metadata, occupancy, guests or discounts does not refresh room-night
+prices. A date-only change preserves overlapping nights and extends with the
+original first-night rate/source. Explicit class/price-type/fixed-price/rate
+changes reprice with the calculator; financial invoices block date/rate/discount
+edits. Unbilled nights outside an edited interval may be removed, while financial
+records are never deleted. Existing guest IDs reuse the profile without changing
+its global identity fields; adult/child belongs to the reservation guest link.
+
+Room totals use persisted nights and bigint half-up discounts. Deposits shown
+on a room are ACTIVE deposits explicitly allocated to that room, converted
+using their stored exchange rate; reservation-wide deposits set search's
+`hasDeposit` but are not duplicated into every room's balance. Paid amounts are
+PAID invoice-line amounts for that room; the detailed settlement/transfer folio
+belongs to the later finance API.
+
+Regression commands (PowerShell, separate `tpn_test` database only):
+
+```powershell
+npm run build -w @tpn/contracts
+$env:TZ='Pacific/Honolulu'
+npm run lint -w @tpn/api
+npm run typecheck -w @tpn/api
+npm test -w @tpn/api -- --reporter=verbose
+npm run e2e -w @tpn/api -- --reporter=verbose
+```
+
+The reservation HTTP suite seeds 1,000 reservations with 3,000 room nights and
+measures pages of 1/50/500 rows, counting actual Prisma SQL query events to detect
+N+1. It also measures authenticated HTTP plus response parsing for a 50-row page.
+Fixtures and test-only sequence values are restored after the suite; production
+code never rewinds sequences. Lead should sync BE-05 status into
+`docs/ai/HANDOFF.md` and `TASKS.md` from the final outbox report because `docs/`
+is explicitly outside this task's write scope.
