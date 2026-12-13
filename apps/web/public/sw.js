@@ -15,5 +15,8 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  // Leave cross-origin requests (the API lives on another origin) to the browser:
+  // this worker's own CSP (`default-src 'self'`) would otherwise block them.
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(fetch(event.request));
 });
