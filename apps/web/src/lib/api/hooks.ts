@@ -10,11 +10,30 @@ import type {
   BoardResponse,
   CatalogResponse,
   ChangePasswordRequest,
+  Company,
+  CreateIndividualReservationRequest,
   LoginRequest,
+  Reservation,
   SessionResponse,
 } from '@tpn/contracts';
+import type { z } from 'zod';
 import { isApiClientError } from './client';
-import { authApi, boardApi, catalogApi } from './endpoints';
+import {
+  type AvailabilityData,
+  type ContactData,
+  type CreateCompanyInput,
+  type CreateContactInput,
+  type GuestSearchData,
+  type PriceQuoteData,
+  authApi,
+  availabilityApi,
+  boardApi,
+  catalogApi,
+  companiesApi,
+  guestsApi,
+  pricingApi,
+  reservationsApi,
+} from './endpoints';
 import { useMswReady } from './msw-context';
 import { queryKeys } from './query-keys';
 
@@ -124,5 +143,121 @@ export function useBoard(
     queryFn: ({ signal }) => boardApi.get({ from, days }, signal),
     enabled: mswReady && Boolean(from) && (options?.enabled ?? true),
     staleTime: 10_000,
+  });
+}
+
+export function useAvailability(
+  from: string,
+  to: string,
+  roomClassId?: string,
+  options?: { enabled?: boolean },
+) {
+  const mswReady = useMswReady();
+  const validRange = Boolean(from && to && to >= from);
+
+  return useQuery<AvailabilityData>({
+    queryKey: queryKeys.availability(from, to, roomClassId),
+    queryFn: ({ signal }) => availabilityApi.get({ from, to, roomClassId }, signal),
+    enabled: mswReady && validRange && (options?.enabled ?? true),
+    staleTime: 15_000,
+  });
+}
+
+export function usePricingQuote(
+  params: {
+    roomClassId: string;
+    from: string;
+    to: string;
+    priceTypeId?: string;
+    priceVnd?: number | null;
+  },
+  options?: { enabled?: boolean },
+) {
+  const mswReady = useMswReady();
+  const validRange = Boolean(params.roomClassId && params.from && params.to && params.to >= params.from);
+
+  return useQuery<PriceQuoteData>({
+    queryKey: queryKeys.pricingQuote(params),
+    queryFn: ({ signal }) =>
+      pricingApi.quote(
+        {
+          roomClassId: params.roomClassId,
+          from: params.from,
+          to: params.to,
+          priceTypeId: params.priceTypeId || undefined,
+          priceVnd: params.priceVnd !== null && params.priceVnd !== undefined ? params.priceVnd : undefined,
+        },
+        signal,
+      ),
+    enabled: mswReady && validRange && (options?.enabled ?? true),
+    staleTime: 10_000,
+  });
+}
+
+export function useGuestSearch(q: string, options?: { enabled?: boolean }) {
+  const mswReady = useMswReady();
+  const trimmed = q.trim();
+
+  return useQuery<GuestSearchData>({
+    queryKey: queryKeys.guestsSearch(trimmed),
+    queryFn: ({ signal }) => guestsApi.search(trimmed, signal),
+    enabled: mswReady && trimmed.length > 0 && (options?.enabled ?? true),
+    staleTime: 10_000,
+  });
+}
+
+export function useCreateCompany() {
+  const queryClient = useQueryClient();
+
+  return useMutation<Company, Error, CreateCompanyInput>({
+    mutationFn: (input) => companiesApi.create(input),
+    onSuccess: (created) => {
+      queryClient.setQueryData<CatalogResponse | undefined>(queryKeys.catalog, (prev) => {
+        if (!prev) return prev;
+        const exists = prev.companies.some((c) => c.id === created.id);
+        if (exists) return prev;
+        const companies = [...prev.companies, created].sort((a, b) =>
+          a.name.localeCompare(b.name, 'vi'),
+        );
+        return { ...prev, companies };
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.catalog });
+    },
+  });
+}
+
+export function useCreateContact() {
+  const queryClient = useQueryClient();
+
+  return useMutation<ContactData, Error, { companyId: string; input: CreateContactInput }>({
+    mutationFn: ({ companyId, input }) => companiesApi.createContact(companyId, input),
+    onSuccess: (created) => {
+      queryClient.setQueryData<CatalogResponse | undefined>(queryKeys.catalog, (prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          companies: prev.companies.map((c) =>
+            c.id === created.companyId ? { ...c, contacts: [...c.contacts, created] } : c,
+          ),
+        };
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.catalog });
+    },
+  });
+}
+
+export function useCreateIndividualReservation() {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    Reservation,
+    Error,
+    z.input<typeof CreateIndividualReservationRequest>
+  >({
+    mutationFn: (input) => reservationsApi.createIndividual(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['frontdesk', 'board'] });
+      void queryClient.invalidateQueries({ queryKey: ['availability'] });
+    },
   });
 }
