@@ -326,3 +326,43 @@ reservation/inventory fixtures. Cleanup verifies both the URL and current databa
 are `tpn_test`; test files run serially as configured. No schema,
 contracts, web or shared docs were changed. Lead should sync BE-06's status and
 handoff into `docs/ai/TASKS.md` and `HANDOFF.md` from the final outbox report.
+
+### Guest profile search (BE-05b)
+
+`GET /api/v1/guests?q=nguyen%20van` requires the session cookie. The query is
+trimmed and requires at least two characters (otherwise 400). Names use literal
+substring matching, ignoring Vietnamese diacritics/case, including Đ and Unicode
+decomposed accents. Phone numbers and ID numbers use exact/prefix matching (ID
+case is ignored). Results parse `GuestSearchResponse`, contain at most 20 profiles
+and sort by `updated_at DESC, id DESC`. Responses use `Cache-Control: no-store`.
+Request logs already omit query strings; no search values are logged by this route.
+
+Apply `npm run db:migrate -w @tpn/api` before starting the API. The migration adds
+the standard PostgreSQL `unaccent` extension, immutable NFC/unaccent/lower folding
+and a GIN array index of distinct name bigrams. Unlike trigrams, bigrams narrow
+two-character substring queries. A literal LIKE recheck verifies the whole query
+after the indexed bigram filter. Phone and lowercased ID prefix searches use
+`text_pattern_ops` B-tree indexes. All index expressions update automatically when
+profiles change; no application-maintained normalized column can become stale.
+The unaccent dictionary must remain fixed; reindex the name index if its rules
+are changed. Migration runners need permission to install this trusted extension.
+
+`isAdult` belongs to the reservation-guest link rather than the profile in the
+current schema. Search returns its value from the latest updated link, defaulting
+to true for profiles with no stay. Date-only fields stay ISO dates in any timezone.
+
+`B000002` after reset is intentional legacy initialization, not a skipped code:
+seed explicitly sets B's next value to 2 (legacy reference:
+`docs/legacy/modules/reservation.md`, reservation code row). The sequence service
+returns that value before incrementing. Re-seeding does not consume or rewind it;
+regression tests verify B000002 then B000003 across seed runs. No counter reset or
+data migration is needed.
+
+Run lint/typecheck/test/e2e with `TZ=Pacific/Honolulu` (PowerShell:
+`$env:TZ='Pacific/Honolulu'`). On a clean checkout first run
+`npm run build -w @tpn/contracts`. `tests/guests.test.ts` is included in e2e and
+checks real authenticated requests, Swagger and `EXPLAIN ANALYZE` with 50,000
+temporary guests, including a two-character search. The load fixture is rolled
+back in the separate test database. Shared docs remain Lead-owned; sync BE-05b's
+completed status, migration command and these assumptions into TASKS/HANDOFF
+using the final outbox report.

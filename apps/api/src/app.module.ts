@@ -28,6 +28,8 @@ import { PricingController } from "./pricing/pricing.controller";
 import { PricingService } from "./pricing/pricing.service";
 import { BoardController } from "./board/board.controller";
 import { BoardService } from "./board/board.service";
+import { GuestController } from "./guests/guest.controller";
+import { GuestService } from "./guests/guest.service";
 
 @Controller("health")
 class HealthController {
@@ -72,6 +74,7 @@ class HealthController {
     BoardController,
     ReservationController,
     FinanceController,
+    GuestController,
   ],
   providers: [
     AuthService,
@@ -81,6 +84,7 @@ class HealthController {
     BoardService,
     ReservationService,
     FinanceService,
+    GuestService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
   ],
