@@ -29,3 +29,8 @@
 
 ## 2026-12-13 (giờ ~7.2) — FE-05
 21. Client không gắn bodySchema cho PATCH dùng `.partial()` (Zod 4 tự chèn default làm ghi đè trường không gửi); MSW/BE vẫn validate body. Follow-up M2: map `ApiError.code` → key i18n thay vì hiện thẳng `message` từ server; thêm test lọc ngày/groupName/bookerName cho màn tìm kiếm.
+
+## 2026-12-13 (giờ ~8.7) — FE-06
+22. Route màn thanh toán chốt là **`/payments/:reservationId`** (FE-07 dùng; folio lấy từ `GET /reservations/:id/folio`).
+23. Payload lưu trú của BE-06 (`stay.schemas.ts`: StaySelection, MoveRoomRequest, priceFromDate) sẽ được Lead đưa vào `packages/contracts` (task CT-01) — FE/BE bỏ bản mirror sau đó.
+24. Cần endpoint danh sách check-in/check-out phía BE (`GET /stays?mode=arrivals|departures&date=` trả số dư + hk) để bỏ N+1 trong `useStayRoomsFeed` (FE-06 hiện gọi search + chi tiết từng booking). Giao cùng CT-01.

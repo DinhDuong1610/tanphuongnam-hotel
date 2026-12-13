@@ -26,6 +26,7 @@
 | FE-05 | Gemini | DONE (giờ ~7.2) — Form đoàn, gán phòng, tìm kiếm, phòng trống, Giá phòng; 48 test + 10 e2e |
 | BE-07 | Codex | DONE (giờ ~8.2) — Tài chính + contracts finance.ts; 202 unit + 117 e2e |
 | BE-05b | Codex | IN_PROGRESS (giao giờ ~8.2) — GET /guests?q (thiếu khi chia task) |
-| FE-06 | Gemini | IN_PROGRESS (giao giờ ~7.3) — Check-in/out, chuyển phòng, đổi giá |
+| FE-06 | Gemini | DONE (giờ ~8.7) — Check-in/out, chuyển phòng, đổi giá; 57 test + 13 e2e |
+| FE-07 | Gemini | IN_PROGRESS (giao giờ ~8.7) — Thanh toán, cọc, phiếu chi, bản in |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |
