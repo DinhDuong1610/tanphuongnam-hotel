@@ -73,7 +73,7 @@ test.describe('App shell, auth gate, i18n, and PWA (MSW enabled)', () => {
     await page.getByLabel(/Mật khẩu/).press('Enter');
     await expect(page).toHaveURL(/\/rates$/);
     await expect(page.getByRole('heading', { name: 'Giá phòng (9 hạng phòng)' })).toBeVisible();
-    await expect(page.getByText('Đang phát triển').first()).toBeVisible();
+    await expect(page.getByText('9 hạng phòng · Áp dụng cho đặt phòng mới')).toBeVisible();
     await expect(page.getByText('1.090.000 ₫').first()).toBeVisible();
     await expect(page.getByText('TWJUI').first()).toBeVisible();
 
@@ -95,6 +95,7 @@ test.describe('App shell, auth gate, i18n, and PWA (MSW enabled)', () => {
     await page.getByRole('menuitem', { name: 'Đặt cọc' }).click();
     await expect(page).toHaveURL(/\/deposits$/);
     await expect(page.getByRole('heading', { name: 'Đặt cọc' })).toBeVisible();
+    await expect(page.getByText('Đang phát triển').first()).toBeVisible();
 
     // Navigate direct link Báo cáo
     await page.getByRole('link', { name: 'Báo cáo' }).click();

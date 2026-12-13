@@ -9,6 +9,7 @@ export interface PricingQuoteKeyParams {
 export const queryKeys = {
   me: ['auth', 'me'] as const,
   catalog: ['catalog'] as const,
+  roomClasses: ['room-classes'] as const,
   board: (from: string, days: number) => ['frontdesk', 'board', from, days] as const,
   availability: (from: string, to: string, roomClassId?: string) =>
     ['availability', from, to, roomClassId ?? null] as const,
@@ -23,4 +24,7 @@ export const queryKeys = {
       params.priceVnd ?? null,
     ] as const,
   guestsSearch: (q: string) => ['guests', 'search', q] as const,
+  reservationsSearch: (params: Record<string, unknown>) =>
+    ['reservations', 'search', params] as const,
+  reservationDetail: (id: string) => ['reservations', 'detail', id] as const,
 } as const;

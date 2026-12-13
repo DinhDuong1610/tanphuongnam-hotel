@@ -3,8 +3,8 @@
 import * as React from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Spinner } from '@tpn/ui';
+import { GroupReservationForm } from '@/components/reservations/group-reservation-form';
 import { IndividualReservationForm } from '@/components/reservations/individual-reservation-form';
-import { UnderDevelopmentView } from '@/components/shell/under-development-view';
 
 function NewReservationContent() {
   const searchParams = useSearchParams();
@@ -12,11 +12,10 @@ function NewReservationContent() {
 
   if (isGroup) {
     return (
-      <UnderDevelopmentView
-        pageKey="newGroup"
-        groupKey="reservations"
-        milestone="M1"
-        routePath="/reservations/new?kind=group"
+      <GroupReservationForm
+        initialRoomId={searchParams.get('roomId')}
+        initialFrom={searchParams.get('from')}
+        initialTo={searchParams.get('to')}
       />
     );
   }
