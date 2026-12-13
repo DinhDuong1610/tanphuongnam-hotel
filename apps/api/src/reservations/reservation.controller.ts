@@ -32,7 +32,6 @@ import {
   ReservationSearchQuery,
   ReservationSearchResponse,
   UpdateReservationRequest,
-  UpdateReservationRoomRequest,
   Uuid,
   ApiError,
   type CurrentUser as User,
@@ -45,6 +44,7 @@ import {
 } from "../common/validation";
 import { availabilityQuery, searchQuery } from "./reservation.helpers";
 import { ReservationService } from "./reservation.service";
+import { MoveRoomRequest, StayRoomUpdate, StaySelection } from "./stay.schemas";
 
 const schema = (value: z.ZodType) =>
   z.toJSONSchema(value, { target: "openapi-3.0" }) as SchemaObject;
@@ -156,12 +156,12 @@ export class ReservationController {
 
   @Patch("reservation-rooms/:rid")
   @ApiParam({ name: "rid", format: "uuid" })
-  @ApiBody({ schema: schema(UpdateReservationRoomRequest) })
+  @ApiBody({ schema: schema(StayRoomUpdate) })
   @ApiOkResponse(roomResponse)
   updateRoom(
     @Param("rid", idPipe) rid: string,
-    @Body(new ZodPatchValidationPipe(UpdateReservationRoomRequest.strict()))
-    input: z.infer<typeof UpdateReservationRoomRequest>,
+    @Body(new ZodPatchValidationPipe(StayRoomUpdate))
+    input: z.infer<typeof StayRoomUpdate>,
     @CurrentUser() user: User,
   ) {
     return this.service.updateRoom(rid, input, user.id);
@@ -241,5 +241,95 @@ export class ReservationController {
   @ApiOkResponse(roomResponse)
   revertNoShow(@Param("rid", idPipe) rid: string, @CurrentUser() user: User) {
     return this.service.roomAction(rid, "revert-no-show", user.id);
+  }
+
+  @Post("reservation-rooms/:rid/check-in")
+  @HttpCode(200)
+  @ApiParam({ name: "rid", format: "uuid" })
+  @ApiOkResponse(roomResponse)
+  checkIn(@Param("rid", idPipe) rid: string) {
+    return this.service.stay(rid, "check-in");
+  }
+
+  @Post("reservation-rooms/:rid/check-out")
+  @HttpCode(200)
+  @ApiParam({ name: "rid", format: "uuid" })
+  @ApiOkResponse(roomResponse)
+  checkOut(@Param("rid", idPipe) rid: string) {
+    return this.service.stay(rid, "check-out");
+  }
+
+  // Task terminology: restore-check-in restores occupancy after checkout.
+  // Design aliases distinguish undoing check-in from undoing check-out.
+  @Post([
+    "reservation-rooms/:rid/restore-check-in",
+    "reservation-rooms/:rid/revert-check-out",
+  ])
+  @HttpCode(200)
+  @ApiParam({ name: "rid", format: "uuid" })
+  @ApiOkResponse(roomResponse)
+  restoreCheckIn(@Param("rid", idPipe) rid: string) {
+    return this.service.stay(rid, "restore-check-in");
+  }
+
+  @Post("reservation-rooms/:rid/revert-check-in")
+  @HttpCode(200)
+  @ApiParam({ name: "rid", format: "uuid" })
+  @ApiOkResponse(roomResponse)
+  revertCheckIn(@Param("rid", idPipe) rid: string) {
+    return this.service.stay(rid, "revert-check-in");
+  }
+
+  @Post("check-ins")
+  @HttpCode(200)
+  @ApiBody({ schema: schema(StaySelection) })
+  @ApiOkResponse({
+    schema: schema(z.object({ items: z.array(ReservationRoom) })),
+  })
+  checkIns(
+    @Body(new ZodValidationPipe(StaySelection))
+    input: z.infer<typeof StaySelection>,
+  ) {
+    return this.service.stays(input, "check-in");
+  }
+
+  @Post("check-outs")
+  @HttpCode(200)
+  @ApiBody({ schema: schema(StaySelection) })
+  @ApiOkResponse({
+    schema: schema(z.object({ items: z.array(ReservationRoom) })),
+  })
+  checkOuts(
+    @Body(new ZodValidationPipe(StaySelection))
+    input: z.infer<typeof StaySelection>,
+  ) {
+    return this.service.stays(input, "check-out");
+  }
+
+  @Post("restore-check-ins")
+  @HttpCode(200)
+  @ApiBody({ schema: schema(StaySelection) })
+  @ApiOkResponse({
+    schema: schema(z.object({ items: z.array(ReservationRoom) })),
+  })
+  restoreCheckIns(
+    @Body(new ZodValidationPipe(StaySelection))
+    input: z.infer<typeof StaySelection>,
+  ) {
+    return this.service.stays(input, "restore-check-in");
+  }
+
+  @Post("reservation-rooms/:rid/move")
+  @HttpCode(200)
+  @ApiParam({ name: "rid", format: "uuid" })
+  @ApiBody({ schema: schema(MoveRoomRequest) })
+  @ApiOkResponse(roomResponse)
+  move(
+    @Param("rid", idPipe) rid: string,
+    @Body(new ZodValidationPipe(MoveRoomRequest))
+    input: z.infer<typeof MoveRoomRequest>,
+    @CurrentUser() user: User,
+  ) {
+    return this.service.move(rid, input, user.id);
   }
 }

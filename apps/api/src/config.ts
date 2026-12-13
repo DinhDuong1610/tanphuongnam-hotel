@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 export const environmentSchema = z.object({
+  ALLOW_CHECKOUT_WITH_DEBT: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   DATABASE_URL: z.url().refine((value) => /^postgres(ql)?:/.test(value)),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   NODE_ENV: z

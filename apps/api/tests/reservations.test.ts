@@ -562,7 +562,22 @@ describe("reservation HTTP API", () => {
         roomId: rooms[0]!.id,
         arrivalAt: at(28),
         departureAt: at(29),
-        guests: [{ guest: { fullName: prefix }, isRepresentative: true }],
+        guests: [
+          {
+            guest: {
+              fullName: prefix,
+              nationalityIso3: "VNM",
+              gender: "MALE",
+              dob: "1990-01-01",
+              idType: "CCCD",
+              idNumber: "test-only",
+              addressLine: "Test",
+              ward: "Test",
+              province: "Test",
+            },
+            isRepresentative: true,
+          },
+        ],
       },
       { checkInNow: true },
     );

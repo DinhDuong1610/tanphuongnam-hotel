@@ -10,7 +10,10 @@ import { z } from "zod";
 import { ApiError } from "@tpn/contracts";
 
 export class BusinessRuleException extends UnprocessableEntityException {
-  constructor(message = "Thao tác không phù hợp quy tắc nghiệp vụ.") {
+  constructor(
+    message = "Thao tác không phù hợp quy tắc nghiệp vụ.",
+    public readonly details: unknown = null,
+  ) {
     super(message);
   }
 }
@@ -88,7 +91,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
         code,
         message:
           error instanceof BusinessRuleException ? error.message : message,
-        details: null,
+        details: error instanceof BusinessRuleException ? error.details : null,
       };
     }
     host
