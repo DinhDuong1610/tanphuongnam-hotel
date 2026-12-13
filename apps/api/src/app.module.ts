@@ -1,3 +1,5 @@
+import { FinanceController } from "./finance/finance.controller";
+import { FinanceService } from "./finance/finance.service";
 import { ReservationController } from "./reservations/reservation.controller";
 import { ReservationService } from "./reservations/reservation.service";
 import { Inject } from "@nestjs/common";
@@ -69,6 +71,7 @@ class HealthController {
     PricingController,
     BoardController,
     ReservationController,
+    FinanceController,
   ],
   providers: [
     AuthService,
@@ -77,6 +80,7 @@ class HealthController {
     PricingService,
     BoardService,
     ReservationService,
+    FinanceService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
   ],

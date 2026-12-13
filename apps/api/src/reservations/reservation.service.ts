@@ -1,3 +1,4 @@
+import { balance } from "../finance/finance.helpers";
 import {
   ConflictException,
   Inject,
@@ -149,19 +150,42 @@ export class ReservationService {
     @Inject(ConfigService) private readonly config: ConfigService,
   ) {}
 
+  private async financialRoom(tx: Tx, row: RoomRow): Promise<ReservationRoom> {
+    const financial = (await balance(tx, row.reservationId, row.id)).rooms[0]!;
+    return {
+      ...serializeRoom(row),
+      totalVnd: financial.totalVnd - financial.discountVnd,
+      depositVnd: financial.depositVnd,
+      paidVnd: financial.paidVnd,
+      remainingVnd: financial.remainingVnd,
+    };
+  }
+
   private async read(tx: Tx, id: string) {
     const row = await tx.reservation.findUnique({
       where: { id },
       include: reservationInclude,
     });
     if (!row) throw new NotFoundException();
+    const folio = await balance(tx, id);
     return Reservation.parse({
       ...row,
       currency: row.currencyCode,
       exchangeRate: serializeVnd(row.exchangeRate),
       createdAt: serializeDateTime(row.createdAt),
       createdBy: row.createdByUser?.fullName ?? "System",
-      rooms: row.reservationRoomReservationIdRecords.map(serializeRoom),
+      rooms: row.reservationRoomReservationIdRecords.map((room) => {
+        const financial = folio.rooms.find(
+          (r) => r.reservationRoomId === room.id,
+        )!;
+        return {
+          ...serializeRoom(room),
+          totalVnd: financial.totalVnd - financial.discountVnd,
+          depositVnd: financial.depositVnd,
+          paidVnd: financial.paidVnd,
+          remainingVnd: financial.remainingVnd,
+        };
+      }),
     });
   }
   get(id: string) {
@@ -636,7 +660,7 @@ export class ReservationService {
         where: { id: rid },
         include: roomInclude,
       });
-      return serializeRoom(updated);
+      return this.financialRoom(tx, updated);
     });
   }
 
@@ -745,6 +769,7 @@ export class ReservationService {
           const invoiced = await tx.invoiceLine.count({
             where: {
               reservationRoomId: rid,
+              invoice: { status: "PAID" },
               ...(priceFrom
                 ? {
                     OR: [
@@ -778,6 +803,22 @@ export class ReservationService {
             ]),
           );
           const dates = quote.nights.map((night) => night.stayDate);
+          if (
+            !priceFrom &&
+            (await tx.invoiceLine.count({
+              where: {
+                roomNight: {
+                  reservationRoomId: rid,
+                  stayDate: {
+                    notIn: dates.map((date) => new Date(`${date}T00:00:00Z`)),
+                  },
+                },
+              },
+            }))
+          )
+            throw new BusinessRuleException(
+              "Cannot remove nights retained by financial documents.",
+            );
           // Only unbilled pricing snapshots can be adjusted; invoice records are never deleted.
           if (!priceFrom)
             await tx.roomNight.deleteMany({
@@ -840,7 +881,8 @@ export class ReservationService {
           });
           await this.guests(tx, rid, input.guests, user);
         }
-        return serializeRoom(
+        return this.financialRoom(
+          tx,
           await tx.reservationRoom.findUniqueOrThrow({
             where: { id: rid },
             include: roomInclude,
@@ -986,16 +1028,17 @@ export class ReservationService {
           where: { id: row.reservationId },
           include: { paymentMethod: true },
         });
-        const balance = serializeRoom(row).remainingVnd;
+        const remaining = (await balance(tx, row.reservationId, row.id))
+          .remainingVnd;
         if (
-          balance > 0 &&
+          remaining > 0 &&
           !this.config.get<boolean>("ALLOW_CHECKOUT_WITH_DEBT") &&
           !header.paymentMethod.isDebt &&
           !header.companyPaysRoom
         )
           throw new BusinessRuleException(
             "Phải thanh toán hết số dư trước khi trả phòng.",
-            { reservationRoomId: row.id, remainingVnd: balance },
+            { reservationRoomId: row.id, remainingVnd: remaining },
           );
         await tx.reservationRoom.update({
           where: { id: row.id },
@@ -1007,7 +1050,8 @@ export class ReservationService {
         data: { hkStatus: "DIRTY" },
       });
     }
-    return serializeRoom(
+    return this.financialRoom(
+      tx,
       await tx.reservationRoom.findUniqueOrThrow({
         where: { id: row.id },
         include: roomInclude,
@@ -1103,7 +1147,8 @@ export class ReservationService {
         where: { id: row.roomId },
         data: { hkStatus: "DIRTY" },
       });
-      return serializeRoom(
+      return this.financialRoom(
+        tx,
         await tx.reservationRoom.findUniqueOrThrow({
           where: { id: rid },
           include: roomInclude,
