@@ -267,3 +267,62 @@ Fixtures and test-only sequence values are restored after the suite; production
 code never rewinds sequences. Lead should sync BE-05 status into
 `docs/ai/HANDOFF.md` and `TASKS.md` from the final outbox report because `docs/`
 is explicitly outside this task's write scope.
+
+## BE-06 handoff: stay operations
+
+- `POST /reservation-rooms/:rid/check-in`: assigned CONFIRMED rooms only. Stores
+  actual server time, validates a representative and F12 fields for every guest.
+  Virtual rooms skip residence fields (BR-08), but still need a representative.
+  Validation errors are 422 with `details.reservationRoomId` and `details.fields`
+  containing paths and messages, never document values. `checkInNow` creation
+  uses the same transaction and validation, implicitly confirming the new room.
+- `POST .../check-out`: checks the same persisted room balance used by reads;
+  positive debt is blocked by default. `ALLOW_CHECKOUT_WITH_DEBT=true` permits it;
+  SRS F7's debt-payment-method/company-pays-room exceptions also permit it.
+  Checkout records actual time and marks the vacated room DIRTY. Board late
+  checkout remains derived against 12:00 on the scheduled hotel departure date.
+- `POST .../restore-check-in` (alias `.../revert-check-out`) restores CHECKED_OUT
+  to IN_HOUSE, clears checkedOutAt and retains checkedInAt. `.../revert-check-in`
+  undoes IN_HOUSE to CONFIRMED, clears actual times and marks the used room DIRTY.
+  Both undo operations are limited to the same Asia/Ho_Chi_Minh calendar day as
+  the original operation. Reoccupied/blocked rooms cannot be restored.
+- `POST /check-ins`, `/check-outs`, `/restore-check-ins`: body is either
+  `{ reservationRoomIds: [UUID, ...] }` (up to 100 IDs) or `{ reservationId: UUID }`.
+  Returns `{ items: ReservationRoom[] }`. All selected rooms must qualify;
+  otherwise the entire transaction rolls back. Parents/inventory lock in stable
+  order. Group selection includes every room, so a partial arriving/departing
+  group should use an explicit ID list.
+- `POST .../move`: `{ roomId, reason, allowDifferentClass?: false }`. Allows
+  assigned tentative/confirmed/in-house stays, requires bookable vacant target,
+  records actor/time/reason/from/to with keepPrice=true, updates room and class,
+  and marks the old room DIRTY. Existing night IDs, prices and sources stay intact.
+  Different-class moves need explicit opt-in and a nonblank reason. Change rates
+  separately using the price-from-date operation.
+- `PATCH /reservation-rooms/:rid` accepts `priceFromDate: YYYY-MM-DD` with existing
+  pricing fields. That date must be a persisted stay night. Only nights on/after
+  X are recalculated using current rack or fixed input; earlier snapshots are not
+  written. Manual input uses `fixedPrice=true`; rack uses `fixedPrice=false`.
+  In-house repricing requires X. Date/class/global-discount changes cannot be
+  combined with X. Billed target nights or unallocated invoice lines prevent
+  repricing; previously billed nights before X remain untouched.
+
+The DB and shared contracts have no OCCUPIED housekeeping enum. Within this task's
+scope, occupancy is IN_HOUSE and used-room housekeeping becomes DIRTY on check-in,
+restore, checkout and move-away. Physical occupancy checks include overdue guests
+even when planned dates do not overlap. Exclusion constraints still guard planned
+time conflicts. Lead must resolve the task acceptance text mentioning OCCUPIED
+against the established shared enum before requiring a literal OCCUPIED response.
+
+Room credit now subtracts refunds and amounts already applied to PAID invoices
+from ACTIVE allocated deposits, avoiding counting applied credit twice alongside
+settled invoice lines. Reservation-wide deposits still need allocation to a room;
+they are not duplicated across a group. Financial transfers/full folio allocation
+remain part of the finance task.
+
+The commands above now include `tests/stays.test.ts` in both test and e2e. The
+suite uses real PostgreSQL fixtures, resets test-only financial tables with
+TRUNCATE (the DELETE protection triggers stay enabled), then removes its own
+reservation/inventory fixtures. Cleanup verifies both the URL and current database
+are `tpn_test`; test files run serially as configured. No schema,
+contracts, web or shared docs were changed. Lead should sync BE-06's status and
+handoff into `docs/ai/TASKS.md` and `HANDOFF.md` from the final outbox report.

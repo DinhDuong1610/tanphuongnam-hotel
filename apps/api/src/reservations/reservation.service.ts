@@ -1,4 +1,10 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { Prisma, type ReservationRoomStatus } from "@prisma/client";
 import {
   AvailabilityResponse,
@@ -10,7 +16,6 @@ import {
   type CreateGroupReservationRequest,
   type ReservationSearchQuery,
   type UpdateReservationRequest,
-  type UpdateReservationRoomRequest,
   type RoomGuestInput,
 } from "@tpn/contracts";
 import { z } from "zod";
@@ -21,6 +26,7 @@ import {
   serializeDateTime,
   serializeUsd,
   serializeVnd,
+  serializeHotelDate,
 } from "../common/serialize";
 import { PricingService } from "../pricing/pricing.service";
 import {
@@ -29,6 +35,12 @@ import {
   discountedTotal,
   validDate,
 } from "./reservation.helpers";
+import {
+  StayRoomUpdate,
+  StaySelection,
+  MoveRoomRequest,
+  type StayAction,
+} from "./stay.schemas";
 
 type Tx = Prisma.TransactionClient;
 type RoomInput = CreateIndividualReservationRequest["room"];
@@ -43,7 +55,14 @@ const roomInclude = {
     include: { guest: true },
     orderBy: { id: "asc" as const },
   },
-  depositReservationRoomIdRecords: { where: { status: "ACTIVE" as const } },
+  depositReservationRoomIdRecords: {
+    where: { status: "ACTIVE" as const },
+    include: {
+      invoiceDepositDepositIdRecords: {
+        where: { invoice: { status: "PAID" as const } },
+      },
+    },
+  },
   invoiceLineReservationRoomIdRecords: {
     where: { invoice: { status: "PAID" as const } },
   },
@@ -68,12 +87,22 @@ export function serializeRoom(row: RoomRow): ReservationRoom {
   const deposit = row.depositReservationRoomIdRecords.reduce((sum, item) => {
     const amount =
       item.currencyCode === "USD"
-        ? (BigInt(item.amountUsd.toFixed(2).replace(".", "")) *
+        ? (BigInt(
+            item.amountUsd
+              .minus(item.refundAmountUsd)
+              .toFixed(2)
+              .replace(".", ""),
+          ) *
             item.exchangeRate +
             50n) /
           100n
-        : item.amount;
-    return sum + amount;
+        : item.amount - item.refundAmount;
+    // Paid invoice lines already settle their applied deposits; count only unused credit.
+    const applied = item.invoiceDepositDepositIdRecords.reduce(
+      (total, entry) => total + entry.appliedVnd,
+      0n,
+    );
+    return sum + (amount > applied ? amount - applied : 0n);
   }, 0n);
   const paid = row.invoiceLineReservationRoomIdRecords.reduce(
     (sum, item) => sum + item.amountVnd,
@@ -117,6 +146,7 @@ export class ReservationService {
     @Inject(PrismaService) private readonly db: PrismaService,
     @Inject(PricingService) private readonly pricing: PricingService,
     @Inject(CodeSequenceService) private readonly codes: CodeSequenceService,
+    @Inject(ConfigService) private readonly config: ConfigService,
   ) {}
 
   private async read(tx: Tx, id: string) {
@@ -335,8 +365,7 @@ export class ReservationService {
         fixedPrice: input.fixedPrice,
         discountPercent: input.discountPercent,
         discountAmount: BigInt(input.discountAmountVnd),
-        status: checkInNow ? "IN_HOUSE" : confirmed ? "CONFIRMED" : "TENTATIVE",
-        checkedInAt: checkInNow ? new Date() : null,
+        status: checkInNow || confirmed ? "CONFIRMED" : "TENTATIVE",
         createdBy: user,
         roomNightReservationRoomIdRecords: {
           create: quote.nights.map((night) => ({
@@ -348,6 +377,13 @@ export class ReservationService {
       },
     });
     await this.guests(tx, row.id, input.guests, user);
+    if (checkInNow) {
+      const stay = await tx.reservationRoom.findUniqueOrThrow({
+        where: { id: row.id },
+        include: roomInclude,
+      });
+      await this.applyStay(tx, stay, "check-in", new Date());
+    }
   }
   async individual(input: CreateIndividualReservationRequest, user: string) {
     const { room, checkInNow, ...header } = input;
@@ -606,15 +642,26 @@ export class ReservationService {
 
   async updateRoom(
     rid: string,
-    input: z.infer<typeof UpdateReservationRoomRequest>,
+    input: z.infer<typeof StayRoomUpdate>,
     user: string,
   ) {
     return this.db.$transaction(
       async (tx) => {
         const row = await this.child(tx, rid);
-        this.editable(row.status);
+        if (row.status !== "IN_HOUSE") this.editable(row.status);
+        else if (
+          input.arrivalAt ||
+          input.roomClassId ||
+          input.adults !== undefined ||
+          input.children !== undefined ||
+          input.breakfast !== undefined
+        )
+          throw new BusinessRuleException(
+            "Khách đang ở phải dùng luồng chuyển phòng; không đổi ngày đến.",
+          );
         const classId = input.roomClassId ?? row.roomClassId;
-        if (row.roomId) await this.validateRoom(tx, row.roomId, classId);
+        if (row.roomId && row.status !== "IN_HOUSE")
+          await this.validateRoom(tx, row.roomId, classId);
         const arrivalAt = input.arrivalAt ?? row.arrivalAt.toISOString();
         const departureAt = input.departureAt ?? row.departureAt.toISOString();
         this.interval(arrivalAt, departureAt);
@@ -631,6 +678,36 @@ export class ReservationService {
           new Date(arrivalAt).getTime() !== row.arrivalAt.getTime() ||
           new Date(departureAt).getTime() !== row.departureAt.getTime();
         const first = row.roomNightReservationRoomIdRecords[0];
+        const priceFrom = input.priceFromDate;
+        if (
+          priceFrom &&
+          (input.arrivalAt ||
+            input.departureAt ||
+            input.roomClassId ||
+            input.discountPercent !== undefined ||
+            input.discountAmountVnd !== undefined)
+        )
+          throw new BusinessRuleException(
+            "Đổi giá từ ngày X không kèm thay đổi ngày, hạng hoặc giảm giá toàn kỳ.",
+          );
+        if (
+          priceFrom &&
+          !row.roomNightReservationRoomIdRecords.some(
+            (n) => n.stayDate.toISOString().slice(0, 10) === priceFrom,
+          )
+        )
+          throw new BusinessRuleException(
+            "Ngày áp dụng phải là một đêm trong kỳ ở.",
+          );
+        if (row.status === "IN_HOUSE" && repricing && !priceFrom)
+          throw new BusinessRuleException(
+            "Đổi giá khách đang ở cần priceFromDate.",
+          );
+        const effectiveNight = priceFrom
+          ? row.roomNightReservationRoomIdRecords.find(
+              (n) => n.stayDate.toISOString().slice(0, 10) === priceFrom,
+            )
+          : first;
         const roomInput: RoomInput = {
           roomId: row.roomId,
           roomClassId: classId,
@@ -643,14 +720,14 @@ export class ReservationService {
           fixedPrice: input.fixedPrice ?? row.fixedPrice,
           priceVnd:
             input.priceVnd === undefined
-              ? first
-                ? serializeVnd(first.priceVnd)
+              ? effectiveNight
+                ? serializeVnd(effectiveNight.priceVnd)
                 : null
               : input.priceVnd,
           priceUsd:
             input.priceUsd === undefined
-              ? first
-                ? serializeUsd(first.priceUsd)
+              ? effectiveNight
+                ? serializeUsd(effectiveNight.priceUsd)
                 : null
               : input.priceUsd,
           discountPercent: input.discountPercent ?? row.discountPercent,
@@ -661,19 +738,39 @@ export class ReservationService {
         if (
           dateChange ||
           repricing ||
+          priceFrom ||
           input.discountPercent !== undefined ||
           input.discountAmountVnd !== undefined
         ) {
           const invoiced = await tx.invoiceLine.count({
-            where: { reservationRoomId: rid },
+            where: {
+              reservationRoomId: rid,
+              ...(priceFrom
+                ? {
+                    OR: [
+                      { roomNightId: null },
+                      {
+                        roomNight: {
+                          stayDate: { gte: new Date(`${priceFrom}T00:00:00Z`) },
+                        },
+                      },
+                    ],
+                  }
+                : {}),
+            },
           });
           if (invoiced)
             throw new BusinessRuleException(
               "Phòng đã lập hóa đơn không thể đổi giá/ngày.",
             );
         }
-        if (dateChange || repricing) {
-          const quote = await this.quote(tx, roomInput);
+        if (dateChange || repricing || priceFrom) {
+          const quote = await this.quote(tx, {
+            ...roomInput,
+            ...(priceFrom
+              ? { arrivalAt: dayStart(priceFrom).toISOString() }
+              : {}),
+          });
           const old = new Map(
             row.roomNightReservationRoomIdRecords.map((night) => [
               night.stayDate.toISOString().slice(0, 10),
@@ -682,18 +779,19 @@ export class ReservationService {
           );
           const dates = quote.nights.map((night) => night.stayDate);
           // Only unbilled pricing snapshots can be adjusted; invoice records are never deleted.
-          await tx.roomNight.deleteMany({
-            where: {
-              reservationRoomId: rid,
-              stayDate: {
-                notIn: dates.map((date) => new Date(`${date}T00:00:00Z`)),
+          if (!priceFrom)
+            await tx.roomNight.deleteMany({
+              where: {
+                reservationRoomId: rid,
+                stayDate: {
+                  notIn: dates.map((date) => new Date(`${date}T00:00:00Z`)),
+                },
               },
-            },
-          });
+            });
           for (const night of quote.nights) {
             const previous = old.get(night.stayDate);
             const values =
-              !repricing && first
+              !repricing && !priceFrom && first
                 ? {
                     priceVnd: previous?.priceVnd ?? first.priceVnd,
                     priceUsd: previous?.priceUsd ?? first.priceUsd,
@@ -751,6 +849,267 @@ export class ReservationService {
       },
       { timeout: 30000 },
     );
+  }
+
+  private validateStayGuests(row: RoomRow) {
+    const links = row.reservationGuestReservationRoomIdRecords;
+    const missing: { path: (string | number)[]; message: string }[] = [];
+    if (!links.some((link) => link.isRepresentative))
+      missing.push({ path: ["guests"], message: "Thiếu khách đại diện." });
+    if (!row.room?.isVirtual)
+      links.forEach((link, index) => {
+        const guest = link.guest;
+        const required = [
+          "fullName",
+          "gender",
+          "dob",
+          "nationalityIso3",
+          "idType",
+          "idNumber",
+        ] as const;
+        const fields: (keyof typeof guest)[] = [
+          ...required,
+          ...(guest.nationalityIso3 === "VNM"
+            ? (["addressLine", "ward", "province"] as const)
+            : ([
+                "visaType",
+                "visaNumber",
+                "entryDate",
+                "entryPort",
+                "entryPurpose",
+              ] as const)),
+        ];
+        for (const field of fields)
+          if (
+            guest[field] == null ||
+            (typeof guest[field] === "string" && !String(guest[field]).trim())
+          )
+            missing.push({
+              path: ["guests", index, "guest", field],
+              message: "Trường bắt buộc để khai báo lưu trú.",
+            });
+        if (
+          guest.nationalityIso3 &&
+          guest.nationalityIso3 !== "VNM" &&
+          guest.idType &&
+          guest.idType !== "PASSPORT"
+        )
+          missing.push({
+            path: ["guests", index, "guest", "idType"],
+            message: "Khách nước ngoài cần hộ chiếu.",
+          });
+        if (
+          guest.nationalityIso3 === "VNM" &&
+          guest.idType &&
+          !["CCCD", "CMND", "OTHER"].includes(guest.idType)
+        )
+          missing.push({
+            path: ["guests", index, "guest", "idType"],
+            message: "Cần giấy tờ định danh Việt Nam.",
+          });
+      });
+    if (missing.length)
+      throw new BusinessRuleException("Thiếu thông tin khách bắt buộc.", {
+        reservationRoomId: row.id,
+        fields: missing,
+      });
+  }
+
+  /** Physical occupancy is checked independently of planned dates (including overdue stays). */
+  private async vacant(tx: Tx, roomId: string, rid: string) {
+    if (
+      await tx.reservationRoom.count({
+        where: { roomId, id: { not: rid }, status: "IN_HOUSE" },
+      })
+    )
+      throw new ConflictException("Room is occupied");
+  }
+  private async lockRooms(tx: Tx, ids: string[]) {
+    if (ids.length)
+      await tx.$queryRaw`SELECT id FROM room WHERE id IN (${Prisma.join([...new Set(ids)].sort().map((id) => Prisma.sql`${id}::uuid`))}) ORDER BY id FOR UPDATE`;
+  }
+  private async applyStay(tx: Tx, row: RoomRow, action: StayAction, now: Date) {
+    if (!row.roomId)
+      throw new BusinessRuleException(
+        "Phải gán phòng trước khi thao tác lưu trú.",
+      );
+    await this.lockRooms(tx, [row.roomId]);
+    const room = await tx.room.findUniqueOrThrow({ where: { id: row.roomId } });
+    if (action === "check-in" || action === "restore-check-in") {
+      if (row.status !== (action === "check-in" ? "CONFIRMED" : "CHECKED_OUT"))
+        throw new BusinessRuleException(
+          "Trạng thái phòng không cho phép nhận phòng.",
+        );
+      if (
+        action === "restore-check-in" &&
+        (!row.checkedOutAt ||
+          serializeHotelDate(row.checkedOutAt) !== serializeHotelDate(now))
+      )
+        throw new BusinessRuleException(
+          "Chỉ khôi phục trả phòng trong cùng ngày khách sạn.",
+        );
+      if (!bookable.includes(room.hkStatus as (typeof bookable)[number]))
+        throw new BusinessRuleException("Phòng không được kinh doanh.");
+      await this.vacant(tx, row.roomId, row.id);
+      if (action === "check-in") this.validateStayGuests(row);
+      await tx.reservationRoom.update({
+        where: { id: row.id },
+        data: {
+          status: "IN_HOUSE",
+          checkedInAt: action === "check-in" ? now : row.checkedInAt,
+          checkedOutAt: null,
+        },
+      });
+      // Shared HK enum has no OCCUPIED: IN_HOUSE records occupancy and DIRTY
+      // marks the used room as needing cleaning. Dirty check-in is permitted by F7.
+      await tx.room.update({
+        where: { id: row.roomId },
+        data: { hkStatus: "DIRTY" },
+      });
+    } else {
+      if (row.status !== "IN_HOUSE")
+        throw new BusinessRuleException("Phòng không có khách đang ở.");
+      if (action === "revert-check-in") {
+        if (
+          !row.checkedInAt ||
+          serializeHotelDate(row.checkedInAt) !== serializeHotelDate(now)
+        )
+          throw new BusinessRuleException(
+            "Chỉ hoàn tác nhận phòng trong cùng ngày khách sạn.",
+          );
+        await tx.reservationRoom.update({
+          where: { id: row.id },
+          data: { status: "CONFIRMED", checkedInAt: null, checkedOutAt: null },
+        });
+      } else {
+        const header = await tx.reservation.findUniqueOrThrow({
+          where: { id: row.reservationId },
+          include: { paymentMethod: true },
+        });
+        const balance = serializeRoom(row).remainingVnd;
+        if (
+          balance > 0 &&
+          !this.config.get<boolean>("ALLOW_CHECKOUT_WITH_DEBT") &&
+          !header.paymentMethod.isDebt &&
+          !header.companyPaysRoom
+        )
+          throw new BusinessRuleException(
+            "Phải thanh toán hết số dư trước khi trả phòng.",
+            { reservationRoomId: row.id, remainingVnd: balance },
+          );
+        await tx.reservationRoom.update({
+          where: { id: row.id },
+          data: { status: "CHECKED_OUT", checkedOutAt: now },
+        });
+      }
+      await tx.room.update({
+        where: { id: row.roomId },
+        data: { hkStatus: "DIRTY" },
+      });
+    }
+    return serializeRoom(
+      await tx.reservationRoom.findUniqueOrThrow({
+        where: { id: row.id },
+        include: roomInclude,
+      }),
+    );
+  }
+
+  async stay(rid: string, action: StayAction) {
+    return this.db.$transaction(async (tx) =>
+      this.applyStay(tx, await this.child(tx, rid), action, new Date()),
+    );
+  }
+  async stays(input: z.infer<typeof StaySelection>, action: StayAction) {
+    return this.db.$transaction(
+      async (tx) => {
+        // Lock all parents and inventory in stable order before touching children.
+        const selected = await tx.reservationRoom.findMany({
+          where: input.reservationId
+            ? { reservationId: input.reservationId }
+            : { id: { in: input.reservationRoomIds } },
+          select: { id: true, reservationId: true },
+        });
+        if (
+          !selected.length ||
+          (input.reservationRoomIds &&
+            selected.length !== new Set(input.reservationRoomIds).size)
+        )
+          throw new NotFoundException();
+        for (const id of [
+          ...new Set(selected.map((row) => row.reservationId)),
+        ].sort())
+          await this.lock(tx, id);
+        const rows = await tx.reservationRoom.findMany({
+          where: { id: { in: selected.map((row) => row.id) } },
+          include: roomInclude,
+          orderBy: { id: "asc" },
+        });
+        await this.lockRooms(
+          tx,
+          rows.flatMap((row) => (row.roomId ? [row.roomId] : [])),
+        );
+        const now = new Date();
+        const items: ReservationRoom[] = [];
+        for (const row of rows)
+          items.push(await this.applyStay(tx, row, action, now));
+        return { items };
+      },
+      { timeout: 30000 },
+    );
+  }
+  async move(
+    rid: string,
+    input: z.infer<typeof MoveRoomRequest>,
+    user: string,
+  ) {
+    return this.db.$transaction(async (tx) => {
+      const row = await this.child(tx, rid);
+      if (
+        !["CONFIRMED", "TENTATIVE", "IN_HOUSE"].includes(row.status) ||
+        !row.roomId
+      )
+        throw new BusinessRuleException(
+          "Chỉ chuyển phòng đã gán và chưa trả/hủy.",
+        );
+      if (row.roomId === input.roomId)
+        throw new BusinessRuleException("Phòng đích phải khác phòng hiện tại.");
+      await this.lockRooms(tx, [row.roomId, input.roomId]);
+      const target = await tx.room.findUnique({ where: { id: input.roomId } });
+      if (!target) throw new NotFoundException();
+      if (!bookable.includes(target.hkStatus as (typeof bookable)[number]))
+        throw new BusinessRuleException("Phòng đích không được kinh doanh.");
+      if (target.roomClassId !== row.roomClassId && !input.allowDifferentClass)
+        throw new BusinessRuleException(
+          "Cần cho phép chuyển khác hạng và ghi lý do.",
+        );
+      await this.vacant(tx, target.id, rid);
+      await tx.reservationRoom.update({
+        where: { id: rid },
+        data: { roomId: target.id, roomClassId: target.roomClassId },
+      });
+      await tx.roomMove.create({
+        data: {
+          reservationRoomId: rid,
+          fromRoomId: row.roomId,
+          toRoomId: target.id,
+          reason: input.reason,
+          keepPrice: true,
+          movedAt: new Date(),
+          createdBy: user,
+        },
+      });
+      await tx.room.update({
+        where: { id: row.roomId },
+        data: { hkStatus: "DIRTY" },
+      });
+      return serializeRoom(
+        await tx.reservationRoom.findUniqueOrThrow({
+          where: { id: rid },
+          include: roomInclude,
+        }),
+      );
+    });
   }
 
   async search(query: z.infer<typeof ReservationSearchQuery>) {
