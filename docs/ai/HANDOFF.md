@@ -59,3 +59,13 @@
 - **Lưu ý:** subagent review bị hủy do API hết credit → Lead tự review bằng grep chọn lọc; `npm test` full-suite có thể fail `@tpn/ui` do tranh CPU khi e2e chạy song song — chạy riêng lại xanh.
 - **Đang chạy:** BE-06 (check-in/out, restore, move, đổi giá từ X — Codex), verify đang chạy. Codex hỏi enum hk: **không có OCCUPIED trong contracts/SRS** — dùng IN_HOUSE (reservation) + DIRTY (buồng), đã xác nhận đúng SRS BR-07; sẽ ghi DECISIONS.md khi accept.
 - **Tiếp theo:** FE-05 (form đoàn + gán phòng + search + availability + Giá phòng, Gemini) sau khi BE-06 xong; sau đó BE-07 (tài chính).
+
+## 2026-12-13 (giờ ~7.8) — FE-05 accepted, PM-03 ráp FE↔BE thật
+- **FE-05 ACCEPT** (subagent review): 48 test + 10 e2e, vi/en 756 key khớp; merge `2242466`. Follow-up ghi DECISIONS #21.
+- **BE-07** vòng 1 đạt (198 unit + 113 e2e), commit trên nhánh `c72cbf7`, **chưa merge**; Codex đang làm vòng follow-up (tên người tạo/hủy trong contract finance, một nguồn số dư, page response sạch, amountVnd cọc, offset chuyển thanh toán). Sau merge: `npm run db:migrate -w @tpn/api` (có migration finance).
+- **PM-03 dò ráp nối** (web build production + API thật, không MSW): 7/7 luồng M1 qua. Lỗi tìm ra:
+  1. Service worker bị CSP của chính nó chặn request sang origin API → login hỏng ở bản production. **Đã sửa** `db66f28` (SW bỏ qua request khác origin), chạy lại 7/7 qua với SW bật.
+  2. **Thiếu `GET /guests?q`** ở BE (contract + FE có, không task BE nào nhận) → ô tìm hồ sơ khách cũ 404. Giao Codex sau BE-07.
+  3. Mã đoàn đầu tiên sau reset là B000002 (seed tiêu 1 số?) — kiểm tra sau.
+- **Lưu ý môi trường:** Next 16 chỉ cho 1 `next dev` mỗi thư mục → chạy web thật song song thì dùng `next build` + `next start -p <port>` với `NEXT_PUBLIC_API_BASE_URL`; API: `API_PORT`, `WEB_ORIGIN`. Script dò M1 (Playwright) ở scratchpad phiên này, nên chuyển vào `.agents/tools/m1-flows.cjs` (đã chép). DB dev đã bị `db:reset` trong lúc dò (mật khẩu `minh` hiện là `NewPass@2026`).
+- **Còn lại cho nghiệm thu M1:** thêm `GET /guests`, chụp ảnh chính thức vào `docs/reports/M1/`, viết README, merge develop→main, tag `m1`.
