@@ -1,21 +1,35 @@
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
 import { Test } from "@nestjs/testing";
+import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
 import type { INestApplication } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { Reservation, ReservationRoom, ApiError } from "@tpn/contracts";
+import {
+  Reservation,
+  ReservationRoom,
+  ApiError,
+  StayListResponse,
+} from "@tpn/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/prisma.module";
 import { AuthService } from "../src/auth/auth.service";
 import { configureApp } from "../src/bootstrap";
-import { createDatabase } from "../src/database";
+import { PrismaClient } from "@prisma/client";
+import { databaseAdapter } from "../src/database";
 import { seedPassword } from "../prisma/seed";
 import { deriveBoardStatus } from "../src/board/board.helpers";
 import { environmentSchema } from "../src/config";
 
-const db = createDatabase(process.env.TEST_DATABASE_URL!);
+const db = new PrismaClient({
+  adapter: databaseAdapter(process.env.TEST_DATABASE_URL!),
+  log: [{ emit: "event", level: "query" }],
+});
+let queryCount = 0;
+db.$on("query", () => {
+  queryCount++;
+});
 const prefix = `BE06-${randomUUID().slice(0, 8)}`;
 let app: INestApplication,
   cookie: string,
@@ -382,6 +396,21 @@ describe("stay mutations over HTTP and PostgreSQL", () => {
       paidVnd: 100000,
       remainingVnd: 150000,
     });
+    const list = await http()
+      .get("/api/v1/stays")
+      .set("Cookie", cookie)
+      .query({
+        mode: "arrivals",
+        date: state.arrivalAt.slice(0, 10),
+        reservationId: r.id,
+      })
+      .expect(200);
+    expect(StayListResponse.parse(list.body).items[0]).toMatchObject({
+      totalVnd: 300000,
+      depositVnd: 50000,
+      paidVnd: 100000,
+      remainingVnd: 150000,
+    });
     await action(rid, "check-in").expect(200);
     expect((await action(rid, "check-out")).status).toBe(422);
     await db.invoiceLine.create({
@@ -687,5 +716,255 @@ describe("stay mutations over HTTP and PostgreSQL", () => {
         "2041-01-03",
       ),
     ).toBe("CHECKED_OUT");
+  });
+});
+
+describe("stay list over HTTP and PostgreSQL", () => {
+  const get = (query: object) =>
+    http().get("/api/v1/stays").set("Cookie", cookie).query(query);
+
+  it("documents list query, row fields and shared bulk responses in Swagger", () => {
+    const doc = SwaggerModule.createDocument(
+      app,
+      new DocumentBuilder().build(),
+    );
+    const route = doc.paths["/api/v1/stays"]!.get!;
+    expect(route.parameters).toHaveLength(5);
+    expect(JSON.stringify(route.responses["200"])).toContain("remainingVnd");
+    expect(JSON.stringify(route.responses["200"])).toContain("hkStatus");
+    expect(
+      JSON.stringify(doc.paths["/api/v1/check-ins"]!.post!.responses["200"]),
+    ).toContain("items");
+  });
+
+  it("validates filters and protects the endpoint", async () => {
+    await http().get("/api/v1/stays?mode=arrivals&date=2041-01-01").expect(401);
+    for (const query of [
+      {},
+      { mode: "unknown", date: "2041-01-01" },
+      { mode: "arrivals", date: "2041-02-29" },
+      { mode: "arrivals", date: "2041-01-01", roomId: "bad" },
+      { mode: "arrivals", date: "2041-01-01", extra: "bad" },
+    ])
+      await get(query).expect(400);
+  });
+
+  it("uses hotel midnight boundaries, lifecycle modes, filters and shared balances", async () => {
+    const booking = await create(
+      {
+        roomId: null,
+        arrivalAt: "2048-03-01T00:00:00+07:00",
+        departureAt: "2048-03-03T00:00:00+07:00",
+        discountPercent: 10,
+      },
+      { groupName: `${prefix}-group`, note: "Stay note" },
+    );
+    const room = booking.rooms[0]!;
+    await post("deposits", {
+      reservationId: booking.id,
+      amount: 50000,
+      paymentMethodId,
+    }).expect(201);
+    const base = {
+      mode: "arrivals",
+      date: "2048-03-01",
+      reservationId: booking.id,
+    };
+    const response = await get(base).expect(200);
+    const row = StayListResponse.parse(response.body).items[0]!;
+    expect(row).toMatchObject({
+      reservationId: booking.id,
+      code: booking.code,
+      kind: "INDIVIDUAL",
+      groupName: `${prefix}-group`,
+      reservationRoomId: room.id,
+      roomNumber: null,
+      hkStatus: null,
+      guestName: prefix,
+      companyName: null,
+      currency: "VND",
+      nights: 2,
+      note: "Stay note",
+      totalVnd: 180000,
+      depositVnd: 50000,
+      paidVnd: 0,
+      remainingVnd: 130000,
+    });
+    const detail = Reservation.parse(
+      (
+        await http()
+          .get(`/api/v1/reservations/${booking.id}`)
+          .set("Cookie", cookie)
+          .expect(200)
+      ).body,
+    ).rooms[0]!;
+    for (const key of [
+      "totalVnd",
+      "depositVnd",
+      "paidVnd",
+      "remainingVnd",
+    ] as const)
+      expect(row[key]).toBe(detail[key]);
+    for (const q of [booking.code.toLowerCase(), `${prefix}-group`, prefix])
+      expect((await get({ ...base, q }).expect(200)).body.items).toHaveLength(
+        1,
+      );
+    for (const extra of [
+      { date: "2048-02-29" },
+      { date: "2048-03-02" },
+      { q: "nonexistent" },
+      { roomId: rooms[0]!.id },
+    ])
+      expect(
+        (await get({ ...base, ...extra }).expect(200)).body.items,
+      ).toHaveLength(0);
+    await db.reservationRoom.update({
+      where: { id: room.id },
+      data: { status: "IN_HOUSE", roomId: rooms[0]!.id },
+    });
+    expect((await get(base).expect(200)).body.items).toHaveLength(0);
+    const inHouse = (
+      await get({
+        ...base,
+        mode: "in-house",
+        date: "2000-01-01",
+        roomId: rooms[0]!.id,
+      }).expect(200)
+    ).body.items;
+    expect(inHouse).toHaveLength(1);
+    expect(inHouse[0]).toMatchObject({
+      roomNumber: rooms[0]!.number,
+      hkStatus: (
+        await db.room.findUniqueOrThrow({ where: { id: rooms[0]!.id } })
+      ).hkStatus,
+      roomClassCode: classes[0]!.code,
+    });
+    expect(
+      (
+        await get({ ...base, mode: "departures", date: "2048-03-03" }).expect(
+          200,
+        )
+      ).body.items,
+    ).toHaveLength(1);
+    expect(
+      (
+        await get({ ...base, mode: "departures", date: "2048-03-02" }).expect(
+          200,
+        )
+      ).body.items,
+    ).toHaveLength(0);
+    await db.reservationRoom.update({
+      where: { id: room.id },
+      data: { status: "CHECKED_OUT" },
+    });
+    for (const mode of ["arrivals", "departures", "in-house"])
+      expect(
+        (await get({ ...base, mode, date: "2048-03-03" }).expect(200)).body
+          .items,
+      ).toHaveLength(0);
+  });
+
+  it("allocates group deposits before filtering out sibling rooms", async () => {
+    const response = await post("reservations/group", {
+      bookerName: prefix,
+      groupName: prefix,
+      paymentMethodId,
+      arrivalAt: "2048-05-01T14:00:00+07:00",
+      departureAt: "2048-05-02T12:00:00+07:00",
+      lines: [
+        {
+          roomClassId: classes[0]!.id,
+          quantity: 2,
+          personsPerRoom: 2,
+          priceTypeId,
+        },
+      ],
+    }).expect(201);
+    const booking = Reservation.parse(response.body);
+    await post("deposits", {
+      reservationId: booking.id,
+      amount: 150000,
+      paymentMethodId,
+    }).expect(201);
+    const detail = Reservation.parse(
+      (
+        await http()
+          .get(`/api/v1/reservations/${booking.id}`)
+          .set("Cookie", cookie)
+          .expect(200)
+      ).body,
+    );
+    const sibling = detail.rooms[1]!;
+    await db.reservationRoom.update({
+      where: { id: sibling.id },
+      data: { roomId: rooms[1]!.id },
+    });
+    const rows = StayListResponse.parse(
+      (
+        await get({
+          mode: "arrivals",
+          date: "2048-05-01",
+          reservationId: booking.id,
+          roomId: rooms[1]!.id,
+        }).expect(200)
+      ).body,
+    ).items;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      reservationRoomId: sibling.id,
+      totalVnd: 100000,
+      depositVnd: 50000,
+      remainingVnd: 50000,
+    });
+  });
+
+  it("keeps real SQL query count constant for 1 versus 200 bookings", async () => {
+    const ids = Array.from({ length: 200 }, () => randomUUID());
+    const rids = ids.map(() => randomUUID());
+    await db.reservation.createMany({
+      data: ids.map((id, i) => ({
+        id,
+        code: `${prefix}-batch-${i}`,
+        bookerName: prefix,
+        paymentMethodId,
+        currencyCode: "VND",
+      })),
+    });
+    await db.reservationRoom.createMany({
+      data: ids.map((id, i) => ({
+        id: rids[i]!,
+        reservationId: id,
+        roomClassId: classes[0]!.id,
+        priceTypeId,
+        arrivalAt: new Date("2049-01-01T17:00:00Z"),
+        departureAt: new Date("2049-01-02T17:00:00Z"),
+      })),
+    });
+    await db.roomNight.createMany({
+      data: rids.map((id) => ({
+        reservationRoomId: id,
+        stayDate: new Date("2049-01-02T00:00:00Z"),
+        priceVnd: 100000n,
+      })),
+    });
+    const query = {
+      mode: "arrivals",
+      date: "2049-01-02",
+      q: `${prefix}-batch`,
+    };
+    queryCount = 0;
+    const single = await get({ ...query, reservationId: ids[0] }).expect(200);
+    const oneCount = queryCount;
+    expect(single.body.items).toHaveLength(1);
+    queryCount = 0;
+    const bulk = await get(query).expect(200);
+    const bulkCount = queryCount;
+    expect(StayListResponse.parse(bulk.body).items).toHaveLength(200);
+    expect(oneCount).toBeGreaterThan(0);
+    expect(bulkCount).toBe(oneCount);
+    expect(bulkCount).toBeLessThan(50);
+    console.info(
+      `Stay list SQL queries: 1 booking=${oneCount}, 200 bookings=${bulkCount}`,
+    );
   });
 });

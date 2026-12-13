@@ -21,6 +21,12 @@ import {
 } from "@nestjs/swagger";
 import type { SchemaObject } from "@nestjs/swagger/dist/interfaces/open-api-spec.interface";
 import {
+  StayListQuery,
+  StayListResponse,
+  StayBulkResponse,
+  MoveRoomRequest,
+  StayRoomUpdate,
+  StaySelection,
   AssignRoomRequest,
   AvailabilityQuery,
   AvailabilityResponse,
@@ -44,7 +50,6 @@ import {
 } from "../common/validation";
 import { availabilityQuery, searchQuery } from "./reservation.helpers";
 import { ReservationService } from "./reservation.service";
-import { MoveRoomRequest, StayRoomUpdate, StaySelection } from "./stay.schemas";
 
 const schema = (value: z.ZodType) =>
   z.toJSONSchema(value, { target: "openapi-3.0" }) as SchemaObject;
@@ -101,6 +106,16 @@ export class ReservationController {
     query: z.infer<typeof ReservationSearchQuery>,
   ) {
     return this.service.search(query);
+  }
+
+  @Get("stays")
+  @queryDocs(StayListQuery)
+  @ApiOkResponse({ schema: schema(StayListResponse) })
+  listStays(
+    @Query(new ZodValidationPipe(StayListQuery))
+    query: z.infer<typeof StayListQuery>,
+  ) {
+    return this.service.listStays(query);
   }
 
   @Get("availability")
@@ -284,7 +299,7 @@ export class ReservationController {
   @HttpCode(200)
   @ApiBody({ schema: schema(StaySelection) })
   @ApiOkResponse({
-    schema: schema(z.object({ items: z.array(ReservationRoom) })),
+    schema: schema(StayBulkResponse),
   })
   checkIns(
     @Body(new ZodValidationPipe(StaySelection))
@@ -297,7 +312,7 @@ export class ReservationController {
   @HttpCode(200)
   @ApiBody({ schema: schema(StaySelection) })
   @ApiOkResponse({
-    schema: schema(z.object({ items: z.array(ReservationRoom) })),
+    schema: schema(StayBulkResponse),
   })
   checkOuts(
     @Body(new ZodValidationPipe(StaySelection))
@@ -310,7 +325,7 @@ export class ReservationController {
   @HttpCode(200)
   @ApiBody({ schema: schema(StaySelection) })
   @ApiOkResponse({
-    schema: schema(z.object({ items: z.array(ReservationRoom) })),
+    schema: schema(StayBulkResponse),
   })
   restoreCheckIns(
     @Body(new ZodValidationPipe(StaySelection))

@@ -4,7 +4,6 @@ import { performance } from "node:perf_hooks";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { Prisma, PrismaClient } from "@prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaService } from "../src/prisma.module";
 import {
   Reservation,
@@ -18,13 +17,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { AuthService } from "../src/auth/auth.service";
 import { configureApp } from "../src/bootstrap";
-import { createDatabase } from "../src/database";
+import { createDatabase, databaseAdapter } from "../src/database";
 import { seedPassword } from "../prisma/seed";
 import { ReservationService } from "../src/reservations/reservation.service";
 
 const db = createDatabase(process.env.TEST_DATABASE_URL!);
 const apiDb = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: process.env.TEST_DATABASE_URL! }),
+  adapter: databaseAdapter(process.env.TEST_DATABASE_URL!),
   log: [{ emit: "event", level: "query" }],
 });
 let sqlQueries = 0;
