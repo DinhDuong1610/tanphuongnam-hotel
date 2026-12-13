@@ -1,3 +1,4 @@
+import { balance } from "../finance/finance.helpers";
 import {
   ConflictException,
   Inject,
@@ -11,6 +12,7 @@ import {
   Reservation,
   ReservationRoom,
   ReservationSearchResponse,
+  type Folio,
   type AvailabilityQuery,
   type CreateIndividualReservationRequest,
   type CreateGroupReservationRequest,
@@ -78,37 +80,8 @@ type RoomRow = Prisma.ReservationRoomGetPayload<{
   include: typeof roomInclude;
 }>;
 
-export function serializeRoom(row: RoomRow): ReservationRoom {
-  const sum = row.roomNightReservationRoomIdRecords.reduce(
-    (sum, night) => sum + night.priceVnd,
-    0n,
-  );
-  const total = discountedTotal(sum, row.discountPercent, row.discountAmount);
-  const deposit = row.depositReservationRoomIdRecords.reduce((sum, item) => {
-    const amount =
-      item.currencyCode === "USD"
-        ? (BigInt(
-            item.amountUsd
-              .minus(item.refundAmountUsd)
-              .toFixed(2)
-              .replace(".", ""),
-          ) *
-            item.exchangeRate +
-            50n) /
-          100n
-        : item.amount - item.refundAmount;
-    // Paid invoice lines already settle their applied deposits; count only unused credit.
-    const applied = item.invoiceDepositDepositIdRecords.reduce(
-      (total, entry) => total + entry.appliedVnd,
-      0n,
-    );
-    return sum + (amount > applied ? amount - applied : 0n);
-  }, 0n);
-  const paid = row.invoiceLineReservationRoomIdRecords.reduce(
-    (sum, item) => sum + item.amountVnd,
-    0n,
-  );
-  return ReservationRoom.parse({
+function roomDetails(row: RoomRow) {
+  return {
     ...row,
     roomClassCode: row.roomClass.code,
     roomNumber: row.room?.number ?? null,
@@ -124,10 +97,6 @@ export function serializeRoom(row: RoomRow): ReservationRoom {
       priceVnd: serializeVnd(night.priceVnd),
       priceUsd: serializeUsd(night.priceUsd),
     })),
-    totalVnd: serializeVnd(total),
-    depositVnd: serializeVnd(deposit),
-    paidVnd: serializeVnd(paid),
-    remainingVnd: serializeVnd(total - deposit - paid),
     guests: row.reservationGuestReservationRoomIdRecords.map((link) => ({
       isRepresentative: link.isRepresentative,
       guest: {
@@ -137,6 +106,19 @@ export function serializeRoom(row: RoomRow): ReservationRoom {
         entryDate: link.guest.entryDate?.toISOString().slice(0, 10) ?? null,
       },
     })),
+  };
+}
+
+export function serializeRoom(
+  row: RoomRow,
+  financial: Folio["rooms"][number],
+): ReservationRoom {
+  return ReservationRoom.parse({
+    ...roomDetails(row),
+    totalVnd: financial.totalVnd - financial.discountVnd,
+    depositVnd: financial.depositVnd,
+    paidVnd: financial.paidVnd,
+    remainingVnd: financial.remainingVnd,
   });
 }
 
@@ -149,19 +131,30 @@ export class ReservationService {
     @Inject(ConfigService) private readonly config: ConfigService,
   ) {}
 
+  private async financialRoom(tx: Tx, row: RoomRow): Promise<ReservationRoom> {
+    const financial = (await balance(tx, row.reservationId, row.id)).rooms[0]!;
+    return serializeRoom(row, financial);
+  }
+
   private async read(tx: Tx, id: string) {
     const row = await tx.reservation.findUnique({
       where: { id },
       include: reservationInclude,
     });
     if (!row) throw new NotFoundException();
+    const folio = await balance(tx, id);
     return Reservation.parse({
       ...row,
       currency: row.currencyCode,
       exchangeRate: serializeVnd(row.exchangeRate),
       createdAt: serializeDateTime(row.createdAt),
       createdBy: row.createdByUser?.fullName ?? "System",
-      rooms: row.reservationRoomReservationIdRecords.map(serializeRoom),
+      rooms: row.reservationRoomReservationIdRecords.map((room) => {
+        const financial = folio.rooms.find(
+          (r) => r.reservationRoomId === room.id,
+        )!;
+        return serializeRoom(room, financial);
+      }),
     });
   }
   get(id: string) {
@@ -636,7 +629,7 @@ export class ReservationService {
         where: { id: rid },
         include: roomInclude,
       });
-      return serializeRoom(updated);
+      return this.financialRoom(tx, updated);
     });
   }
 
@@ -745,6 +738,7 @@ export class ReservationService {
           const invoiced = await tx.invoiceLine.count({
             where: {
               reservationRoomId: rid,
+              invoice: { status: "PAID" },
               ...(priceFrom
                 ? {
                     OR: [
@@ -778,6 +772,22 @@ export class ReservationService {
             ]),
           );
           const dates = quote.nights.map((night) => night.stayDate);
+          if (
+            !priceFrom &&
+            (await tx.invoiceLine.count({
+              where: {
+                roomNight: {
+                  reservationRoomId: rid,
+                  stayDate: {
+                    notIn: dates.map((date) => new Date(`${date}T00:00:00Z`)),
+                  },
+                },
+              },
+            }))
+          )
+            throw new BusinessRuleException(
+              "Cannot remove nights retained by financial documents.",
+            );
           // Only unbilled pricing snapshots can be adjusted; invoice records are never deleted.
           if (!priceFrom)
             await tx.roomNight.deleteMany({
@@ -840,7 +850,8 @@ export class ReservationService {
           });
           await this.guests(tx, rid, input.guests, user);
         }
-        return serializeRoom(
+        return this.financialRoom(
+          tx,
           await tx.reservationRoom.findUniqueOrThrow({
             where: { id: rid },
             include: roomInclude,
@@ -986,16 +997,17 @@ export class ReservationService {
           where: { id: row.reservationId },
           include: { paymentMethod: true },
         });
-        const balance = serializeRoom(row).remainingVnd;
+        const remaining = (await balance(tx, row.reservationId, row.id))
+          .remainingVnd;
         if (
-          balance > 0 &&
+          remaining > 0 &&
           !this.config.get<boolean>("ALLOW_CHECKOUT_WITH_DEBT") &&
           !header.paymentMethod.isDebt &&
           !header.companyPaysRoom
         )
           throw new BusinessRuleException(
             "Phải thanh toán hết số dư trước khi trả phòng.",
-            { reservationRoomId: row.id, remainingVnd: balance },
+            { reservationRoomId: row.id, remainingVnd: remaining },
           );
         await tx.reservationRoom.update({
           where: { id: row.id },
@@ -1007,7 +1019,8 @@ export class ReservationService {
         data: { hkStatus: "DIRTY" },
       });
     }
-    return serializeRoom(
+    return this.financialRoom(
+      tx,
       await tx.reservationRoom.findUniqueOrThrow({
         where: { id: row.id },
         include: roomInclude,
@@ -1103,7 +1116,8 @@ export class ReservationService {
         where: { id: row.roomId },
         data: { hkStatus: "DIRTY" },
       });
-      return serializeRoom(
+      return this.financialRoom(
+        tx,
         await tx.reservationRoom.findUniqueOrThrow({
           where: { id: rid },
           include: roomInclude,
@@ -1182,7 +1196,7 @@ export class ReservationService {
           page: query.page,
           pageSize: query.pageSize,
           items: rows.map((row) => {
-            const room = serializeRoom(row);
+            const room = roomDetails(row);
             const header = row.reservation;
             return {
               reservationId: header.id,
@@ -1202,7 +1216,16 @@ export class ReservationService {
               roomNumber: room.roomNumber,
               nights: room.nights,
               priceVnd: room.roomNights[0]?.priceVnd ?? 0,
-              totalVnd: room.totalVnd,
+              totalVnd: serializeVnd(
+                discountedTotal(
+                  row.roomNightReservationRoomIdRecords.reduce(
+                    (sum, n) => sum + n.priceVnd,
+                    0n,
+                  ),
+                  row.discountPercent,
+                  row.discountAmount,
+                ),
+              ),
               status: room.status,
               hasDeposit:
                 row.depositReservationRoomIdRecords.length > 0 ||

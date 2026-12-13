@@ -14,7 +14,7 @@
     "prisma:generate": "prisma generate",
     "dev": "npm run prisma:generate && tsc-watch -p tsconfig.build.json --onSuccess \"node dist/src/main.js\"",
     "start": "node dist/src/main.js",
-    "e2e": "npm run prisma:generate && vitest run tests/auth.test.ts tests/catalog.test.ts tests/board.test.ts tests/reservations.test.ts tests/stays.test.ts"
+    "e2e": "npm run prisma:generate && vitest run tests/auth.test.ts tests/catalog.test.ts tests/board.test.ts tests/reservations.test.ts tests/stays.test.ts tests/finance.test.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",
