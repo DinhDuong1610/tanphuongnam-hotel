@@ -73,6 +73,7 @@ type DetailTabKey = 'overview' | 'assign' | 'guests' | 'stay';
 export interface ReservationDetailViewProps {
   reservationId: string;
   initialTab?: string | null;
+  initialRoomId?: string | null;
 }
 
 function parseInitialDetailTab(raw?: string | null): DetailTabKey {
@@ -85,6 +86,7 @@ function parseInitialDetailTab(raw?: string | null): DetailTabKey {
 export function ReservationDetailView({
   reservationId,
   initialTab,
+  initialRoomId,
 }: ReservationDetailViewProps) {
   const t = useTranslations('reservations.detail');
   const tCommon = useTranslations('common');
@@ -99,7 +101,9 @@ export function ReservationDetailView({
   const [activeTab, setActiveTab] = React.useState<DetailTabKey>(() =>
     parseInitialDetailTab(initialTab),
   );
-  const [selectedRoomIdForGuests, setSelectedRoomIdForGuests] = React.useState<string>('');
+  const [selectedRoomIdForGuests, setSelectedRoomIdForGuests] = React.useState<string>(
+    () => initialRoomId ?? '',
+  );
   const [guestDraft, setGuestDraft] = React.useState<{
     roomId: string;
     rows: GuestFormRow[];

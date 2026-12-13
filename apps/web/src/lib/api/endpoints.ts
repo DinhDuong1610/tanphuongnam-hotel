@@ -22,7 +22,6 @@ import {
   ReservationSearchQuery,
   ReservationSearchResponse,
   RoomClass,
-  RoomGuestInput,
   SessionResponse,
   UpdateRoomClassPriceRequest,
   Uuid,
@@ -30,6 +29,27 @@ import {
 } from '@tpn/contracts';
 import { z } from 'zod';
 import { apiRequest } from './client';
+import {
+  MoveRoomRequestSchema,
+  StayItemsResponseSchema,
+  StaySelectionSchema,
+  type MoveRoomInput,
+  type StayItemsResponse,
+  type StayRoomUpdateInput,
+  type StaySelectionInput,
+} from './stay-schemas';
+
+export {
+  MoveRoomRequestSchema,
+  StayItemsResponseSchema,
+  StayRoomUpdateSchema,
+  StaySelectionSchema,
+  type MoveRoomInput,
+  type StayAction,
+  type StayItemsResponse,
+  type StayRoomUpdateInput,
+  type StaySelectionInput,
+} from './stay-schemas';
 
 const EmptyResponse = z.void();
 const RoomClassListResponse = z.array(RoomClass);
@@ -45,27 +65,6 @@ export type ReservationSearchQueryInput = z.input<typeof ReservationSearchQuery>
 export type ReservationSearchRowData = z.infer<typeof ReservationSearchResponse>['items'][number];
 export type ReservationSearchData = z.infer<typeof ReservationSearchResponse>;
 export type UpdateRoomClassPriceInput = z.input<typeof UpdateRoomClassPriceRequest>;
-
-export const StaySelectionSchema = z
-  .object({
-    reservationRoomIds: z.array(Uuid).min(1).max(100).optional(),
-    reservationId: Uuid.optional(),
-  })
-  .refine((v) => Boolean(v.reservationId) !== Boolean(v.reservationRoomIds), {
-    message: 'Supply either reservationId or reservationRoomIds',
-  });
-export type StaySelectionInput = z.infer<typeof StaySelectionSchema>;
-
-export const StayItemsResponseSchema = z.object({
-  items: z.array(ReservationRoom),
-});
-export type StayItemsResponse = z.infer<typeof StayItemsResponseSchema>;
-
-export const MoveRoomRequestSchema = AssignRoomRequest.extend({
-  reason: z.string().trim().min(1).max(500),
-  allowDifferentClass: z.boolean().default(false),
-});
-export type MoveRoomInput = z.input<typeof MoveRoomRequestSchema>;
 
 export interface UpdateReservationHeaderInput {
   companyId?: string | null;
@@ -92,22 +91,7 @@ export interface UpdateReservationHeaderInput {
   note?: string | null;
 }
 
-export interface UpdateReservationRoomInput {
-  roomClassId?: string;
-  arrivalAt?: string;
-  departureAt?: string;
-  adults?: number;
-  children?: number;
-  breakfast?: number;
-  priceTypeId?: string;
-  fixedPrice?: boolean;
-  priceVnd?: number | null;
-  priceUsd?: string | null;
-  discountPercent?: number;
-  discountAmountVnd?: number;
-  priceFromDate?: string;
-  guests?: z.input<typeof RoomGuestInput>[];
-}
+export type UpdateReservationRoomInput = StayRoomUpdateInput;
 
 export const PriceQuoteParamsSchema = z.object({
   roomClassId: Uuid,

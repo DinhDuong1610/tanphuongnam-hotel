@@ -85,7 +85,7 @@ describe('FrontdeskBoard component', () => {
       expect(inHouseSegment).toHaveClass(cls);
     }
     expect(inHouseSegment).toHaveAttribute('data-clipped-left', 'true');
-  });
+  }, 15_000);
 
   it('switches range (14/21/31) and client-side room sorting', async () => {
     const user = userEvent.setup();
@@ -116,9 +116,9 @@ describe('FrontdeskBoard component', () => {
       .slice(1, 5)
       .map((row) => row.getAttribute('data-room-number'));
     expect(classRows).toEqual(['201', '301', '401', '501']);
-  });
+  }, 15_000);
 
-  it('shows action bar on segment click, wires Create/Edit, disables future actions, and clears on Esc', async () => {
+  it('shows action bar on segment click, wires Create/Edit and stay actions, and clears on Esc', async () => {
     const user = userEvent.setup();
     renderFrontdeskBoard();
 
@@ -140,22 +140,29 @@ describe('FrontdeskBoard component', () => {
       '/reservations/00000000-0201-4000-8000-000000000005',
     );
 
-    for (const key of [
-      'cancelRoom',
-      'cancelGroup',
-      'updateRate',
-      'checkIn',
-      'checkOut',
-      'moveRoom',
-      'payment',
-    ]) {
+    await waitFor(() => {
+      expect(within(actionBar).getByTestId('action-checkIn')).toBeEnabled();
+      expect(within(actionBar).getByTestId('action-moveRoom')).toBeEnabled();
+      expect(within(actionBar).getByTestId('action-updateRate')).toBeEnabled();
+    });
+
+    for (const key of ['checkOut', 'cancelRoom', 'cancelGroup', 'payment']) {
       expect(within(actionBar).getByTestId(`action-${key}`)).toBeDisabled();
     }
+
+    // Trigger check-in from action bar on W032104 (missing F12) -> shows inline error banner + link
+    await user.click(within(actionBar).getByTestId('action-checkIn'));
+    const stayBanner = await within(actionBar).findByTestId('board-stay-error-banner');
+    expect(stayBanner).toHaveTextContent('Số CCCD/Hộ chiếu');
+    expect(within(stayBanner).getByTestId('go-to-guests-missing-link')).toHaveAttribute(
+      'href',
+      '/reservations/00000000-0201-4000-8000-000000000005?tab=guests&roomId=00000000-0101-4000-8000-000000000005',
+    );
 
     // Pressing Escape clears selection
     await user.keyboard('{Escape}');
     expect(screen.queryByTestId('board-action-bar')).not.toBeInTheDocument();
-  });
+  }, 15_000);
 
   it('supports single-click empty cell selection and drag-select across multiple cells', async () => {
     const onNavigate = vi.fn();

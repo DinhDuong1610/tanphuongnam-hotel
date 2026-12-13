@@ -4,9 +4,27 @@ import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { BoardSegment } from '@tpn/contracts';
-import { PageHeader, addDaysIso, todayHotelIso } from '@tpn/ui';
+import { PageHeader, addDaysIso, todayHotelIso, toast } from '@tpn/ui';
 import { useAppLocale } from '@/i18n/locale-provider';
-import { type BoardRangeDays, isApiClientError, useBoard, useCatalog } from '@/lib/api';
+import {
+  type BoardRangeDays,
+  isApiClientError,
+  useBoard,
+  useCatalog,
+  useCheckInRoom,
+  useCheckOutRoom,
+  useReservation,
+  useRestoreCheckInRoom,
+} from '@/lib/api';
+import { ChangePriceFromDateDialog } from '@/components/stays/change-price-from-date-dialog';
+import { DirtyRoomWarningDialog } from '@/components/stays/dirty-room-warning-dialog';
+import { MoveRoomDialog } from '@/components/stays/move-room-dialog';
+import {
+  type StayErrorBannerModel,
+  buildStayErrorModel,
+  isSameHotelDay,
+} from '@/components/stays/stay-helpers';
+import { StayRestoreConfirmDialog } from '@/components/stays/stay-restore-confirm-dialog';
 import { BoardActionBar, type SelectedEmptyCell } from './board-action-bar';
 import { BoardGrid } from './board-grid';
 import {
@@ -38,6 +56,8 @@ export function FrontdeskBoard({
   const tPages = useTranslations('pages.frontdesk');
   const tNav = useTranslations('nav');
   const tCommon = useTranslations('common');
+  const tDetail = useTranslations('reservations.detail.stay');
+  const tErrors = useTranslations('apiErrors');
 
   const [todayIso] = React.useState<string>(() => todayHotelIso());
   const [from, setFrom] = React.useState<string>(() => initialFrom ?? todayHotelIso());
@@ -47,6 +67,12 @@ export function FrontdeskBoard({
   const [selectedSegmentId, setSelectedSegmentId] = React.useState<string | null>(null);
   const [selectedCell, setSelectedCell] = React.useState<SelectedEmptyCell | null>(null);
   const [unassignedOpen, setUnassignedOpen] = React.useState(false);
+
+  const [stayError, setStayError] = React.useState<StayErrorBannerModel | null>(null);
+  const [moveDialogOpen, setMoveDialogOpen] = React.useState(false);
+  const [repriceDialogOpen, setRepriceDialogOpen] = React.useState(false);
+  const [dirtyWarningOpen, setDirtyWarningOpen] = React.useState(false);
+  const [restoreConfirmOpen, setRestoreConfirmOpen] = React.useState(false);
 
   const boardQuery = useBoard(from, days);
   const catalogQuery = useCatalog();
@@ -62,17 +88,21 @@ export function FrontdeskBoard({
     [onNavigate, router],
   );
 
-  // Clear active selection on Escape
+  const anyDialogOpen =
+    moveDialogOpen || repriceDialogOpen || dirtyWarningOpen || restoreConfirmOpen || unassignedOpen;
+
+  // Clear active selection on Escape when no modal/drawer is open
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !anyDialogOpen) {
         setSelectedSegmentId(null);
         setSelectedCell(null);
+        setStayError(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [anyDialogOpen]);
 
   const roomClassSortMap = React.useMemo(() => {
     const map = new Map<string, number>();
@@ -135,18 +165,38 @@ export function FrontdeskBoard({
   const selectedSegment = selectedSegmentId ? (segmentById.get(selectedSegmentId) ?? null) : null;
   const selectedRoom = selectedSegment ? (roomById.get(selectedSegment.roomId) ?? null) : null;
 
+  const selectedReservationQuery = useReservation(selectedSegment?.reservationId ?? '', {
+    enabled: Boolean(selectedSegment && selectedSegment.status !== 'LOCK'),
+  });
+
+  const selectedSlot = React.useMemo(() => {
+    if (!selectedSegment || !selectedReservationQuery.data) return null;
+    return (
+      selectedReservationQuery.data.rooms.find(
+        (rm) => rm.id === selectedSegment.reservationRoomId,
+      ) ?? null
+    );
+  }, [selectedReservationQuery.data, selectedSegment]);
+
+  const checkInMutation = useCheckInRoom(selectedSegment?.reservationId);
+  const checkOutMutation = useCheckOutRoom(selectedSegment?.reservationId);
+  const restoreCheckInMutation = useRestoreCheckInRoom(selectedSegment?.reservationId);
+
   const clearSelection = React.useCallback(() => {
     setSelectedSegmentId(null);
     setSelectedCell(null);
+    setStayError(null);
   }, []);
 
   const handleSelectSegment = React.useCallback((segment: BoardSegment) => {
     setSelectedCell(null);
+    setStayError(null);
     setSelectedSegmentId(segment.reservationRoomId);
   }, []);
 
   const handleSelectEmptyCell = React.useCallback((room: BoardRoomItem, dateIso: string) => {
     setSelectedSegmentId(null);
+    setStayError(null);
     setSelectedCell({ room, date: dateIso });
   }, []);
 
@@ -154,6 +204,7 @@ export function FrontdeskBoard({
     (room: BoardRoomItem, fromIso: string, toIsoExclusive: string) => {
       setSelectedSegmentId(null);
       setSelectedCell(null);
+      setStayError(null);
       navigateTo(
         buildNewReservationUrl({
           kind: 'individual',
@@ -166,6 +217,106 @@ export function FrontdeskBoard({
     [navigateTo],
   );
 
+  const handleBoardActionError = (err: unknown) => {
+    if (!selectedSegment) return;
+    const model = buildStayErrorModel({
+      error: err,
+      tErrors,
+      context: 'stay',
+      locale,
+      fallbackReservationId: selectedSegment.reservationId,
+      fallbackReservationRoomId: selectedSegment.reservationRoomId,
+    });
+    model.roomLabel = selectedSlot?.roomNumber ?? selectedRoom?.number ?? '—';
+    model.reservationCode = selectedSegment.reservationCode;
+    setStayError(model);
+    toast({ title: model.message, variant: 'danger' });
+  };
+
+  const executeCheckIn = async () => {
+    if (!selectedSegment) return;
+    setStayError(null);
+    try {
+      const updated = await checkInMutation.mutateAsync(selectedSegment.reservationRoomId);
+      toast({
+        title: tDetail('checkInSuccess', {
+          room: updated.roomNumber ?? selectedRoom?.number ?? '',
+        }),
+        variant: 'success',
+      });
+    } catch (err) {
+      handleBoardActionError(err);
+    }
+  };
+
+  const handleCheckInClick = () => {
+    if (!selectedSegment || !selectedRoom) return;
+    if (selectedRoom.hkStatus === 'DIRTY') {
+      setDirtyWarningOpen(true);
+      return;
+    }
+    void executeCheckIn();
+  };
+
+  const handleCheckOutClick = async () => {
+    if (!selectedSegment) return;
+    setStayError(null);
+    try {
+      const updated = await checkOutMutation.mutateAsync(selectedSegment.reservationRoomId);
+      toast({
+        title: tDetail('checkOutSuccess', {
+          room: updated.roomNumber ?? selectedRoom?.number ?? '',
+        }),
+        variant: 'success',
+      });
+    } catch (err) {
+      handleBoardActionError(err);
+    }
+  };
+
+  const handleRestoreConfirm = async () => {
+    if (!selectedSegment) return;
+    setStayError(null);
+    try {
+      const updated = await restoreCheckInMutation.mutateAsync(selectedSegment.reservationRoomId);
+      setRestoreConfirmOpen(false);
+      toast({
+        title: tDetail('restoreSuccess', {
+          room: updated.roomNumber ?? selectedRoom?.number ?? '',
+        }),
+        variant: 'success',
+      });
+    } catch (err) {
+      setRestoreConfirmOpen(false);
+      handleBoardActionError(err);
+    }
+  };
+
+  const isNotLock = Boolean(selectedSegment && selectedSegment.status !== 'LOCK');
+  const canCheckIn = Boolean(
+    isNotLock && selectedSlot && selectedSlot.status === 'CONFIRMED' && selectedSlot.roomId,
+  );
+  const canCheckOut = Boolean(isNotLock && selectedSlot && selectedSlot.status === 'IN_HOUSE');
+  const canRestoreCheckIn = Boolean(
+    isNotLock &&
+      selectedSlot &&
+      selectedSlot.status === 'CHECKED_OUT' &&
+      isSameHotelDay(selectedSlot.checkedOutAt, todayIso),
+  );
+  const canMoveRoom = Boolean(
+    isNotLock &&
+      selectedSlot &&
+      ['TENTATIVE', 'CONFIRMED', 'IN_HOUSE'].includes(selectedSlot.status) &&
+      selectedSlot.roomId &&
+      catalogQuery.data,
+  );
+  const canUpdateRate = Boolean(
+    isNotLock &&
+      selectedSlot &&
+      ['TENTATIVE', 'CONFIRMED', 'IN_HOUSE'].includes(selectedSlot.status) &&
+      catalogQuery.data,
+  );
+
   const errorMessage = isApiClientError(boardQuery.error)
     ? boardQuery.error.message
     : boardQuery.error instanceof Error
@@ -173,79 +324,98 @@ export function FrontdeskBoard({
       : undefined;
 
   return (
-    <div className="flex flex-col" onClick={clearSelection}>
-      <PageHeader
-        className="py-2.5"
-        breadcrumbs={[
-          { label: tCommon('home'), href: '/frontdesk' },
-          { label: tNav('groups.hotel') },
-          { label: tPages('title') },
-        ]}
-        title={tPages('title')}
-        description={tPages('description')}
-      />
+    <>
+      <div className="flex flex-col" onClick={clearSelection}>
+        <PageHeader
+          className="py-2.5"
+          breadcrumbs={[
+            { label: tCommon('home'), href: '/frontdesk' },
+            { label: tNav('groups.hotel') },
+            { label: tPages('title') },
+          ]}
+          title={tPages('title')}
+          description={tPages('description')}
+        />
 
-      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-2.5 px-3 py-3 sm:px-5">
-        <div onClick={(e) => e.stopPropagation()} className="flex flex-col gap-2.5">
-          <BoardToolbar
-            from={from}
-            days={days}
-            sortMode={sortMode}
-            unassignedCount={boardQuery.data?.unassigned.length ?? 0}
+        <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-2.5 px-3 py-3 sm:px-5">
+          <div onClick={(e) => e.stopPropagation()} className="flex flex-col gap-2.5">
+            <BoardToolbar
+              from={from}
+              days={days}
+              sortMode={sortMode}
+              unassignedCount={boardQuery.data?.unassigned.length ?? 0}
+              locale={locale}
+              onPrevWindow={() => {
+                clearSelection();
+                setFrom((prev) => addDaysIso(prev, -days));
+              }}
+              onNextWindow={() => {
+                clearSelection();
+                setFrom((prev) => addDaysIso(prev, days));
+              }}
+              onToday={() => {
+                clearSelection();
+                setFrom(todayIso);
+              }}
+              onFromChange={(nextFrom) => {
+                clearSelection();
+                setFrom(nextFrom);
+              }}
+              onDaysChange={(nextDays) => {
+                clearSelection();
+                setDays(nextDays);
+              }}
+              onSortChange={(nextSort) => setSortMode(nextSort)}
+              onOpenUnassigned={() => setUnassignedOpen(true)}
+            />
+
+            <BoardLegend counters={boardQuery.data?.counters} locale={locale} />
+          </div>
+
+          <BoardGrid
+            rooms={sortedRooms}
+            dayCols={dayCols}
+            segmentsByRoom={segmentsByRoom}
+            occupiedColsByRoom={occupiedColsByRoom}
+            isLoading={boardQuery.isPending}
+            isError={boardQuery.isError}
+            errorMessage={errorMessage}
+            selectedSegmentId={selectedSegment?.reservationRoomId ?? null}
+            selectedCell={selectedCell}
             locale={locale}
-            onPrevWindow={() => {
-              clearSelection();
-              setFrom((prev) => addDaysIso(prev, -days));
+            onRetry={() => {
+              void boardQuery.refetch();
             }}
-            onNextWindow={() => {
-              clearSelection();
-              setFrom((prev) => addDaysIso(prev, days));
-            }}
-            onToday={() => {
-              clearSelection();
-              setFrom(todayIso);
-            }}
-            onFromChange={(nextFrom) => {
-              clearSelection();
-              setFrom(nextFrom);
-            }}
-            onDaysChange={(nextDays) => {
-              clearSelection();
-              setDays(nextDays);
-            }}
-            onSortChange={(nextSort) => setSortMode(nextSort)}
-            onOpenUnassigned={() => setUnassignedOpen(true)}
+            onSelectSegment={handleSelectSegment}
+            onSelectEmptyCell={handleSelectEmptyCell}
+            onDragSelectRange={handleDragSelectRange}
           />
 
-          <BoardLegend counters={boardQuery.data?.counters} locale={locale} />
+          <BoardActionBar
+            selectedSegment={selectedSegment}
+            selectedRoom={selectedRoom}
+            selectedSlot={selectedSlot}
+            selectedCell={selectedCell}
+            locale={locale}
+            canCheckIn={canCheckIn}
+            canCheckOut={canCheckOut}
+            canRestoreCheckIn={canRestoreCheckIn}
+            canMoveRoom={canMoveRoom}
+            canUpdateRate={canUpdateRate}
+            isActionPending={
+              checkInMutation.isPending ||
+              checkOutMutation.isPending ||
+              restoreCheckInMutation.isPending
+            }
+            stayError={stayError}
+            onClear={clearSelection}
+            onCheckIn={handleCheckInClick}
+            onCheckOut={() => void handleCheckOutClick()}
+            onRestoreCheckIn={() => setRestoreConfirmOpen(true)}
+            onMoveRoom={() => setMoveDialogOpen(true)}
+            onUpdateRate={() => setRepriceDialogOpen(true)}
+          />
         </div>
-
-        <BoardGrid
-          rooms={sortedRooms}
-          dayCols={dayCols}
-          segmentsByRoom={segmentsByRoom}
-          occupiedColsByRoom={occupiedColsByRoom}
-          isLoading={boardQuery.isPending}
-          isError={boardQuery.isError}
-          errorMessage={errorMessage}
-          selectedSegmentId={selectedSegment?.reservationRoomId ?? null}
-          selectedCell={selectedCell}
-          locale={locale}
-          onRetry={() => {
-            void boardQuery.refetch();
-          }}
-          onSelectSegment={handleSelectSegment}
-          onSelectEmptyCell={handleSelectEmptyCell}
-          onDragSelectRange={handleDragSelectRange}
-        />
-
-        <BoardActionBar
-          selectedSegment={selectedSegment}
-          selectedRoom={selectedRoom}
-          selectedCell={selectedCell}
-          locale={locale}
-          onClear={clearSelection}
-        />
       </div>
 
       <BoardUnassignedDrawer
@@ -254,6 +424,59 @@ export function FrontdeskBoard({
         unassigned={boardQuery.data?.unassigned ?? []}
         locale={locale}
       />
-    </div>
+
+      {selectedSegment && catalogQuery.data ? (
+        <>
+          <MoveRoomDialog
+            open={moveDialogOpen}
+            onOpenChange={setMoveDialogOpen}
+            reservationId={selectedSegment.reservationId}
+            slot={selectedSlot}
+            catalog={catalogQuery.data}
+            onMoved={() => setStayError(null)}
+          />
+
+          <ChangePriceFromDateDialog
+            open={repriceDialogOpen}
+            onOpenChange={setRepriceDialogOpen}
+            reservationId={selectedSegment.reservationId}
+            slot={selectedSlot}
+            catalog={catalogQuery.data}
+            onUpdated={() => setStayError(null)}
+          />
+        </>
+      ) : null}
+
+      <DirtyRoomWarningDialog
+        open={dirtyWarningOpen}
+        onOpenChange={setDirtyWarningOpen}
+        dirtyRooms={
+          selectedRoom
+            ? [
+                {
+                  roomNumber: selectedRoom.number,
+                  roomClassCode: selectedRoom.roomClassCode,
+                  hkStatus: selectedRoom.hkStatus,
+                },
+              ]
+            : []
+        }
+        loading={checkInMutation.isPending}
+        onConfirm={() => {
+          setDirtyWarningOpen(false);
+          void executeCheckIn();
+        }}
+      />
+
+      <StayRestoreConfirmDialog
+        open={restoreConfirmOpen}
+        onOpenChange={setRestoreConfirmOpen}
+        mode="restore"
+        roomLabel={selectedSlot?.roomNumber ?? selectedRoom?.number}
+        reservationCode={selectedSegment?.reservationCode}
+        loading={restoreCheckInMutation.isPending}
+        onConfirm={() => void handleRestoreConfirm()}
+      />
+    </>
   );
 }

@@ -12,6 +12,7 @@ function ReservationDetailContent() {
     <ReservationDetailView
       reservationId={params.id ?? ''}
       initialTab={searchParams.get('tab')}
+      initialRoomId={searchParams.get('roomId')}
     />
   );
 }
