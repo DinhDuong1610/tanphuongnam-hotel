@@ -675,4 +675,202 @@ describe("finance HTTP + PostgreSQL", () => {
     }).expect(200);
     expect(cancel.body.cancelledBy).toBe(userId);
   });
+  it("returns actor display names with UUIDs and only standard paging keys", async () => {
+    const name = (await db.user.findUniqueOrThrow({ where: { id: userId } }))
+      .fullName;
+    const a = await create(),
+      b = await create();
+    const d = await deposit(a, 100000);
+    expect(d).toMatchObject({
+      createdBy: userId,
+      createdByName: name,
+      cashierId: userId,
+      cashierName: name,
+      cancelledByName: null,
+      refundedByName: null,
+      amountVnd: 100000,
+    });
+    const refund = await post(`deposits/${d.id}/refund`, {
+      amount: 20000,
+    }).expect(200);
+    expect(refund.body).toMatchObject({
+      refundedBy: userId,
+      refundedByName: name,
+      amountVnd: 100000,
+      availableVnd: 80000,
+    });
+    const cancel = await post(`deposits/${d.id}/cancel`, {
+      reason: "Test",
+    }).expect(200);
+    expect(cancel.body).toMatchObject({
+      cancelledBy: userId,
+      cancelledByName: name,
+    });
+    const bill = await invoice(a, 300003);
+    expect(bill).toMatchObject({
+      createdBy: userId,
+      createdByName: name,
+      cashierId: userId,
+      cashierName: name,
+      cancelledByName: null,
+    });
+    const cancelled = await post(`invoices/${bill.id}/cancel`, {
+      reason: "Test",
+    }).expect(200);
+    expect(cancelled.body).toMatchObject({
+      cancelledBy: userId,
+      cancelledByName: name,
+    });
+    const transfer = await post("payment-transfers", {
+      fromReservationRoomId: a.rooms[0]!.id,
+      toReservationId: b.id,
+      amountVnd: 100000,
+    }).expect(201);
+    expect(transfer.body).toMatchObject({
+      createdBy: userId,
+      createdByName: name,
+      cancelledByName: null,
+    });
+    const reversed = await post(
+      `payment-transfers/${transfer.body.id}/cancel`,
+      { reason: "Test" },
+    ).expect(200);
+    expect(reversed.body).toMatchObject({
+      cancelledBy: userId,
+      cancelledByName: name,
+    });
+    expect(
+      (await folio(a.id)).transfers.find((t) => t.id === transfer.body.id)
+        ?.cancelledByName,
+    ).toBe(name);
+    const reason = (await db.voucherReason.findFirstOrThrow()).id;
+    const v = await post("payment-vouchers", {
+      receiver: prefix,
+      accountingDate: "2046-01-02",
+      paymentMethodId: method,
+      reasonId: reason,
+      amount: 1,
+    }).expect(201);
+    expect(v.body).toMatchObject({
+      createdBy: userId,
+      createdByName: name,
+      deletedByName: null,
+      cancelledByName: null,
+    });
+    const deleted = await http()
+      .delete(`/api/v1/payment-vouchers/${v.body.id}`)
+      .set("Cookie", cookie)
+      .send({ reason: "Test" })
+      .expect(200);
+    expect(deleted.body).toMatchObject({
+      deletedBy: userId,
+      deletedByName: name,
+    });
+    const v2 = await post("payment-vouchers", {
+      receiver: prefix,
+      accountingDate: "2046-01-02",
+      paymentMethodId: method,
+      reasonId: reason,
+      amount: 1,
+    }).expect(201);
+    expect(
+      (
+        await post(`payment-vouchers/${v2.body.id}/cancel`, {
+          reason: "Test",
+        }).expect(200)
+      ).body,
+    ).toMatchObject({ cancelledBy: userId, cancelledByName: name });
+    for (const path of [
+      `deposits?code=${d.code}`,
+      `invoices?code=${bill.code}`,
+      `payment-vouchers?code=${v.body.code}&deleted=true`,
+    ]) {
+      const response = await get(path).expect(200);
+      expect(Object.keys(response.body).sort()).toEqual([
+        "items",
+        "page",
+        "pageSize",
+        "total",
+      ]);
+      expect(response.body.items[0].createdByName).toBe(name);
+    }
+  });
+  it("keeps collected VND value stable when a USD deposit is refunded", async () => {
+    const r = await create();
+    const d = await deposit(r, 0, {
+      currencyCode: "USD",
+      amountUsd: "1.03",
+      exchangeRate: 25001,
+    });
+    expect(d.amountVnd).toBe(25751);
+    const refunded = await post(`deposits/${d.id}/refund`, {
+      amountUsd: "0.01",
+    }).expect(200);
+    expect(refunded.body).toMatchObject({
+      amountVnd: 25751,
+      availableVnd: 25501,
+    });
+    expect((await folio(r.id)).deposits[0]!.amountVnd).toBe(25751);
+  });
+  it("legacy invoice without payments has zero remaining in print, list and folio", async () => {
+    const r = await create();
+    const row = await db.invoice.create({
+      data: {
+        code: `LEGACY-${randomUUID()}`,
+        reservationId: r.id,
+        cashierId: userId,
+        invoiceLineInvoiceIdRecords: {
+          create: {
+            reservationRoomId: r.rooms[0]!.id,
+            description: "Legacy room",
+            amountVnd: 300003n,
+          },
+        },
+      },
+    });
+    const printed = await get(`invoices/${row.id}/print`).expect(200);
+    expect(printed.body).toMatchObject({
+      remainingVnd: 0,
+      createdBy: null,
+      createdByName: null,
+      cancelledByName: null,
+    });
+    expect(printed.body.payments).toEqual([]);
+    expect(
+      (await get(`invoices?reservationId=${r.id}`).expect(200)).body.items[0]
+        .remainingVnd,
+    ).toBe(0);
+    expect((await folio(r.id)).remainingVnd).toBe(0);
+    expect(
+      (await get(`reservations/${r.id}`).expect(200)).body.rooms[0]
+        .remainingVnd,
+    ).toBe(0);
+  });
+  it("rejects transfer-out of incoming payable from a fully billed anchor room", async () => {
+    const a = await create(),
+      b = await create(),
+      c = await create();
+    await invoice(b, 300003);
+    await post("payment-transfers", {
+      fromReservationRoomId: a.rooms[0]!.id,
+      toReservationId: b.id,
+      amountVnd: 100000,
+    }).expect(201);
+    expect((await folio(b.id)).remainingVnd).toBe(100000);
+    await post("payment-transfers", {
+      fromReservationRoomId: b.rooms[0]!.id,
+      toReservationId: c.id,
+      amountVnd: 100000,
+    }).expect(422);
+    expect(
+      await db.paymentTransfer.count({
+        where: { fromReservationRoomId: b.rooms[0]!.id },
+      }),
+    ).toBe(0);
+    const bill = await invoice(b, 100000);
+    expect(bill.lines).toHaveLength(1);
+    expect(bill.lines[0]!.paymentTransferId).toBeTruthy();
+    expect((await folio(b.id)).remainingVnd).toBe(0);
+    expect((await folio(c.id)).remainingVnd).toBe(300003);
+  });
 });

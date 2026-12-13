@@ -22,7 +22,29 @@ export function moneyVnd(value: {
     ? (cents(String(value.amountUsd)) * BigInt(value.exchangeRate) + 50n) / 100n
     : BigInt(value.amount);
 }
+const userName = { select: { fullName: true } } as const;
+export const actorInclude = {
+  createdByUser: userName,
+  cancelledByUser: userName,
+} as const;
+export const transferInclude = actorInclude;
+export const voucherInclude = {
+  ...actorInclude,
+  deletedByUser: userName,
+} as const;
+export function actorNames(row: {
+  createdByUser: { fullName: string } | null;
+  cancelledByUser: { fullName: string } | null;
+}) {
+  return {
+    createdByName: row.createdByUser?.fullName ?? null,
+    cancelledByName: row.cancelledByUser?.fullName ?? null,
+  };
+}
 export const depositInclude = {
+  ...actorInclude,
+  cashier: userName,
+  refundedByUser: userName,
   invoiceDepositDepositIdRecords: {
     where: { invoice: { status: "PAID" as const } },
   },
@@ -43,6 +65,10 @@ export function availableDeposit(row: Credit) {
 export function depositJson(row: Credit) {
   return Deposit.parse({
     ...row,
+    ...actorNames(row),
+    cashierName: row.cashier.fullName,
+    refundedByName: row.refundedByUser?.fullName ?? null,
+    amountVnd: serializeVnd(moneyVnd(row)),
     amount: serializeVnd(row.amount),
     amountUsd: serializeUsd(row.amountUsd),
     exchangeRate: serializeVnd(row.exchangeRate),
@@ -55,9 +81,12 @@ export function depositJson(row: Credit) {
     cancelledAt: row.cancelledAt && serializeDateTime(row.cancelledAt),
   });
 }
-export function transferJson(row: Prisma.PaymentTransferGetPayload<object>) {
+export function transferJson(
+  row: Prisma.PaymentTransferGetPayload<{ include: typeof transferInclude }>,
+) {
   return PaymentTransfer.parse({
     ...row,
+    ...actorNames(row),
     amountVnd: serializeVnd(row.amountVnd),
     createdAt: serializeDateTime(row.createdAt),
     cancelledAt: row.cancelledAt && serializeDateTime(row.cancelledAt),
@@ -82,6 +111,8 @@ export function nightAmounts(
   });
 }
 export const invoiceInclude = {
+  ...actorInclude,
+  cashier: userName,
   invoiceLineInvoiceIdRecords: true,
   invoicePaymentInvoiceIdRecords: true,
   invoiceDepositInvoiceIdRecords: true,
@@ -118,6 +149,7 @@ export async function balance(
     include: invoiceInclude,
   });
   const transfers = await tx.paymentTransfer.findMany({
+    include: transferInclude,
     where: {
       OR: [
         { toReservationId: reservationId },

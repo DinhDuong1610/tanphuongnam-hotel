@@ -12,6 +12,7 @@ import {
   Reservation,
   ReservationRoom,
   ReservationSearchResponse,
+  type Folio,
   type AvailabilityQuery,
   type CreateIndividualReservationRequest,
   type CreateGroupReservationRequest,
@@ -79,37 +80,8 @@ type RoomRow = Prisma.ReservationRoomGetPayload<{
   include: typeof roomInclude;
 }>;
 
-export function serializeRoom(row: RoomRow): ReservationRoom {
-  const sum = row.roomNightReservationRoomIdRecords.reduce(
-    (sum, night) => sum + night.priceVnd,
-    0n,
-  );
-  const total = discountedTotal(sum, row.discountPercent, row.discountAmount);
-  const deposit = row.depositReservationRoomIdRecords.reduce((sum, item) => {
-    const amount =
-      item.currencyCode === "USD"
-        ? (BigInt(
-            item.amountUsd
-              .minus(item.refundAmountUsd)
-              .toFixed(2)
-              .replace(".", ""),
-          ) *
-            item.exchangeRate +
-            50n) /
-          100n
-        : item.amount - item.refundAmount;
-    // Paid invoice lines already settle their applied deposits; count only unused credit.
-    const applied = item.invoiceDepositDepositIdRecords.reduce(
-      (total, entry) => total + entry.appliedVnd,
-      0n,
-    );
-    return sum + (amount > applied ? amount - applied : 0n);
-  }, 0n);
-  const paid = row.invoiceLineReservationRoomIdRecords.reduce(
-    (sum, item) => sum + item.amountVnd,
-    0n,
-  );
-  return ReservationRoom.parse({
+function roomDetails(row: RoomRow) {
+  return {
     ...row,
     roomClassCode: row.roomClass.code,
     roomNumber: row.room?.number ?? null,
@@ -125,10 +97,6 @@ export function serializeRoom(row: RoomRow): ReservationRoom {
       priceVnd: serializeVnd(night.priceVnd),
       priceUsd: serializeUsd(night.priceUsd),
     })),
-    totalVnd: serializeVnd(total),
-    depositVnd: serializeVnd(deposit),
-    paidVnd: serializeVnd(paid),
-    remainingVnd: serializeVnd(total - deposit - paid),
     guests: row.reservationGuestReservationRoomIdRecords.map((link) => ({
       isRepresentative: link.isRepresentative,
       guest: {
@@ -138,6 +106,19 @@ export function serializeRoom(row: RoomRow): ReservationRoom {
         entryDate: link.guest.entryDate?.toISOString().slice(0, 10) ?? null,
       },
     })),
+  };
+}
+
+export function serializeRoom(
+  row: RoomRow,
+  financial: Folio["rooms"][number],
+): ReservationRoom {
+  return ReservationRoom.parse({
+    ...roomDetails(row),
+    totalVnd: financial.totalVnd - financial.discountVnd,
+    depositVnd: financial.depositVnd,
+    paidVnd: financial.paidVnd,
+    remainingVnd: financial.remainingVnd,
   });
 }
 
@@ -152,13 +133,7 @@ export class ReservationService {
 
   private async financialRoom(tx: Tx, row: RoomRow): Promise<ReservationRoom> {
     const financial = (await balance(tx, row.reservationId, row.id)).rooms[0]!;
-    return {
-      ...serializeRoom(row),
-      totalVnd: financial.totalVnd - financial.discountVnd,
-      depositVnd: financial.depositVnd,
-      paidVnd: financial.paidVnd,
-      remainingVnd: financial.remainingVnd,
-    };
+    return serializeRoom(row, financial);
   }
 
   private async read(tx: Tx, id: string) {
@@ -178,13 +153,7 @@ export class ReservationService {
         const financial = folio.rooms.find(
           (r) => r.reservationRoomId === room.id,
         )!;
-        return {
-          ...serializeRoom(room),
-          totalVnd: financial.totalVnd - financial.discountVnd,
-          depositVnd: financial.depositVnd,
-          paidVnd: financial.paidVnd,
-          remainingVnd: financial.remainingVnd,
-        };
+        return serializeRoom(room, financial);
       }),
     });
   }
@@ -1227,7 +1196,7 @@ export class ReservationService {
           page: query.page,
           pageSize: query.pageSize,
           items: rows.map((row) => {
-            const room = serializeRoom(row);
+            const room = roomDetails(row);
             const header = row.reservation;
             return {
               reservationId: header.id,
@@ -1247,7 +1216,16 @@ export class ReservationService {
               roomNumber: room.roomNumber,
               nights: room.nights,
               priceVnd: room.roomNights[0]?.priceVnd ?? 0,
-              totalVnd: room.totalVnd,
+              totalVnd: serializeVnd(
+                discountedTotal(
+                  row.roomNightReservationRoomIdRecords.reduce(
+                    (sum, n) => sum + n.priceVnd,
+                    0n,
+                  ),
+                  row.discountPercent,
+                  row.discountAmount,
+                ),
+              ),
               status: room.status,
               hasDeposit:
                 row.depositReservationRoomIdRecords.length > 0 ||

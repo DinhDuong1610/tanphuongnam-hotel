@@ -28,6 +28,9 @@ import {
 } from "../common/serialize";
 import { dayStart, DAY } from "../reservations/reservation.helpers";
 import {
+  actorNames,
+  transferInclude,
+  voucherInclude,
   availableDeposit,
   balance,
   cents,
@@ -82,6 +85,8 @@ function invoiceJson(row: InvoiceRow) {
   const paid = sum(row.invoicePaymentInvoiceIdRecords.map((p) => p.amountVnd));
   return Invoice.parse({
     ...row,
+    ...actorNames(row),
+    cashierName: row.cashier.fullName,
     createdAt: serializeDateTime(row.createdAt),
     paidAt: serializeDateTime(row.paidAt),
     cancelledAt: row.cancelledAt && serializeDateTime(row.cancelledAt),
@@ -90,12 +95,18 @@ function invoiceJson(row: InvoiceRow) {
     deposits,
     totalVnd: serializeVnd(total),
     paidVnd: serializeVnd(paid),
-    remainingVnd: serializeVnd(total - paid),
+    remainingVnd: row.invoicePaymentInvoiceIdRecords.length
+      ? serializeVnd(total - paid)
+      : 0,
   });
 }
-function voucherJson(row: Prisma.PaymentVoucherGetPayload<object>) {
+function voucherJson(
+  row: Prisma.PaymentVoucherGetPayload<{ include: typeof voucherInclude }>,
+) {
   return PaymentVoucher.parse({
     ...row,
+    ...actorNames(row),
+    deletedByName: row.deletedByUser?.fullName ?? null,
     amount: serializeVnd(row.amount),
     accountingDate: row.accountingDate.toISOString().slice(0, 10),
     createdAt: serializeDateTime(row.createdAt),
@@ -257,7 +268,8 @@ export class FinanceService {
           orderBy: [{ receivedAt: "desc" }, { id: "asc" }],
         });
         return {
-          ...q,
+          page: q.page,
+          pageSize: q.pageSize,
           items: rows.map(depositJson),
           total: await tx.deposit.count({ where }),
         };
@@ -337,11 +349,12 @@ export class FinanceService {
                 ) - l.amountVnd,
             ),
           );
-          const offset =
+          const requestedOffset =
             BigInt(room.transfersOutVnd) - discountAlreadyTransferred;
           const unbilled = nights.filter((l) => !l.invoiced);
           const gross = sum(unbilled.map((l) => BigInt(l.amountVnd)));
-          if (offset < 0n || offset > gross)
+          const offset = requestedOffset > gross ? gross : requestedOffset;
+          if (offset < 0n)
             fail("Hủy chuyển thanh toán hoặc hóa đơn trước khi lập lại.");
           let accum = 0n,
             allocated = 0n;
@@ -544,7 +557,8 @@ export class FinanceService {
           orderBy: [{ paidAt: "desc" }, { id: "asc" }],
         });
         return {
-          ...q,
+          page: q.page,
+          pageSize: q.pageSize,
           items: rows.map(invoiceJson),
           total: await tx.invoice.count({ where }),
         };
@@ -573,6 +587,32 @@ export class FinanceService {
         where: { id: room.id },
       });
       const folio = await balance(tx, room.reservationId, room.id);
+      const unbilledGross = sum(
+        folio.lines.filter((n) => !n.invoiced).map((n) => BigInt(n.amountVnd)),
+      );
+      const previous = await tx.invoiceLine.findMany({
+        where: {
+          reservationRoomId: room.id,
+          paymentTransferId: null,
+          invoice: { reservationId: room.reservationId, status: "PAID" },
+        },
+      });
+      const allocated = sum(
+        previous.map(
+          (l) =>
+            BigInt(
+              folio.lines.find((n) => n.roomNightId === l.roomNightId)
+                ?.amountVnd ?? Number(l.amountVnd),
+            ) - l.amountVnd,
+        ),
+      );
+      const outstandingOffset = BigInt(folio.transfersOutVnd) - allocated;
+      if (
+        BigInt(input.amountVnd) >
+        unbilledGross - (outstandingOffset > 0n ? outstandingOffset : 0n)
+      )
+        fail("Transfer exceeds unbilled room nights.");
+
       if (
         BigInt(input.amountVnd) > BigInt(folio.remainingVnd) ||
         ["CANCELLED", "NO_SHOW"].includes(current.status)
@@ -589,6 +629,7 @@ export class FinanceService {
         fail("Đặt phòng nhận không còn phòng hợp lệ.");
       return transferJson(
         await tx.paymentTransfer.create({
+          include: transferInclude,
           data: {
             ...input,
             amountVnd: BigInt(input.amountVnd),
@@ -630,6 +671,7 @@ export class FinanceService {
         fail("Hủy hóa đơn liên quan trước khi hủy chuyển thanh toán.");
       return transferJson(
         await tx.paymentTransfer.update({
+          include: transferInclude,
           where: { id },
           data: {
             status: "CANCELLED",
@@ -652,6 +694,7 @@ export class FinanceService {
       await this.voucherCatalog(tx, input.paymentMethodId, input.reasonId);
       return voucherJson(
         await tx.paymentVoucher.create({
+          include: voucherInclude,
           data: {
             ...input,
             code,
@@ -675,6 +718,7 @@ export class FinanceService {
       );
       return voucherJson(
         await tx.paymentVoucher.update({
+          include: voucherInclude,
           where: { id },
           data: {
             ...input,
@@ -706,6 +750,7 @@ export class FinanceService {
       if (row.deletedAt || row.cancelledAt) throw new ConflictException();
       return voucherJson(
         await tx.paymentVoucher.update({
+          include: voucherInclude,
           where: { id },
           data: {
             cancelReason: reason,
@@ -736,12 +781,14 @@ export class FinanceService {
         };
         range(q.accountingFrom, q.accountingTo);
         const rows = await tx.paymentVoucher.findMany({
+          include: voucherInclude,
           where,
           ...pagination(q),
           orderBy: [{ createdAt: "desc" }, { id: "asc" }],
         });
         return {
-          ...q,
+          page: q.page,
+          pageSize: q.pageSize,
           items: rows.map(voucherJson),
           total: await tx.paymentVoucher.count({ where }),
         };
@@ -750,7 +797,10 @@ export class FinanceService {
     );
   }
   async voucher(id: string) {
-    const row = await this.db.paymentVoucher.findUnique({ where: { id } });
+    const row = await this.db.paymentVoucher.findUnique({
+      include: voucherInclude,
+      where: { id },
+    });
     if (!row) throw new NotFoundException();
     return voucherJson(row);
   }

@@ -58,11 +58,17 @@ export const RefundDeposit = z
   })
   .strict();
 export type RefundDeposit = z.infer<typeof RefundDeposit>;
-const Stamp = { id: Uuid, createdAt: IsoDateTime, createdBy: Uuid.nullable() };
+const Stamp = {
+  id: Uuid,
+  createdAt: IsoDateTime,
+  createdBy: Uuid.nullable(),
+  createdByName: z.string().nullable(),
+};
 const Cancellation = {
   cancelReason: z.string().nullable(),
   cancelledAt: IsoDateTime.nullable(),
   cancelledBy: Uuid.nullable(),
+  cancelledByName: z.string().nullable(),
 };
 export const Deposit = z.object({
   ...Stamp,
@@ -71,18 +77,21 @@ export const Deposit = z.object({
   reservationId: Uuid,
   reservationRoomId: Uuid.nullable(),
   amount: Vnd,
+  amountVnd: Vnd,
   amountUsd: Usd,
   currencyCode: CurrencyCode,
   exchangeRate: Vnd,
   paymentMethodId: Uuid,
   receivedAt: IsoDateTime,
   cashierId: Uuid,
+  cashierName: z.string().nullable(),
   note: z.string().nullable(),
   status: z.enum(["ACTIVE", "APPLIED", "REFUNDED", "CANCELLED"]),
   refundAmount: Vnd,
   refundAmountUsd: Usd,
   refundedAt: IsoDateTime.nullable(),
   refundedBy: Uuid.nullable(),
+  refundedByName: z.string().nullable(),
   availableVnd: Vnd,
 });
 export type Deposit = z.infer<typeof Deposit>;
@@ -219,6 +228,7 @@ export const Invoice = z.object({
   status: z.enum(["PAID", "CANCELLED"]),
   paidAt: IsoDateTime,
   cashierId: Uuid,
+  cashierName: z.string().nullable(),
   printFlags: InvoicePrintFlags,
   lines: z.array(InvoiceLine),
   payments: z.array(
@@ -284,6 +294,7 @@ export const PaymentVoucher = CreatePaymentVoucher.extend({
   note: z.string().nullable(),
   deletedAt: IsoDateTime.nullable(),
   deletedBy: Uuid.nullable(),
+  deletedByName: z.string().nullable(),
   ...Cancellation,
 }).strip();
 export type PaymentVoucher = z.infer<typeof PaymentVoucher>;
