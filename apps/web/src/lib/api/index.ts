@@ -8,8 +8,17 @@ export {
   type ApiRequestOptions,
 } from './client';
 export {
+  formatApiErrorMessage,
+  mapApiErrorToI18nKey,
+  parseCheckOutDebtDetails,
+  type ApiErrorContext,
+  type CheckOutDebtDetails,
+  type KnownApiErrorKey,
+} from './errors';
+export {
   MoveRoomRequestSchema,
   StayItemsResponseSchema,
+  StayRoomUpdateSchema,
   StaySelectionSchema,
   authApi,
   availabilityApi,
@@ -32,7 +41,9 @@ export {
   type ReservationSearchData,
   type ReservationSearchQueryInput,
   type ReservationSearchRowData,
+  type StayAction,
   type StayItemsResponse,
+  type StayRoomUpdateInput,
   type StaySelectionInput,
   type UpdateReservationHeaderInput,
   type UpdateReservationRoomInput,
@@ -46,6 +57,7 @@ export {
   useBoard,
   useBulkCheckIns,
   useBulkCheckOuts,
+  useBulkRestoreCheckIns,
   useCancelReservation,
   useCancelReservationRoom,
   useCatalog,
@@ -70,9 +82,11 @@ export {
   useRevertCheckInRoom,
   useRevertNoShowRoom,
   useRoomClasses,
+  useStayRoomsFeed,
   useUpdateReservationHeader,
   useUpdateReservationRoom,
   useUpdateRoomClassPrice,
   type BoardRangeDays,
+  type StayRoomsFeedData,
 } from './hooks';
 export { queryKeys, type PricingQuoteKeyParams } from './query-keys';

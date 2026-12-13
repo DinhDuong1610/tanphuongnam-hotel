@@ -11,7 +11,6 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  Checkbox,
   Dialog,
   DialogBody,
   DialogContent,
@@ -20,18 +19,13 @@ import {
   DialogHeader,
   DialogTitle,
   FormField,
-  Input,
-  MoneyInput,
-  Select,
-  type SelectOption,
-  Switch,
   Textarea,
   formatDisplayDate,
   formatVnd,
+  todayHotelIso,
   toast,
 } from '@tpn/ui';
 import {
-  AlertCircle,
   ArrowRightLeft,
   BadgeDollarSign,
   Ban,
@@ -40,25 +34,35 @@ import {
   RotateCcw,
   UserX,
 } from 'lucide-react';
+import { useAppLocale } from '@/i18n/locale-provider';
 import {
-  isApiClientError,
   useBulkCheckIns,
   useBulkCheckOuts,
   useCancelReservationRoom,
   useCheckInRoom,
   useCheckOutRoom,
-  useMoveRoom,
   useNoShowRoom,
   useRestoreCheckInRoom,
   useRevertCheckInRoom,
   useRevertNoShowRoom,
-  useUpdateReservationRoom,
 } from '@/lib/api';
+import { ChangePriceFromDateDialog } from '@/components/stays/change-price-from-date-dialog';
 import {
-  type ParsedStayMissingDetails,
-  getRoomStatusBadgeVariant,
-  parseStayMissingDetails,
-} from './reservation-detail-helpers';
+  DirtyRoomWarningDialog,
+  type DirtyRoomSummary,
+} from '@/components/stays/dirty-room-warning-dialog';
+import { MoveRoomDialog } from '@/components/stays/move-room-dialog';
+import { StayErrorBanner } from '@/components/stays/stay-error-banner';
+import {
+  type StayErrorBannerModel,
+  buildStayErrorModel,
+  isSameHotelDay,
+} from '@/components/stays/stay-helpers';
+import {
+  StayRestoreConfirmDialog,
+  type StayRestoreMode,
+} from '@/components/stays/stay-restore-confirm-dialog';
+import { getRoomStatusBadgeVariant } from './reservation-detail-helpers';
 
 export interface ReservationStayTabProps {
   reservation: Reservation;
@@ -72,7 +76,10 @@ export function ReservationStayTab({
   onHighlightMissingFields,
 }: ReservationStayTabProps) {
   const t = useTranslations('reservations.detail');
+  const tErrors = useTranslations('apiErrors');
   const tCommon = useTranslations('common');
+  const { locale } = useAppLocale();
+  const [todayIso] = React.useState(() => todayHotelIso());
 
   const checkInMutation = useCheckInRoom(reservation.id);
   const checkOutMutation = useCheckOutRoom(reservation.id);
@@ -83,49 +90,48 @@ export function ReservationStayTab({
   const cancelRoomMutation = useCancelReservationRoom(reservation.id);
   const bulkCheckInsMutation = useBulkCheckIns(reservation.id);
   const bulkCheckOutsMutation = useBulkCheckOuts(reservation.id);
-  const moveRoomMutation = useMoveRoom(reservation.id);
-  const updateRoomMutation = useUpdateReservationRoom(reservation.id);
 
-  const [stayError, setStayError] = React.useState<{
-    message: string;
-    missing: ParsedStayMissingDetails | null;
-    targetRoomId?: string;
+  const [stayError, setStayError] = React.useState<StayErrorBannerModel | null>(null);
+  const [moveTargetSlot, setMoveTargetSlot] = React.useState<ReservationRoom | null>(null);
+  const [repriceSlot, setRepriceSlot] = React.useState<ReservationRoom | null>(null);
+
+  const [dirtyDialogState, setDirtyDialogState] = React.useState<{
+    dirtyRooms: DirtyRoomSummary[];
+    pendingTarget: { type: 'single'; slot: ReservationRoom } | { type: 'bulk'; ids: string[] };
   } | null>(null);
 
-  const [moveTargetSlot, setMoveTargetSlot] = React.useState<ReservationRoom | null>(null);
-  const [moveToRoomId, setMoveToRoomId] = React.useState<string | null>(null);
-  const [allowDifferentClass, setAllowDifferentClass] = React.useState(false);
-  const [moveReason, setMoveReason] = React.useState('');
-  const [moveFormError, setMoveFormError] = React.useState<string | null>(null);
-
-  const [repriceSlot, setRepriceSlot] = React.useState<ReservationRoom | null>(null);
-  const [priceFromDate, setPriceFromDate] = React.useState<string>('');
-  const [repriceTypeId, setRepriceTypeId] = React.useState<string>('');
-  const [repriceFixed, setRepriceFixed] = React.useState(true);
-  const [repriceVnd, setRepriceVnd] = React.useState<number | null>(null);
-  const [repriceUsd, setRepriceUsd] = React.useState<string>('');
-  const [repriceError, setRepriceError] = React.useState<string | null>(null);
+  const [restoreConfirm, setRestoreConfirm] = React.useState<{
+    mode: Extract<StayRestoreMode, 'restore' | 'revert'>;
+    slot: ReservationRoom;
+  } | null>(null);
 
   const [cancelSlot, setCancelSlot] = React.useState<ReservationRoom | null>(null);
   const [cancelReason, setCancelReason] = React.useState('');
 
-  const handleStayActionError = (err: unknown, fallbackRoomId?: string) => {
-    if (isApiClientError(err)) {
-      const parsedMissing = parseStayMissingDetails(err.details);
-      setStayError({
-        message: err.message,
-        missing: parsedMissing,
-        targetRoomId: parsedMissing?.reservationRoomId ?? fallbackRoomId,
-      });
-      toast({ title: err.message, variant: 'danger' });
-      return;
-    }
-    const fallbackMsg = t('stay.missingF12Title');
-    setStayError({ message: fallbackMsg, missing: null, targetRoomId: fallbackRoomId });
-    toast({ title: fallbackMsg, variant: 'danger' });
+  const roomById = React.useMemo(
+    () => new Map(catalog.rooms.map((r) => [r.id, r])),
+    [catalog.rooms],
+  );
+
+  const handleStayActionError = (err: unknown, fallbackSlot?: ReservationRoom) => {
+    const model = buildStayErrorModel({
+      error: err,
+      tErrors,
+      context: 'stay',
+      locale,
+      fallbackReservationId: reservation.id,
+      fallbackReservationRoomId: fallbackSlot?.id,
+    });
+    const matchedSlot = model.reservationRoomId
+      ? reservation.rooms.find((r) => r.id === model.reservationRoomId)
+      : fallbackSlot;
+    model.roomLabel = matchedSlot?.roomNumber ?? matchedSlot?.roomClassCode;
+    model.reservationCode = reservation.code;
+    setStayError(model);
+    toast({ title: model.message, variant: 'danger' });
   };
 
-  const runRoomAction = async (
+  const executeRoomAction = async (
     slot: ReservationRoom,
     action: 'check-in' | 'check-out' | 'restore' | 'revert' | 'no-show' | 'revert-no-show',
   ) => {
@@ -152,23 +158,49 @@ export function ReservationStayTab({
         toast({ title: t('header.noShowSuccessToast'), variant: 'success' });
       }
     } catch (err) {
-      handleStayActionError(err, slot.id);
+      handleStayActionError(err, slot);
     }
   };
 
-  const confirmedAssignedIds = reservation.rooms
-    .filter((rm) => rm.status === 'CONFIRMED' && Boolean(rm.roomId))
-    .map((rm) => rm.id);
+  const collectDirtyRooms = (slots: readonly ReservationRoom[]): DirtyRoomSummary[] => {
+    const result: DirtyRoomSummary[] = [];
+    for (const slot of slots) {
+      if (!slot.roomId) continue;
+      const meta = roomById.get(slot.roomId);
+      if (meta?.hkStatus === 'DIRTY') {
+        result.push({
+          roomNumber: meta.number,
+          roomClassCode: slot.roomClassCode,
+          hkStatus: meta.hkStatus,
+        });
+      }
+    }
+    return result;
+  };
+
+  const requestSingleCheckIn = (slot: ReservationRoom) => {
+    const dirtyRooms = collectDirtyRooms([slot]);
+    if (dirtyRooms.length > 0) {
+      setDirtyDialogState({ dirtyRooms, pendingTarget: { type: 'single', slot } });
+      return;
+    }
+    void executeRoomAction(slot, 'check-in');
+  };
+
+  const confirmedAssignedSlots = reservation.rooms.filter(
+    (rm) => rm.status === 'CONFIRMED' && Boolean(rm.roomId),
+  );
+  const confirmedAssignedIds = confirmedAssignedSlots.map((rm) => rm.id);
   const inHouseIds = reservation.rooms
     .filter((rm) => rm.status === 'IN_HOUSE')
     .map((rm) => rm.id);
 
-  const handleBulkCheckIn = async () => {
-    if (confirmedAssignedIds.length === 0) return;
+  const executeBulkCheckIn = async (ids: string[]) => {
+    if (ids.length === 0) return;
     setStayError(null);
     try {
       const res = await bulkCheckInsMutation.mutateAsync({
-        reservationRoomIds: confirmedAssignedIds,
+        reservationRoomIds: ids,
       });
       toast({
         title: t('stay.bulkCheckInSuccess', { count: res.items.length }),
@@ -176,6 +208,27 @@ export function ReservationStayTab({
       });
     } catch (err) {
       handleStayActionError(err);
+    }
+  };
+
+  const requestBulkCheckIn = () => {
+    if (confirmedAssignedIds.length === 0) return;
+    const dirtyRooms = collectDirtyRooms(confirmedAssignedSlots);
+    if (dirtyRooms.length > 0) {
+      setDirtyDialogState({ dirtyRooms, pendingTarget: { type: 'bulk', ids: confirmedAssignedIds } });
+      return;
+    }
+    void executeBulkCheckIn(confirmedAssignedIds);
+  };
+
+  const handleConfirmDirtyCheckIn = async () => {
+    if (!dirtyDialogState) return;
+    const pending = dirtyDialogState.pendingTarget;
+    setDirtyDialogState(null);
+    if (pending.type === 'single') {
+      await executeRoomAction(pending.slot, 'check-in');
+    } else {
+      await executeBulkCheckIn(pending.ids);
     }
   };
 
@@ -195,96 +248,11 @@ export function ReservationStayTab({
     }
   };
 
-  const openMoveDialog = (slot: ReservationRoom) => {
-    setMoveTargetSlot(slot);
-    setMoveToRoomId(null);
-    setAllowDifferentClass(false);
-    setMoveReason('');
-    setMoveFormError(null);
-  };
-
-  const moveRoomOptions = React.useMemo<SelectOption[]>(() => {
-    if (!moveTargetSlot) return [];
-    return catalog.rooms
-      .filter(
-        (r) =>
-          r.id !== moveTargetSlot.roomId &&
-          r.hkStatus !== 'OUT_OF_ORDER' &&
-          r.hkStatus !== 'REPAIR' &&
-          r.hkStatus !== 'LOCKED' &&
-          (allowDifferentClass || r.roomClassId === moveTargetSlot.roomClassId),
-      )
-      .map((r) => ({
-        value: r.id,
-        label: `${t('header.roomLabelPrefix')} ${r.number} (${r.roomClassCode})`,
-        description: `Tầng ${r.floor}`,
-        keywords: `${r.number} ${r.roomClassCode}`,
-      }));
-  }, [allowDifferentClass, catalog.rooms, moveTargetSlot, t]);
-
-  const handleMoveSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!moveTargetSlot) return;
-    if (!moveToRoomId) {
-      setMoveFormError(t('stay.targetRoomRequired'));
-      return;
-    }
-    if (!moveReason.trim()) {
-      setMoveFormError(t('stay.moveReasonRequired'));
-      return;
-    }
-    setMoveFormError(null);
-    try {
-      const updated = await moveRoomMutation.mutateAsync({
-        rid: moveTargetSlot.id,
-        input: {
-          roomId: moveToRoomId,
-          reason: moveReason.trim(),
-          allowDifferentClass,
-        },
-      });
-      toast({
-        title: t('stay.moveSuccess', { room: updated.roomNumber ?? '' }),
-        variant: 'success',
-      });
-      setMoveTargetSlot(null);
-    } catch (err) {
-      setMoveFormError(isApiClientError(err) ? err.message : t('stay.missingF12Title'));
-    }
-  };
-
-  const openRepriceDialog = (slot: ReservationRoom) => {
-    setRepriceSlot(slot);
-    setPriceFromDate(slot.roomNights[0]?.stayDate ?? '');
-    setRepriceTypeId(slot.priceTypeId);
-    setRepriceFixed(true);
-    setRepriceVnd(slot.roomNights[0]?.priceVnd ?? 0);
-    setRepriceUsd(slot.roomNights[0]?.priceUsd ?? '0.00');
-    setRepriceError(null);
-  };
-
-  const handleRepriceSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!repriceSlot || !priceFromDate) return;
-    setRepriceError(null);
-    try {
-      await updateRoomMutation.mutateAsync({
-        rid: repriceSlot.id,
-        input: {
-          priceFromDate,
-          priceTypeId: repriceTypeId,
-          fixedPrice: repriceFixed,
-          ...(repriceFixed ? { priceVnd: repriceVnd ?? 0, priceUsd: repriceUsd || null } : {}),
-        },
-      });
-      toast({
-        title: t('stay.priceUpdatedSuccess', { date: formatDisplayDate(priceFromDate) }),
-        variant: 'success',
-      });
-      setRepriceSlot(null);
-    } catch (err) {
-      setRepriceError(isApiClientError(err) ? err.message : t('stay.missingF12Title'));
-    }
+  const handleConfirmRestoreOrRevert = async () => {
+    if (!restoreConfirm) return;
+    const { mode, slot } = restoreConfirm;
+    setRestoreConfirm(null);
+    await executeRoomAction(slot, mode);
   };
 
   const handleCancelRoomConfirm = async () => {
@@ -299,31 +267,8 @@ export function ReservationStayTab({
       setCancelSlot(null);
       setCancelReason('');
     } catch (err) {
-      handleStayActionError(err, cancelSlot.id);
+      handleStayActionError(err, cancelSlot);
     }
-  };
-
-  const formatFieldLabel = (fieldKey: string): string => {
-    const knownKeys = new Set([
-      'guests',
-      'fullName',
-      'gender',
-      'dob',
-      'nationalityIso3',
-      'idType',
-      'idNumber',
-      'addressLine',
-      'ward',
-      'province',
-      'visaType',
-      'visaNumber',
-      'entryDate',
-      'entryPort',
-      'entryPurpose',
-    ]);
-    return knownKeys.has(fieldKey)
-      ? t(`fieldNames.${fieldKey as 'fullName'}`)
-      : fieldKey;
   };
 
   return (
@@ -344,7 +289,7 @@ export function ReservationStayTab({
                     size="sm"
                     variant="primary"
                     loading={bulkCheckInsMutation.isPending}
-                    onClick={() => void handleBulkCheckIn()}
+                    onClick={requestBulkCheckIn}
                     leftIcon={<LogIn className="h-3.5 w-3.5" aria-hidden="true" />}
                     data-testid="bulk-checkin-button"
                   >
@@ -371,45 +316,11 @@ export function ReservationStayTab({
 
         <CardContent className="space-y-3">
           {stayError ? (
-            <div
-              role="alert"
-              data-testid="stay-error-banner"
-              className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-danger-200)] bg-[var(--color-danger-50)] p-3 text-[var(--text-sm)] text-[var(--color-danger-700)]"
-            >
-              <div className="flex items-start gap-2 font-semibold">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{stayError.message}</span>
-              </div>
-
-              {stayError.missing ? (
-                <div className="space-y-1.5 pl-6">
-                  <p className="text-xs font-medium">{t('stay.missingF12Desc')}</p>
-                  <ul className="list-disc space-y-0.5 pl-4 text-xs">
-                    {stayError.missing.fields.map((item, i) => (
-                      <li key={`${item.pathKey}-${i}`}>
-                        <strong>{formatFieldLabel(item.fieldKey)}</strong> — {item.message}
-                      </li>
-                    ))}
-                  </ul>
-                  {stayError.targetRoomId ? (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      data-testid="go-to-guests-missing-btn"
-                      onClick={() =>
-                        onHighlightMissingFields(
-                          stayError.targetRoomId!,
-                          stayError.missing!.fields.map((f) => f.pathKey),
-                        )
-                      }
-                    >
-                      {t('stay.goToGuestsAction')}
-                    </Button>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
+            <StayErrorBanner
+              error={stayError}
+              onJumpToGuests={onHighlightMissingFields}
+              testId="stay-error-banner"
+            />
           ) : null}
 
           <div className="space-y-3">
@@ -421,6 +332,8 @@ export function ReservationStayTab({
               const isInHouse = slot.status === 'IN_HOUSE';
               const isCheckedOut = slot.status === 'CHECKED_OUT';
               const isNoShow = slot.status === 'NO_SHOW';
+              const canRestoreToday = isCheckedOut && isSameHotelDay(slot.checkedOutAt, todayIso);
+              const canRevertToday = isInHouse && isSameHotelDay(slot.checkedInAt, todayIso);
 
               return (
                 <div
@@ -438,7 +351,10 @@ export function ReservationStayTab({
                       <Badge variant="outline" className="font-[var(--font-mono)]">
                         {slot.roomClassCode}
                       </Badge>
-                      <Badge variant={getRoomStatusBadgeVariant(slot.status)} data-testid={`room-status-badge-${idx}`}>
+                      <Badge
+                        variant={getRoomStatusBadgeVariant(slot.status)}
+                        data-testid={`room-status-badge-${idx}`}
+                      >
                         {t(`statuses.${slot.status}`)}
                       </Badge>
                       {repGuest ? (
@@ -494,7 +410,7 @@ export function ReservationStayTab({
                           variant="primary"
                           loading={checkInMutation.isPending}
                           disabled={!slot.roomId}
-                          onClick={() => void runRoomAction(slot, 'check-in')}
+                          onClick={() => requestSingleCheckIn(slot)}
                           leftIcon={<LogIn className="h-3.5 w-3.5" aria-hidden="true" />}
                           data-testid={`room-checkin-${idx}`}
                         >
@@ -504,7 +420,7 @@ export function ReservationStayTab({
                           type="button"
                           size="sm"
                           variant="outline"
-                          onClick={() => void runRoomAction(slot, 'no-show')}
+                          onClick={() => void executeRoomAction(slot, 'no-show')}
                           leftIcon={<UserX className="h-3.5 w-3.5" aria-hidden="true" />}
                           data-testid={`room-noshow-${idx}`}
                         >
@@ -520,32 +436,34 @@ export function ReservationStayTab({
                           size="sm"
                           variant="primary"
                           loading={checkOutMutation.isPending}
-                          onClick={() => void runRoomAction(slot, 'check-out')}
+                          onClick={() => void executeRoomAction(slot, 'check-out')}
                           leftIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
                           data-testid={`room-checkout-${idx}`}
                         >
                           {t('actions.checkOut')}
                         </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => void runRoomAction(slot, 'revert')}
-                          leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
-                          data-testid={`room-revert-checkin-${idx}`}
-                        >
-                          {t('actions.revertCheckIn')}
-                        </Button>
+                        {canRevertToday ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setRestoreConfirm({ mode: 'revert', slot })}
+                            leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+                            data-testid={`room-revert-checkin-${idx}`}
+                          >
+                            {t('actions.revertCheckIn')}
+                          </Button>
+                        ) : null}
                       </>
                     ) : null}
 
-                    {isCheckedOut ? (
+                    {canRestoreToday ? (
                       <Button
                         type="button"
                         size="sm"
                         variant="outline"
                         loading={restoreCheckInMutation.isPending}
-                        onClick={() => void runRoomAction(slot, 'restore')}
+                        onClick={() => setRestoreConfirm({ mode: 'restore', slot })}
                         leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
                         data-testid={`room-restore-checkin-${idx}`}
                       >
@@ -558,7 +476,7 @@ export function ReservationStayTab({
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => void runRoomAction(slot, 'revert-no-show')}
+                        onClick={() => void executeRoomAction(slot, 'revert-no-show')}
                         leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
                       >
                         {t('actions.revertNoShow')}
@@ -570,7 +488,7 @@ export function ReservationStayTab({
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => openMoveDialog(slot)}
+                        onClick={() => setMoveTargetSlot(slot)}
                         leftIcon={<ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />}
                         data-testid={`room-move-${idx}`}
                       >
@@ -583,7 +501,7 @@ export function ReservationStayTab({
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => openRepriceDialog(slot)}
+                        onClick={() => setRepriceSlot(slot)}
                         leftIcon={<BadgeDollarSign className="h-3.5 w-3.5" aria-hidden="true" />}
                         data-testid={`room-reprice-${idx}`}
                       >
@@ -612,165 +530,39 @@ export function ReservationStayTab({
         </CardContent>
       </Card>
 
-      {/* Move room dialog */}
-      <Dialog open={Boolean(moveTargetSlot)} onOpenChange={(open) => !open && setMoveTargetSlot(null)}>
-        <DialogContent size="md" closeLabel={tCommon('close')}>
-          <DialogHeader>
-            <DialogTitle>{t('stay.moveDialogTitle')}</DialogTitle>
-            <DialogDescription>
-              {t('stay.moveDialogDesc', {
-                from: moveTargetSlot?.roomNumber ?? moveTargetSlot?.roomClassCode ?? '—',
-              })}
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleMoveSubmit} noValidate>
-            <DialogBody className="space-y-3">
-              {moveFormError ? (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-[var(--color-danger-200)] bg-[var(--color-danger-50)] px-3 py-2 text-[var(--text-sm)] text-[var(--color-danger-700)]"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{moveFormError}</span>
-                </div>
-              ) : null}
+      <MoveRoomDialog
+        open={Boolean(moveTargetSlot)}
+        onOpenChange={(open) => !open && setMoveTargetSlot(null)}
+        reservationId={reservation.id}
+        slot={moveTargetSlot}
+        catalog={catalog}
+      />
 
-              <FormField label={t('stay.targetRoomLabel')} htmlFor="move-target-room" required>
-                <Select
-                  id="move-target-room"
-                  options={moveRoomOptions}
-                  value={moveToRoomId}
-                  onValueChange={setMoveToRoomId}
-                  placeholder={t('stay.targetRoomPlaceholder')}
-                  searchable
-                />
-              </FormField>
+      <ChangePriceFromDateDialog
+        open={Boolean(repriceSlot)}
+        onOpenChange={(open) => !open && setRepriceSlot(null)}
+        reservationId={reservation.id}
+        slot={repriceSlot}
+        catalog={catalog}
+      />
 
-              <Checkbox
-                id="move-allow-diff-class"
-                label={t('stay.allowDifferentClassLabel')}
-                checked={allowDifferentClass}
-                onCheckedChange={(checked) => {
-                  setAllowDifferentClass(checked === true);
-                  setMoveToRoomId(null);
-                }}
-              />
+      <DirtyRoomWarningDialog
+        open={Boolean(dirtyDialogState)}
+        onOpenChange={(open) => !open && setDirtyDialogState(null)}
+        dirtyRooms={dirtyDialogState?.dirtyRooms ?? []}
+        loading={checkInMutation.isPending || bulkCheckInsMutation.isPending}
+        onConfirm={() => void handleConfirmDirtyCheckIn()}
+      />
 
-              <FormField label={t('stay.moveReasonLabel')} htmlFor="move-reason" required>
-                <Textarea
-                  id="move-reason"
-                  rows={2}
-                  value={moveReason}
-                  onChange={(e) => setMoveReason(e.target.value)}
-                  placeholder={t('stay.moveReasonPlaceholder')}
-                />
-              </FormField>
-            </DialogBody>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setMoveTargetSlot(null)}
-                disabled={moveRoomMutation.isPending}
-              >
-                {tCommon('cancel')}
-              </Button>
-              <Button type="submit" loading={moveRoomMutation.isPending} data-testid="move-room-submit">
-                {t('stay.moveSubmit')}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Reprice from date X dialog */}
-      <Dialog open={Boolean(repriceSlot)} onOpenChange={(open) => !open && setRepriceSlot(null)}>
-        <DialogContent size="md" closeLabel={tCommon('close')}>
-          <DialogHeader>
-            <DialogTitle>{t('stay.priceFromDateTitle')}</DialogTitle>
-            <DialogDescription>{t('stay.priceFromDateDesc')}</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleRepriceSubmit} noValidate>
-            <DialogBody className="space-y-3">
-              {repriceError ? (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-[var(--color-danger-200)] bg-[var(--color-danger-50)] px-3 py-2 text-[var(--text-sm)] text-[var(--color-danger-700)]"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{repriceError}</span>
-                </div>
-              ) : null}
-
-              <FormField label={t('stay.priceFromDateLabel')} htmlFor="reprice-from-date" required>
-                <Select
-                  id="reprice-from-date"
-                  value={priceFromDate || null}
-                  onValueChange={(v) => setPriceFromDate(v ?? '')}
-                  options={(repriceSlot?.roomNights ?? []).map((n) => ({
-                    value: n.stayDate,
-                    label: `${formatDisplayDate(n.stayDate)} (${formatVnd(n.priceVnd)} ₫)`,
-                  }))}
-                />
-              </FormField>
-
-              <FormField label={t('stay.newPriceTypeLabel')} htmlFor="reprice-type" required>
-                <Select
-                  id="reprice-type"
-                  value={repriceTypeId || null}
-                  onValueChange={(v) => setRepriceTypeId(v ?? '')}
-                  options={catalog.priceTypes.map((pt) => ({
-                    value: pt.id,
-                    label: pt.name,
-                  }))}
-                />
-              </FormField>
-
-              <Switch
-                id="reprice-fixed"
-                label={t('stay.keepRackLabel')}
-                checked={repriceFixed}
-                onCheckedChange={setRepriceFixed}
-              />
-
-              {repriceFixed ? (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <FormField label={t('stay.newPriceVndLabel')} htmlFor="reprice-vnd" required>
-                    <MoneyInput
-                      id="reprice-vnd"
-                      currency="VND"
-                      min={0}
-                      value={repriceVnd}
-                      onValueChange={setRepriceVnd}
-                    />
-                  </FormField>
-                  <FormField label={t('stay.newPriceUsdLabel')} htmlFor="reprice-usd">
-                    <Input
-                      id="reprice-usd"
-                      value={repriceUsd}
-                      onChange={(e) => setRepriceUsd(e.target.value)}
-                      className="text-right font-[var(--font-mono)] tabular-nums"
-                    />
-                  </FormField>
-                </div>
-              ) : null}
-            </DialogBody>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setRepriceSlot(null)}
-                disabled={updateRoomMutation.isPending}
-              >
-                {tCommon('cancel')}
-              </Button>
-              <Button type="submit" loading={updateRoomMutation.isPending}>
-                {t('actions.applyPriceFromDate')}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <StayRestoreConfirmDialog
+        open={Boolean(restoreConfirm)}
+        onOpenChange={(open) => !open && setRestoreConfirm(null)}
+        mode={restoreConfirm?.mode ?? 'restore'}
+        roomLabel={restoreConfirm?.slot.roomNumber ?? restoreConfirm?.slot.roomClassCode}
+        reservationCode={reservation.code}
+        loading={restoreCheckInMutation.isPending || revertCheckInMutation.isPending}
+        onConfirm={() => void handleConfirmRestoreOrRevert()}
+      />
 
       {/* Cancel room dialog */}
       <Dialog open={Boolean(cancelSlot)} onOpenChange={(open) => !open && setCancelSlot(null)}>

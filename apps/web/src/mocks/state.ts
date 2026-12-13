@@ -1322,6 +1322,20 @@ export function updateMockReservationRoom(
   if (slot.status !== 'TENTATIVE' && slot.status !== 'CONFIRMED' && slot.status !== 'IN_HOUSE') {
     throw new MockHttpError(422, 'BUSINESS_RULE', 'Không thể sửa phòng đã trả hoặc đã hủy.');
   }
+  if (
+    slot.status === 'IN_HOUSE' &&
+    (patch.arrivalAt !== undefined ||
+      patch.roomClassId !== undefined ||
+      patch.adults !== undefined ||
+      patch.children !== undefined ||
+      patch.breakfast !== undefined)
+  ) {
+    throw new MockHttpError(
+      422,
+      'BUSINESS_RULE',
+      'Khách đang ở phải dùng luồng chuyển phòng; không đổi ngày đến.',
+    );
+  }
 
   const nextClassId = patch.roomClassId ?? slot.roomClassId;
   const roomClass = roomClassesState.find((rc) => rc.id === nextClassId);
@@ -1367,6 +1381,19 @@ export function updateMockReservationRoom(
   const datesChanged = nextArrivalAt !== slot.arrivalAt || nextDepartureAt !== slot.departureAt;
 
   if (patch.priceFromDate) {
+    if (
+      patch.arrivalAt !== undefined ||
+      patch.departureAt !== undefined ||
+      patch.roomClassId !== undefined ||
+      patch.discountPercent !== undefined ||
+      patch.discountAmountVnd !== undefined
+    ) {
+      throw new MockHttpError(
+        422,
+        'BUSINESS_RULE',
+        'Đổi giá từ ngày X không kèm thay đổi ngày, hạng hoặc giảm giá toàn kỳ.',
+      );
+    }
     if (!slot.roomNights.some((n) => n.stayDate === patch.priceFromDate)) {
       throw new MockHttpError(422, 'BUSINESS_RULE', 'Ngày áp dụng phải là một đêm trong kỳ ở.');
     }
@@ -1375,6 +1402,8 @@ export function updateMockReservationRoom(
         ? { ...night, priceVnd: unitVnd, priceUsd: unitUsd, source }
         : night,
     );
+  } else if (repricing && slot.status === 'IN_HOUSE') {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Đổi giá khách đang ở cần priceFromDate.');
   } else if (repricing || datesChanged) {
     const oldMap = new Map(slot.roomNights.map((n) => [n.stayDate, n]));
     const first = slot.roomNights[0];

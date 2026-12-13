@@ -27,4 +27,6 @@ export const queryKeys = {
   reservationsSearch: (params: Record<string, unknown>) =>
     ['reservations', 'search', params] as const,
   reservationDetail: (id: string) => ['reservations', 'detail', id] as const,
+  staysFeed: (mode: 'check-in' | 'check-out', params: Record<string, unknown>) =>
+    ['stays', mode, params] as const,
 } as const;

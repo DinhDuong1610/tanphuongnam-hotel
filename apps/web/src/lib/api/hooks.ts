@@ -80,6 +80,7 @@ function invalidateReservationScopes(
     void queryClient.invalidateQueries({ queryKey: ['reservations', 'detail'] });
   }
   void queryClient.invalidateQueries({ queryKey: ['reservations', 'search'] });
+  void queryClient.invalidateQueries({ queryKey: ['stays'] });
   void queryClient.invalidateQueries({ queryKey: ['frontdesk', 'board'] });
   void queryClient.invalidateQueries({ queryKey: ['availability'] });
   if (includeCatalog) {
@@ -468,7 +469,7 @@ export function useRevertNoShowRoom(reservationId: string) {
   });
 }
 
-export function useCheckInRoom(reservationId: string) {
+export function useCheckInRoom(reservationId?: string) {
   const queryClient = useQueryClient();
 
   return useMutation<ReservationRoom, Error, string>({
@@ -479,7 +480,7 @@ export function useCheckInRoom(reservationId: string) {
   });
 }
 
-export function useCheckOutRoom(reservationId: string) {
+export function useCheckOutRoom(reservationId?: string) {
   const queryClient = useQueryClient();
 
   return useMutation<ReservationRoom, Error, string>({
@@ -490,7 +491,7 @@ export function useCheckOutRoom(reservationId: string) {
   });
 }
 
-export function useRestoreCheckInRoom(reservationId: string) {
+export function useRestoreCheckInRoom(reservationId?: string) {
   const queryClient = useQueryClient();
 
   return useMutation<ReservationRoom, Error, string>({
@@ -501,7 +502,7 @@ export function useRestoreCheckInRoom(reservationId: string) {
   });
 }
 
-export function useRevertCheckInRoom(reservationId: string) {
+export function useRevertCheckInRoom(reservationId?: string) {
   const queryClient = useQueryClient();
 
   return useMutation<ReservationRoom, Error, string>({
@@ -531,6 +532,50 @@ export function useBulkCheckOuts(reservationId?: string) {
     onSuccess: () => {
       invalidateReservationScopes(queryClient, reservationId, true);
     },
+  });
+}
+
+export function useBulkRestoreCheckIns(reservationId?: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation<StayItemsResponse, Error, StaySelectionInput>({
+    mutationFn: (input) => reservationsApi.bulkRestoreCheckIns(input),
+    onSuccess: () => {
+      invalidateReservationScopes(queryClient, reservationId, true);
+    },
+  });
+}
+
+export interface StayRoomsFeedData {
+  search: ReservationSearchData;
+  reservationsById: Record<string, Reservation>;
+}
+
+export function useStayRoomsFeed(
+  mode: 'check-in' | 'check-out',
+  params: ReservationSearchQueryInput,
+  options?: { enabled?: boolean },
+) {
+  const mswReady = useMswReady();
+  const queryClient = useQueryClient();
+
+  return useQuery<StayRoomsFeedData>({
+    queryKey: queryKeys.staysFeed(mode, params as Record<string, unknown>),
+    queryFn: async ({ signal }) => {
+      const search = await reservationsApi.search(params, signal);
+      const uniqueIds = Array.from(new Set(search.items.map((row) => row.reservationId)));
+      const details = await Promise.all(
+        uniqueIds.map((id) => reservationsApi.get(id, signal)),
+      );
+      const reservationsById: Record<string, Reservation> = {};
+      for (const res of details) {
+        reservationsById[res.id] = res;
+        queryClient.setQueryData(queryKeys.reservationDetail(res.id), res);
+      }
+      return { search, reservationsById };
+    },
+    enabled: mswReady && (options?.enabled ?? true),
+    staleTime: 10_000,
   });
 }
 
