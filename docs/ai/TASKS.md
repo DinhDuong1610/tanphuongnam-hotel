@@ -24,7 +24,8 @@
 | FE-04 | Gemini | DONE (giờ ~5.6) — Form đặt phòng lẻ, 39 test + 6 e2e |
 | BE-06 | Codex | DONE (giờ ~6.3) — Check-in/out, move, đổi giá từ ngày X; 175 unit + 94 e2e |
 | FE-05 | Gemini | DONE (giờ ~7.2) — Form đoàn, gán phòng, tìm kiếm, phòng trống, Giá phòng; 48 test + 10 e2e |
-| BE-07 | Codex | REVIEW (giờ ~7.3) — Tài chính |
+| BE-07 | Codex | DONE (giờ ~8.2) — Tài chính + contracts finance.ts; 202 unit + 117 e2e |
+| BE-05b | Codex | IN_PROGRESS (giao giờ ~8.2) — GET /guests?q (thiếu khi chia task) |
 | FE-06 | Gemini | IN_PROGRESS (giao giờ ~7.3) — Check-in/out, chuyển phòng, đổi giá |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |
