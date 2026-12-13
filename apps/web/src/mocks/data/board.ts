@@ -3,6 +3,7 @@ import {
   BoardRoom,
   BoardSegment,
   BoardStatus,
+  type HousekeepingStatus,
   type Reservation,
 } from '@tpn/contracts';
 import { addDaysIso, toHotelDayjs, todayHotelIso } from '@tpn/ui';
@@ -462,12 +463,19 @@ export function buildMockBoardResponse(
     todayIso?: string;
     extraReservations?: readonly Reservation[];
     companyNameById?: ReadonlyMap<string, string>;
+    roomHkOverrides?: ReadonlyMap<string, HousekeepingStatus>;
   },
 ): BoardResponse {
   const todayIso = options?.todayIso ?? todayHotelIso();
   const windowEndExclusive = addDaysIso(fromIso, days);
-  const allSegments = [...buildSeedSegments(todayIso)];
-  const unassigned = [...buildUnassigned(todayIso)];
+  const overrideIds = new Set((options?.extraReservations ?? []).map((r) => r.id));
+
+  const allSegments = buildSeedSegments(todayIso).filter(
+    (seg) => !overrideIds.has(seg.reservationId),
+  );
+  const unassigned = buildUnassigned(todayIso).filter(
+    (item) => !overrideIds.has(item.reservationId),
+  );
 
   for (const res of options?.extraReservations ?? []) {
     const companyName = res.companyId
@@ -523,6 +531,11 @@ export function buildMockBoardResponse(
     }
   }
 
+  const rooms = MOCK_BOARD_ROOMS.map((room) => {
+    const hkOverride = options?.roomHkOverrides?.get(room.roomId);
+    return hkOverride ? { ...room, hkStatus: hkOverride } : room;
+  });
+
   const counters = Object.fromEntries(
     BoardStatus.options.map((status) => [status, 0]),
   ) as Record<BoardStatus, number>;
@@ -542,11 +555,11 @@ export function buildMockBoardResponse(
   return BoardResponse.parse({
     from: fromIso,
     days,
-    rooms: MOCK_BOARD_ROOMS,
+    rooms,
     segments: visibleSegments,
     counters: {
       ...counters,
-      EMPTY: Math.max(0, MOCK_BOARD_ROOMS.length - occupiedTodayRoomIds.size),
+      EMPTY: Math.max(0, rooms.length - occupiedTodayRoomIds.size),
     },
     unassigned,
   });
