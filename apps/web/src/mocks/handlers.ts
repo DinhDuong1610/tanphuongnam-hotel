@@ -44,6 +44,9 @@ import {
   PaymentVoucherSearchResponse,
   PriceQuoteResponse,
   RefundDeposit,
+  reportDefinitions,
+  type ReportName,
+  type ReportQuery,
   Reservation,
   ReservationRoom,
   ReservationSearchQuery,
@@ -72,6 +75,7 @@ import {
   renderMockRegistrationCardHtml,
   renderMockVoucherPrintHtml,
 } from './print-html';
+import { buildMockReport, buildMockReportBinary } from './reports';
 import {
   MockHttpError,
   addMockCompany,
@@ -1623,6 +1627,56 @@ export const handlers = [
     try {
       return HttpResponse.json(CleanFloorResponse.parse(cleanMockFloor(floorParsed.data)), {
         status: 200,
+      });
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  /* ---------- Reports endpoints (BE-09 parity) ---------- */
+  http.get(/\/api\/v1\/reports\/([^/?]+)(?:\?.*)?$/, ({ request, params }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để xem báo cáo.');
+    if (!auth.user) return auth.errorResponse;
+
+    const rawName = typeof params['0'] === 'string' ? params['0'] : '';
+    if (!Object.prototype.hasOwnProperty.call(reportDefinitions, rawName)) {
+      return errorJson(404, { code: 'NOT_FOUND', message: 'Không tìm thấy loại báo cáo.' });
+    }
+    const name = rawName as ReportName;
+    const url = new URL(request.url);
+    const rawQuery: Record<string, string> = {};
+    for (const [k, v] of url.searchParams.entries()) {
+      rawQuery[k] = v;
+    }
+
+    const parsed = reportDefinitions[name].query.safeParse(rawQuery);
+    if (!parsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Tham số lọc báo cáo không hợp lệ.',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    try {
+      const query = parsed.data as ReportQuery;
+      const report = buildMockReport(name, query);
+      if (query.format === 'xlsx' || query.format === 'pdf') {
+        const file = buildMockReportBinary(name, report, query.format);
+        return new HttpResponse(file.body, {
+          status: 200,
+          headers: {
+            'Content-Type': file.contentType,
+            'Content-Disposition': `attachment; filename="${file.filename}"`,
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+      return HttpResponse.json(report, {
+        status: 200,
+        headers: {
+          'Cache-Control': 'no-store',
+        },
       });
     } catch (err) {
       return handleMockException(err);

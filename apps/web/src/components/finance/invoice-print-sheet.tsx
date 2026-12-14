@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useTranslations } from 'next-intl';
-import type { CatalogResponse, Invoice, Reservation } from '@tpn/contracts';
+import type { CatalogResponse, Invoice, InvoicePrintQuery, Reservation } from '@tpn/contracts';
 import {
   Badge,
   Checkbox,
@@ -20,14 +20,13 @@ import {
   useReservation,
 } from '@/lib/api';
 import { useAppLocale } from '@/i18n/locale-provider';
-import type { InvoicePrintQuery } from '@tpn/contracts';
-
-type InvoicePrintCurrencyOption = NonNullable<InvoicePrintQuery['currency']>;
 import {
   buildPrintableInvoiceRows,
   formatVndAsUsdApprox,
 } from './finance-helpers';
 import { PrintPreviewDialog } from './print-preview-dialog';
+
+type InvoicePrintCurrencyOption = NonNullable<InvoicePrintQuery['currency']>;
 
 export interface InvoicePrintDialogProps {
   open: boolean;

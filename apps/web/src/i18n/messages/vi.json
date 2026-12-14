@@ -941,6 +941,7 @@
     "MOVE_CONFLICT": "Không thể chuyển phòng vì phòng đích đang có khách ở hoặc bị trùng lịch.",
     "INVOICE_CONFLICT": "Một hoặc nhiều đêm phòng/khoản chuyển đã được xuất hóa đơn trước đó. Hệ thống đã tải lại dữ liệu mới nhất.",
     "HOUSEKEEPING_CONFLICT": "Không thể chuyển sang trạng thái khóa/bảo trì vì phòng đang có khách ở hoặc có đặt phòng sắp tới.",
+    "PDF_UNAVAILABLE": "PDF chưa sẵn sàng trên máy chủ. Vui lòng kiểm tra Chromium trên máy chủ hoặc thử lại sau.",
     "BUSINESS_RULE": "Thao tác không phù hợp quy tắc nghiệp vụ.",
     "VALIDATION_ERROR": "Dữ liệu gửi lên không hợp lệ.",
     "UNAUTHENTICATED": "Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.",
@@ -1582,6 +1583,215 @@
       "errorTitle": "Không tải được bảng buồng phòng",
       "emptyTitle": "Không có phòng phù hợp bộ lọc",
       "emptyDesc": "Hãy thử xóa bộ lọc tầng, trạng thái buồng hoặc lưu trú để xem lại toàn bộ phòng."
+    }
+  },
+  "reports": {
+    "breadcrumbLabel": "Báo cáo",
+    "index": {
+      "countBadge": "9 báo cáo F16",
+      "newBadge": "Mới",
+      "confirmBadge": "[cần xác nhận]",
+      "openReport": "Xem chi tiết"
+    },
+    "filterBadges": {
+      "singleDate": "Theo 1 ngày",
+      "month": "Theo tháng",
+      "range": "Theo khoảng ngày",
+      "guestsInHouse": "Lọc đa tiêu chí",
+      "occupancy": "Theo ngày / tháng"
+    },
+    "items": {
+      "cashier": {
+        "title": "Báo cáo thu ngân",
+        "description": "Tổng hợp 3 mục: chứng từ thanh toán, chứng từ đặt cọc và phiếu chi theo phương thức thanh toán trong 1 ngày."
+      },
+      "room-status-daily": {
+        "title": "Tình trạng phòng trong ngày",
+        "description": "Thống kê Arrival, InHouse, Out, khách trong phòng, số khách đến, phòng dự kiến đến và chuẩn bị trả."
+      },
+      "monthly-bookings-by-company": {
+        "title": "Đặt phòng trong tháng theo công ty",
+        "description": "Danh sách đặt phòng theo tháng và công ty/nguồn khách kèm tổng số booking, phòng và số đêm."
+      },
+      "front-desk-room-revenue": {
+        "title": "Bảng kê tiền phòng tại lễ tân",
+        "description": "Chi tiết giá bán thực tế, giá công bố của hạng phòng và tỉ lệ giá bán theo từng đêm thực ở."
+      },
+      "daily-revenue": {
+        "title": "Doanh thu hằng ngày",
+        "description": "Doanh thu tiền phòng theo nguồn khách và ngày lưu trú thực ở (không tính đặt phòng No-show/hủy)."
+      },
+      "stay-list": {
+        "title": "Danh sách đặt phòng (Tình trạng phòng)",
+        "description": "Theo dõi đặt phòng theo khoảng ngày kèm tổng tiền, giảm giá, đặt cọc, đã thanh toán và số dư còn lại."
+      },
+      "guests-in-house": {
+        "title": "Khách lưu trú",
+        "description": "Tra cứu khách thực ở theo tên, số phòng, ngày sinh, ngày đến, ngày đi và công ty."
+      },
+      "occupancy": {
+        "title": "Công suất phòng và ADR/RevPAR",
+        "description": "Theo dõi tỉ lệ công suất phòng kinh doanh, doanh thu phòng, ADR và RevPAR theo ngày hoặc tháng."
+      },
+      "company-debt": {
+        "title": "Công nợ theo công ty",
+        "description": "Tổng hợp công nợ phải thu theo công ty từ booking công ty trả và thanh toán ghi nợ [cần xác nhận]."
+      }
+    },
+    "detail": {
+      "switchReportLabel": "Chuyển nhanh sang báo cáo khác",
+      "backToIndex": "Danh sách báo cáo",
+      "periodLabel": "Kỳ báo cáo",
+      "generatedByLabel": "Người lập / Thời điểm",
+      "refreshBtn": "Làm mới",
+      "exportExcelBtn": "Xuất Excel",
+      "exportPdfBtn": "Xuất PDF",
+      "printA4Btn": "In A4",
+      "exportExcelSuccess": "Đã tải xuống tệp Excel {filename}.",
+      "exportPdfSuccess": "Đã tải xuống tệp PDF {filename}.",
+      "printPreviewTitle": "Xem trước In A4 — {title}",
+      "printPreviewDesc": "Bản PDF khổ A4 ngang được tạo trực tiếp từ máy chủ.",
+      "groupCount": "{count} nhóm PT",
+      "errorTitle": "Không tải được dữ liệu báo cáo",
+      "emptyTitle": "Không có dữ liệu trong kỳ lọc",
+      "emptyDesc": "Hãy thử đổi khoảng ngày hoặc xóa bớt bộ lọc để xem dữ liệu khác.",
+      "notFoundTitle": "Không tìm thấy báo cáo",
+      "notFoundDesc": "Đường dẫn báo cáo không hợp lệ hoặc không nằm trong danh sách 9 báo cáo F16."
+    },
+    "filters": {
+      "dateLabel": "Ngày báo cáo",
+      "monthLabel": "Tháng",
+      "yearLabel": "Năm",
+      "fromLabel": "Từ ngày",
+      "toLabel": "Đến ngày",
+      "companyLabel": "Công ty / Nguồn khách",
+      "allCompanies": "Tất cả công ty",
+      "groupByLabel": "Chế độ xem",
+      "groupByDay": "Theo ngày",
+      "groupByMonth": "Theo tháng",
+      "guestNameLabel": "Tên khách",
+      "guestNamePlaceholder": "Nhập tên khách...",
+      "roomLabel": "Số phòng",
+      "roomPlaceholder": "VD: 202, 405...",
+      "dobLabel": "Ngày sinh",
+      "arrivalDateLabel": "Ngày đến",
+      "departureDateLabel": "Ngày đi",
+      "resetBtn": "Đặt lại",
+      "applyBtn": "Xem báo cáo",
+      "validation": {
+        "dateRequired": "Vui lòng chọn ngày báo cáo hợp lệ.",
+        "monthRequired": "Vui lòng chọn tháng và năm hợp lệ.",
+        "rangeRequired": "Vui lòng chọn đầy đủ Từ ngày và Đến ngày.",
+        "rangeOrder": "Từ ngày phải nhỏ hơn hoặc bằng Đến ngày.",
+        "rangeMaxDays": "Khoảng thời gian xem báo cáo tối đa 367 ngày."
+      }
+    },
+    "cashier": {
+      "sections": {
+        "payments": "1. Chứng từ thanh toán",
+        "deposits": "2. Chứng từ đặt cọc",
+        "vouchers": "3. Phiếu chi"
+      },
+      "totals": {
+        "paymentsVnd": "Tổng thanh toán",
+        "depositsVnd": "Đặt cọc ròng",
+        "refundsVnd": "Hoàn trả cọc",
+        "vouchersVnd": "Tổng phiếu chi",
+        "grandTotalVnd": "Tổng cộng cuối ngày"
+      },
+      "statuses": {
+        "PAID": "Đã thanh toán",
+        "ACTIVE": "Hiệu lực",
+        "APPLIED": "Đã đối trừ",
+        "REFUNDED": "Đã hoàn trả",
+        "CANCELLED": "Đã hủy"
+      },
+      "groupSubtotalLabel": "Cộng {method}",
+      "groupNetAmount": "Cộng nhóm: {amount} ₫",
+      "emptySectionTitle": "Không có chứng từ trong mục này",
+      "emptySectionDesc": "Không phát sinh giao dịch hợp lệ trong ngày đã chọn.",
+      "finalTotalsTitle": "Tổng hợp thu ngân cuối ngày",
+      "metricCol": "Chỉ tiêu",
+      "valueCol": "Số tiền (VNĐ)"
+    },
+    "companyDebt": {
+      "confirmationTitle": "Lưu ý nghiệp vụ [cần xác nhận]",
+      "confirmationDesc": "Số liệu công nợ thể hiện số dư phải thu hiện tại của các booking công ty trả / PT nợ và các thanh toán ghi nợ trên hóa đơn phát sinh trong kỳ lọc. Chưa có chứng từ thu hồi công nợ riêng — [cần xác nhận] với quản lý khách sạn."
+    },
+    "bookingKinds": {
+      "INDIVIDUAL": "Khách lẻ",
+      "GROUP": "Đoàn"
+    },
+    "totals": {
+      "bookings": "Số booking",
+      "rooms": "Số phòng",
+      "roomNights": "Tổng số đêm",
+      "roomRevenueVnd": "Tổng tiền phòng",
+      "remainingVnd": "Tổng còn lại",
+      "guests": "Tổng số khách",
+      "debtVnd": "Tổng công nợ"
+    },
+    "columns": {
+      "index": "STT",
+      "grandTotal": "Tổng cộng",
+      "unassignedCompany": "Chưa xác định",
+      "staffName": "Nhân viên",
+      "bookingCode": "Code",
+      "coBill": "CO bill",
+      "documentDate": "Ngày chứng từ",
+      "rooms": "Phòng",
+      "guestName": "Tên khách",
+      "companyName": "Công ty",
+      "arrivalDate": "Ngày đến",
+      "departureDate": "Ngày đi",
+      "totalVnd": "Tổng tiền",
+      "depositVnd": "Đặt cọc",
+      "paidVnd": "Đã trả",
+      "currencyCode": "Loại tiền",
+      "amountUsd": "Số tiền USD",
+      "status": "Trạng thái",
+      "code": "Số chứng từ",
+      "refundVnd": "Hoàn trả",
+      "refundDate": "Ngày hoàn trả",
+      "netVnd": "Số tiền ròng",
+      "receiver": "Người nhận",
+      "voucherAmountVnd": "Số tiền chi",
+      "date": "Ngày",
+      "room": "Phòng số",
+      "checkIn": "Check in",
+      "checkOut": "Check out",
+      "arrival": "Đã đến",
+      "inHouse": "Lưu trú",
+      "out": "Đã trả phòng",
+      "guestInHouse": "Khách trong phòng",
+      "guestArrival": "Số khách đến",
+      "expectedArrival": "Dự kiến đến",
+      "expectedOut": "Chuẩn bị trả",
+      "kind": "Loại",
+      "arrivalAt": "Ngày giờ đến",
+      "departureAt": "Ngày giờ đi",
+      "roomNights": "Số đêm",
+      "customerType": "Loại khách",
+      "guests": "Số khách",
+      "sellingRateVnd": "Giá bán phòng",
+      "rackRateVnd": "Giá công bố",
+      "rateRatio": "Tỉ lệ",
+      "note": "Ghi chú",
+      "source": "Nguồn",
+      "roomRevenueVnd": "Tiền phòng",
+      "discountVnd": "Giảm giá",
+      "remainingVnd": "Còn lại",
+      "dob": "Ngày sinh",
+      "nationality": "Quốc tịch",
+      "period": "Kỳ",
+      "occupiedRoomNights": "Đêm có khách",
+      "sellableRoomNights": "Đêm kinh doanh",
+      "occupancy": "Công suất",
+      "adrVnd": "ADR",
+      "revparVnd": "RevPAR",
+      "debtPaymentsVnd": "TT công nợ",
+      "debtVnd": "Công nợ",
+      "confirmation": "Xác nhận"
     }
   }
 }

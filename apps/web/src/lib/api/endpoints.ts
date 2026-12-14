@@ -43,6 +43,8 @@ import {
   PaymentVoucherSearchResponse,
   PriceQuoteResponse,
   RefundDeposit,
+  reportDefinitions,
+  type ReportName,
   Reservation,
   ReservationRoom,
   ReservationSearchQuery,
@@ -64,6 +66,8 @@ import {
 import { z } from 'zod';
 import {
   ApiClientError,
+  type BlobDownloadResult,
+  apiBlobRequest,
   apiRequest,
   getApiBaseUrl,
   mapHttpStatusToErrorCode,
@@ -895,6 +899,59 @@ export const housekeepingApi = {
     return apiRequest(`/floors/${validFloor}/clean`, {
       method: 'POST',
       responseSchema: CleanFloorResponse,
+    });
+  },
+};
+
+export const REPORT_XLSX_MIME =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export const REPORT_PDF_MIME = 'application/pdf';
+
+export type ReportQueryInputMap = {
+  [K in ReportName]: Omit<z.input<(typeof reportDefinitions)[K]['query']>, 'format'>;
+};
+
+export type ReportResponseDataMap = {
+  [K in ReportName]: z.infer<(typeof reportDefinitions)[K]['response']>;
+};
+
+function getReportPeriodFrom(query: Record<string, unknown>): string {
+  if (typeof query.date === 'string') return query.date;
+  if (typeof query.month === 'string') return `${query.month}-01`;
+  if (typeof query.from === 'string') return query.from;
+  return 'report';
+}
+
+export const reportsApi = {
+  get<K extends ReportName>(
+    name: K,
+    params: ReportQueryInputMap[K],
+    signal?: AbortSignal,
+  ): Promise<ReportResponseDataMap[K]> {
+    const def = reportDefinitions[name];
+    const validated = def.query.parse({ ...params, format: 'json' }) as Record<string, unknown>;
+    const search = buildQuerySearchParams(validated);
+    return apiRequest(`/reports/${name}?${search.toString()}`, {
+      method: 'GET',
+      responseSchema: def.response as unknown as z.ZodType<ReportResponseDataMap[K]>,
+      signal,
+    });
+  },
+
+  downloadExport<K extends ReportName>(
+    name: K,
+    params: ReportQueryInputMap[K],
+    format: 'xlsx' | 'pdf',
+    signal?: AbortSignal,
+  ): Promise<BlobDownloadResult> {
+    const def = reportDefinitions[name];
+    const validated = def.query.parse({ ...params, format }) as Record<string, unknown>;
+    const search = buildQuerySearchParams(validated);
+    const periodFrom = getReportPeriodFrom(validated);
+    return apiBlobRequest(`/reports/${name}?${search.toString()}`, {
+      accept: format === 'xlsx' ? REPORT_XLSX_MIME : REPORT_PDF_MIME,
+      fallbackFilename: `${name}-${periodFrom}.${format}`,
+      signal,
     });
   },
 };

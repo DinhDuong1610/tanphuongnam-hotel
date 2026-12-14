@@ -22,6 +22,7 @@ import type {
   LoginRequest,
   PaymentTransfer,
   PaymentVoucher,
+  ReportName,
   Reservation,
   ReservationRoom,
   RoomClass,
@@ -54,6 +55,8 @@ import {
   type PaymentVoucherSearchQueryInput,
   type PriceQuoteData,
   type RefundDepositInput,
+  type ReportQueryInputMap,
+  type ReportResponseDataMap,
   type ReservationSearchData,
   type ReservationSearchQueryInput,
   type SetHkStatusInput,
@@ -79,6 +82,7 @@ import {
   paymentTransfersApi,
   paymentVouchersApi,
   pricingApi,
+  reportsApi,
   reservationsApi,
   roomClassesApi,
   staysApi,
@@ -953,5 +957,25 @@ export function useCleanFloor() {
     onSuccess: () => {
       invalidateHousekeepingScopes(queryClient);
     },
+  });
+}
+
+export function useReport<K extends ReportName>(
+  name: K,
+  params: ReportQueryInputMap[K] | null,
+  options?: { enabled?: boolean },
+) {
+  const mswReady = useMswReady();
+
+  return useQuery<ReportResponseDataMap[K]>({
+    queryKey: queryKeys.report(name, (params ?? {}) as Record<string, unknown>),
+    queryFn: ({ signal }) => {
+      if (!params) {
+        return Promise.reject(new Error('Report query parameters are missing'));
+      }
+      return reportsApi.get(name, params, signal);
+    },
+    enabled: mswReady && Boolean(params) && (options?.enabled ?? true),
+    staleTime: 10_000,
   });
 }

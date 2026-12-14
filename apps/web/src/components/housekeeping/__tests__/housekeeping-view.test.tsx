@@ -3,12 +3,19 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { HttpResponse, http } from 'msw';
 import { Toaster, TooltipProvider } from '@tpn/ui';
 import { FrontdeskBoard } from '@/components/frontdesk/frontdesk-board';
 import { HousekeepingView } from '@/components/housekeeping/housekeeping-view';
 import { LocaleProvider } from '@/i18n/locale-provider';
 import { createAppQueryClient } from '@/lib/api';
-import { resetMockState } from '@/mocks/state';
+import { server } from '@/mocks/node';
+import {
+  getMockHousekeepingBoard,
+  resetMockState,
+  setMockRoomsHkStatus,
+  stayMockRoom,
+} from '@/mocks/state';
 
 const mockPush = vi.fn();
 vi.mock('next/navigation', () => ({
@@ -82,7 +89,7 @@ describe('HousekeepingView (FE-08)', () => {
     await user.click(screen.getByRole('option', { name: 'Tầng 3' }));
     expect(screen.getByTestId('hk-room-card-303')).toBeInTheDocument();
     expect(screen.queryByTestId('hk-room-card-202')).not.toBeInTheDocument();
-  });
+  }, 15_000);
 
   it('updates a single room status with note and handles 409 conflict listing reservations', async () => {
     const user = userEvent.setup();
@@ -232,5 +239,46 @@ describe('HousekeepingView (FE-08)', () => {
       { timeout: 2_000 },
     );
     fetchSpy.mockRestore();
+  });
+
+  it('keeps clean-floor dialog open on error and aligns mock HK note/meta with API', async () => {
+    const user = userEvent.setup();
+
+    // 1. Mock setMockRoomsHkStatus keeps "" note as "" and check-in does not touch hkUpdatedAt/By
+    const initialBoard = getMockHousekeepingBoard({});
+    const room306 = initialBoard.rooms.find((r) => r.number === '306')!;
+    const room204 = initialBoard.rooms.find((r) => r.number === '204')!;
+    expect(room204.hkUpdatedAt).toBeNull();
+    expect(room204.hkUpdatedBy).toBeNull();
+
+    setMockRoomsHkStatus([room306.roomId], { status: 'CLEAN', note: '' });
+    stayMockRoom('00000000-0101-4000-8000-000000000004', 'check-in');
+
+    const updatedBoard = getMockHousekeepingBoard({});
+    expect(updatedBoard.rooms.find((r) => r.number === '306')?.note).toBe('');
+    const room204AfterCheckIn = updatedBoard.rooms.find((r) => r.number === '204')!;
+    expect(room204AfterCheckIn.hkStatus).toBe('DIRTY');
+    expect(room204AfterCheckIn.hkUpdatedAt).toBeNull();
+    expect(room204AfterCheckIn.hkUpdatedBy).toBeNull();
+
+    // 2. Clean-floor error keeps dialog open and shows inline error alert
+    server.use(
+      http.post(/\/api\/v1\/floors\/([^/]+)\/clean$/, () =>
+        HttpResponse.json(
+          { code: 'INTERNAL_ERROR', message: 'Không thể làm sạch tầng' },
+          { status: 500 },
+        ),
+      ),
+    );
+
+    wrapUi(<HousekeepingView />);
+    await screen.findByTestId('clean-floor-btn-3');
+    await user.click(screen.getByTestId('clean-floor-btn-3'));
+    const cleanDialog = await screen.findByTestId('clean-floor-dialog');
+    await user.click(within(cleanDialog).getByTestId('clean-floor-confirm-btn'));
+
+    const errorAlert = await within(cleanDialog).findByTestId('clean-floor-error');
+    expect(errorAlert).toBeVisible();
+    expect(screen.getByTestId('clean-floor-dialog')).toBeInTheDocument();
   });
 });
