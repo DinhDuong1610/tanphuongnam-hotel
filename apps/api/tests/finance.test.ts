@@ -318,6 +318,90 @@ describe("finance HTTP + PostgreSQL", () => {
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
   });
+  it("reads invoice JSON with the list serializer, financial details and actor names while print remains HTML", async () => {
+    const r = await create();
+    const d = await deposit(r, 100000);
+    const bill = await invoice(r, 200003, {
+      deposits: [{ depositId: d.id, appliedVnd: 100000 }],
+      payments: [
+        payment(100003),
+        {
+          currencyCode: "USD",
+          amountUsd: "4.00",
+          exchangeRate: 25000,
+          paymentMethodId: method,
+        },
+      ],
+    });
+    await http().get(`/api/v1/invoices/${bill.id}`).expect(401);
+    await get("invoices/not-a-uuid").expect(400);
+    await get(`invoices/${randomUUID()}`).expect(404);
+    const response = await get(`invoices/${bill.id}`).expect(200);
+    expect(response.headers["content-type"]).toContain("application/json");
+    const detail = Invoice.parse(response.body);
+    const listed = (await get(`invoices?reservationId=${r.id}`).expect(200))
+      .body.items[0];
+    expect(response.body).toEqual(listed);
+    expect(detail).toEqual(bill);
+    const actor = (await db.user.findUniqueOrThrow({ where: { id: userId } }))
+      .fullName;
+    expect(detail).toMatchObject({
+      createdByName: actor,
+      cashierName: actor,
+      cancelledByName: null,
+      totalVnd: 200003,
+      paidVnd: 200003,
+      remainingVnd: 0,
+      deposits: [{ depositId: d.id, appliedVnd: 100000 }],
+    });
+    expect(detail.lines).toHaveLength(3);
+    expect(detail.payments).toHaveLength(2);
+    expect(detail.payments).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          currencyCode: "USD",
+          amountUsd: "4.00",
+          amountVnd: 100000,
+        }),
+      ]),
+    );
+    const printed = await get(`invoices/${bill.id}/print`).expect(200);
+    expect(printed.headers["content-type"]).toContain(
+      "text/html; charset=utf-8",
+    );
+    expect(printed.text).toContain("<!DOCTYPE html>");
+    await post(`invoices/${bill.id}/cancel`, { reason: "Detail test" }).expect(
+      200,
+    );
+    const cancelled = Invoice.parse(
+      (await get(`invoices/${bill.id}`).expect(200)).body,
+    );
+    expect(cancelled).toMatchObject({
+      status: "CANCELLED",
+      cancelledByName: actor,
+      cancelReason: "Detail test",
+    });
+    expect(cancelled.cancelledAt).not.toBeNull();
+    const { body: docs } = await http().get("/api/docs-json").expect(200);
+    const operation = docs.paths["/api/v1/invoices/{id}"].get;
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "id", in: "path", required: true }),
+      ]),
+    );
+    const properties =
+      operation.responses["200"].content["application/json"].schema.properties;
+    for (const field of [
+      "createdByName",
+      "cancelledByName",
+      "cashierName",
+      "lines",
+      "payments",
+      "deposits",
+    ])
+      expect(properties[field]).toBeDefined();
+    expect(operation.responses["404"]).toBeDefined();
+  });
   it("handles mixed payments, applied deposits, negative remaining and print flags", async () => {
     const r = await create();
     const d = await deposit(r, 100000);
@@ -347,9 +431,10 @@ describe("finance HTTP + PostgreSQL", () => {
     expect(bill.remainingVnd).toBe(-250);
     expect((await folio(r.id)).remainingVnd).toBe(-250);
     expect(
-      (await get(`invoices/${bill.id}/print`).expect(200)).body.printFlags
-        .hidePrice,
-    ).toBe(true);
+      (await get(`invoices/${bill.id}/print`).expect(200)).text.includes(
+        "Thành tiền",
+      ),
+    ).toBe(false);
     expect(
       (await get(`deposits?invoiceCode=${bill.code}`).expect(200)).body.items[0]
         .status,
@@ -404,8 +489,10 @@ describe("finance HTTP + PostgreSQL", () => {
       .send({ departureAt: "2046-01-03T12:00:00+07:00" })
       .expect(422);
     expect(
-      (await get(`invoices/${bill.id}/print`).expect(200)).body.totalVnd,
-    ).toBe(300003);
+      (await get(`invoices/${bill.id}/print`).expect(200)).text.includes(
+        "300.003 ₫",
+      ),
+    ).toBe(true);
   });
   it("fully deposit-funded invoice permits no extra payment", async () => {
     const r = await create();
@@ -829,13 +916,8 @@ describe("finance HTTP + PostgreSQL", () => {
       },
     });
     const printed = await get(`invoices/${row.id}/print`).expect(200);
-    expect(printed.body).toMatchObject({
-      remainingVnd: 0,
-      createdBy: null,
-      createdByName: null,
-      cancelledByName: null,
-    });
-    expect(printed.body.payments).toEqual([]);
+    expect(printed.headers["content-type"]).toContain("text/html");
+    expect(printed.text).toContain("<dt>Còn lại</dt><dd>0 ₫</dd>");
     expect(
       (await get(`invoices?reservationId=${r.id}`).expect(200)).body.items[0]
         .remainingVnd,
