@@ -72,7 +72,7 @@ export class BoardService {
       BoardStatus.options.map((status) => [status, 0]),
     ) as Record<BoardStatus, number> & { EMPTY: number };
     counters.EMPTY = 0;
-    const occupied = new Set<string>();
+    const occupied = new Map<string, BoardStatus>();
     const segments: BoardResponse["segments"] = [];
     const unassigned: BoardResponse["unassigned"] = [];
     for (const row of rows) {
@@ -89,8 +89,8 @@ export class BoardService {
         today,
       );
       if (row.roomId && overlaps(row.arrivalAt, row.departureAt, current)) {
-        occupied.add(row.roomId);
-        counters[status]++;
+        // Count each room once; on turnover days use the latest arrival.
+        occupied.set(row.roomId, status);
       }
       if (!overlaps(row.arrivalAt, row.departureAt, visible)) continue;
       const fallback =
@@ -122,7 +122,11 @@ export class BoardService {
     for (const room of rooms) {
       if (["OUT_OF_ORDER", "REPAIR", "LOCKED"].includes(room.hkStatus))
         counters.LOCK++;
-      if (!occupied.has(room.id)) counters.EMPTY++;
+      else {
+        const status = occupied.get(room.id);
+        if (status) counters[status]++;
+        else counters.EMPTY++;
+      }
     }
     return BoardResponse.parse({
       ...query,

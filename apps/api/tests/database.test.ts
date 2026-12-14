@@ -1,4 +1,4 @@
-﻿import "dotenv/config";
+import "dotenv/config";
 import { Pool } from "pg";
 import { verify } from "argon2";
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -16,7 +16,7 @@ import {
   Gender as DbGender,
   IdDocType as DbId,
 } from "@prisma/client";
-import { createDatabase } from "../src/database";
+import { createDatabase, databasePoolConfig } from "../src/database";
 import { seed, seedPassword } from "../prisma/seed";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -28,7 +28,7 @@ const target = new URL(url);
 if (target.pathname !== "/tpn_test")
   throw new Error("Tests may reset only a separate tpn_test database");
 const db = createDatabase(url);
-const pool = new Pool({ connectionString: url });
+const pool = new Pool(databasePoolConfig(url));
 let reservationId: string;
 let roomId: string;
 let otherRoomId: string;
@@ -139,7 +139,7 @@ describe("seed and schema", () => {
       numeric_precision: number;
       numeric_scale: number;
     }>(
-      "SELECT column_name, data_type, numeric_precision, numeric_scale FROM information_schema.columns WHERE table_schema='public' AND (column_name LIKE '%vnd' OR column_name LIKE '%usd' OR column_name IN ('amount', 'refund_amount', 'discount_amount', 'exchange_rate'))",
+      "SELECT column_name, data_type, numeric_precision, numeric_scale FROM information_schema.columns WHERE table_schema=current_schema() AND (column_name LIKE '%vnd' OR column_name LIKE '%usd' OR column_name IN ('amount', 'refund_amount', 'discount_amount', 'exchange_rate'))",
     );
     expect(rows.length).toBeGreaterThan(15);
     for (const column of rows) {

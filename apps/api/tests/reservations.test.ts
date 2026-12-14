@@ -191,6 +191,34 @@ describe("reservation HTTP API", () => {
       expect(body.paths[`/api/v1${path}`], path).toBeDefined();
     }
   });
+  it("stores the actual UTC instant for 14:00 Vietnam even with a non-UTC connection default", async () => {
+    const target = new URL(process.env.TEST_DATABASE_URL!);
+    target.searchParams.set("options", "-c timezone=Asia/Ho_Chi_Minh");
+    const probe = createDatabase(target.toString());
+    const reservation = await create();
+    const id = reservation.rooms[0]!.id;
+    try {
+      expect(reservation.rooms[0]!.arrivalAt).toBe("2040-01-01T14:00:00.000+07:00");
+      const [created] = await db.$queryRaw<{ utc: string; hotel: string }[]>`
+        SELECT to_char(arrival_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS utc,
+          to_char(arrival_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS') AS hotel
+        FROM reservation_room WHERE id = ${id}::uuid`;
+      expect(created).toEqual({ utc: "2040-01-01 07:00:00", hotel: "2040-01-01 14:00:00" });
+      await probe.reservationRoom.update({ where: { id }, data: { arrivalAt: new Date(at(1)) } });
+      const [raw] = await probe.$queryRaw<{ utc: string; hotel: string; zone: string }[]>`
+        SELECT to_char(arrival_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS utc,
+          to_char(arrival_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS') AS hotel,
+          current_setting('TimeZone') AS zone
+        FROM reservation_room WHERE id = ${id}::uuid`;
+      expect(raw).toEqual({ utc: "2040-01-01 07:00:00", hotel: "2040-01-01 14:00:00", zone: "UTC" });
+      const [instant] = await probe.$queryRaw<{ arrival_at: Date }[]>`
+        SELECT arrival_at FROM reservation_room WHERE id = ${id}::uuid`;
+      expect(instant!.arrival_at.toISOString()).toBe("2040-01-01T07:00:00.000Z");
+      console.info(`BE-11 raw booking: ${JSON.stringify(raw)}`);
+    } finally {
+      await probe.$disconnect();
+    }
+  });
   it("snapshots rack rates, guest profiles, header flags and hotel calendar nights", async () => {
     const reservation = await create(
       {
