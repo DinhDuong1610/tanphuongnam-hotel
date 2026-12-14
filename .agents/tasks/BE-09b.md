@@ -13,3 +13,6 @@
 
 ## Scope
 `apps/api/**` only. Do not leave temp DB dirs (e.g. `.test-pg`) in the worktree. Report `.agents/outbox/BE-09b.md`, written last.
+
+## Resume note (2026-12-14)
+A previous Codex run was killed (low RAM) mid-task. The worktree already contains its uncommitted edits (board.helpers/service, reports service/controller, fixtures, tests, docs). Review them, finish what is missing, delete `apps/api/.test-pg`, `.npm-cache`, `.prisma-cache` when done. Prefer the dev Postgres on port 5544 (Docker container `tpn-dev-postgres-1` is running) over a temporary cluster; run vitest with `--pool=forks --maxWorkers=1` to save memory.
