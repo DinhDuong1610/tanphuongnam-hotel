@@ -36,7 +36,7 @@ function ReportRoute(name: ReportName) {
     ApiOperation({
       summary: titles[name],
       description:
-        "Ngày khách sạn Asia/Ho_Chi_Minh; from/to bao gồm hai đầu (tối đa 367 ngày). Doanh thu theo đêm thực ở, giảm giá theo folio; không tính no-show. Công nợ là số dư hiện tại của booking giao kỳ, cần xác nhận. Công suất quá khứ dùng trạng thái khóa hiện tại (chưa có lịch sử khóa); ADR/RevPAR làm tròn xuống đồng, mẫu số 0 trả 0.",
+        "Ngày khách sạn Asia/Ho_Chi_Minh; from/to bao gồm hai đầu (tối đa 367 ngày). Doanh thu theo đêm thực ở, giảm giá theo folio; không tính no-show. Công nợ là số dư hiện tại của booking giao kỳ, cần xác nhận. Công suất quá khứ dùng trạng thái khóa hiện tại ở cả tử và mẫu (chưa có lịch sử khóa); ADR/RevPAR làm tròn xuống đồng, mẫu số 0 trả 0.",
     }),
     ...Object.entries(query.properties ?? {}).map(([field, schema]) =>
       ApiQuery({

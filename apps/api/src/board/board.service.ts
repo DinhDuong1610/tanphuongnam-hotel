@@ -2,14 +2,20 @@ import { Inject, Injectable } from "@nestjs/common";
 import { BoardResponse, BoardStatus, type BoardQuery } from "@tpn/contracts";
 import { PrismaService } from "../prisma.module";
 import { serializeDateTime, serializeHotelDate } from "../common/serialize";
-import { deriveBoardStatus, hotelWindow, overlaps } from "./board.helpers";
+import {
+  deriveBoardStatus,
+  effectiveDeparture,
+  hotelWindow,
+  overlaps,
+} from "./board.helpers";
 
 @Injectable()
 export class BoardService {
   constructor(@Inject(PrismaService) private readonly db: PrismaService) {}
 
   async board(query: BoardQuery): Promise<BoardResponse> {
-    const today = serializeHotelDate(new Date());
+    const now = new Date();
+    const today = serializeHotelDate(now);
     const visible = hotelWindow(query.from, query.days);
     const current = hotelWindow(today, 1);
     const range = (window: typeof visible) => ({
@@ -25,7 +31,11 @@ export class BoardService {
       this.db.reservationRoom.findMany({
         where: {
           status: { not: "CANCELLED" },
-          OR: [range(visible), range(current)],
+          OR: [
+            range(visible),
+            range(current),
+            { checkedInAt: { lte: now }, checkedOutAt: null },
+          ],
         },
         orderBy: [{ arrivalAt: "asc" }, { id: "asc" }],
         include: {
@@ -77,6 +87,16 @@ export class BoardService {
     const unassigned: BoardResponse["unassigned"] = [];
     for (const row of rows) {
       const reservation = row.reservation;
+      const departure = row.checkedOutAt
+        ? row.departureAt
+        : effectiveDeparture(row, now);
+      // At hotel midnight an overdue stay still occupies today's room, even
+      // though its effective end equals the half-open window's start.
+      const overdue =
+        row.checkedInAt && !row.checkedOutAt && row.departureAt <= now;
+      const inWindow = (window: typeof visible) =>
+        overlaps(row.arrivalAt, departure, window) ||
+        (overdue && window.start <= now && now < window.end);
       const status = deriveBoardStatus(
         {
           ...row,
@@ -88,11 +108,11 @@ export class BoardService {
         },
         today,
       );
-      if (row.roomId && overlaps(row.arrivalAt, row.departureAt, current)) {
+      if (row.roomId && inWindow(current)) {
         // Count each room once; on turnover days use the latest arrival.
         occupied.set(row.roomId, status);
       }
-      if (!overlaps(row.arrivalAt, row.departureAt, visible)) continue;
+      if (!inWindow(visible)) continue;
       const fallback =
         reservation.company?.name ?? reservation.bookerName ?? reservation.code;
       const segment = {
@@ -101,7 +121,7 @@ export class BoardService {
         reservationCode: reservation.code,
         kind: reservation.kind,
         arrivalAt: serializeDateTime(row.arrivalAt),
-        departureAt: serializeDateTime(row.departureAt),
+        departureAt: serializeDateTime(departure),
         status,
         label:
           reservation.kind === "GROUP"

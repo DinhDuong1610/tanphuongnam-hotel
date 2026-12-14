@@ -33,6 +33,21 @@ export function overlaps(
   return arrivalAt < window.end && departureAt > window.start;
 }
 
+/** Unclosed checked-in segments remain in-house through the request timestamp. */
+export function effectiveDeparture(
+  room: {
+    departureAt: Date;
+    checkedInAt: Date | null;
+    checkedOutAt: Date | null;
+  },
+  now: Date,
+) {
+  return (
+    room.checkedOutAt ??
+    (room.checkedInAt && room.departureAt < now ? now : room.departureAt)
+  );
+}
+
 export interface StatusInput {
   status: ReservationRoomStatus;
   arrivalAt: Date;
