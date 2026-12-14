@@ -10,12 +10,15 @@ import type {
   BoardResponse,
   CatalogResponse,
   ChangePasswordRequest,
+  CleanFloorResponse,
   Company,
   CreateGroupReservationRequest,
   CreateIndividualReservationRequest,
   Deposit,
   Folio,
+  HousekeepingBoardResponse,
   Invoice,
+  InvoicePrintQuery,
   LoginRequest,
   PaymentTransfer,
   PaymentVoucher,
@@ -28,6 +31,7 @@ import type { z } from 'zod';
 import { isApiClientError } from './client';
 import {
   type AvailabilityData,
+  type BulkHkStatusInput,
   type ContactData,
   type CreateCompanyInput,
   type CreateContactInput,
@@ -41,7 +45,8 @@ import {
   type DepositSearchQueryInput,
   type FinanceCancelInput,
   type GuestSearchData,
-  type InvoicePrintQueryOptions,
+  type HkStatusUpdateData,
+  type HousekeepingBoardQueryInput,
   type InvoiceSearchData,
   type InvoiceSearchQueryInput,
   type MoveRoomInput,
@@ -51,6 +56,7 @@ import {
   type RefundDepositInput,
   type ReservationSearchData,
   type ReservationSearchQueryInput,
+  type SetHkStatusInput,
   type StayBulkData,
   type StayListData,
   type StayListQueryInput,
@@ -68,6 +74,7 @@ import {
   depositsApi,
   folioApi,
   guestsApi,
+  housekeepingApi,
   invoicesApi,
   paymentTransfersApi,
   paymentVouchersApi,
@@ -112,11 +119,20 @@ function invalidateReservationScopes(
   void queryClient.invalidateQueries({ queryKey: ['reservations', 'search'] });
   void queryClient.invalidateQueries({ queryKey: ['stays'] });
   void queryClient.invalidateQueries({ queryKey: ['frontdesk', 'board'] });
+  void queryClient.invalidateQueries({ queryKey: ['housekeeping'] });
   void queryClient.invalidateQueries({ queryKey: ['availability'] });
   void queryClient.invalidateQueries({ queryKey: ['finance'] });
   if (includeCatalog) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.catalog });
   }
+}
+
+function invalidateHousekeepingScopes(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: ['housekeeping'] });
+  void queryClient.invalidateQueries({ queryKey: ['frontdesk', 'board'] });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.catalog });
+  void queryClient.invalidateQueries({ queryKey: ['availability'] });
+  void queryClient.invalidateQueries({ queryKey: ['stays'] });
 }
 
 function invalidateFinanceScopes(
@@ -711,7 +727,7 @@ export function useInvoice(id: string, options?: { enabled?: boolean }) {
 
 export function useInvoicePrintHtml(
   id: string,
-  printOptions: InvoicePrintQueryOptions = {},
+  printOptions: InvoicePrintQuery = {},
   options?: { enabled?: boolean },
 ) {
   const mswReady = useMswReady();
@@ -889,5 +905,53 @@ export function useDebts(params: DebtQueryInput = {}, options?: { enabled?: bool
     queryFn: ({ signal }) => debtsApi.list(params, signal),
     enabled: mswReady && (options?.enabled ?? true),
     staleTime: 15_000,
+  });
+}
+
+export function useHousekeepingBoard(
+  params: HousekeepingBoardQueryInput = {},
+  options?: { enabled?: boolean; refetchInterval?: number | false },
+) {
+  const mswReady = useMswReady();
+
+  return useQuery<HousekeepingBoardResponse>({
+    queryKey: queryKeys.housekeepingBoard(params as Record<string, unknown>),
+    queryFn: ({ signal }) => housekeepingApi.board(params, signal),
+    enabled: mswReady && (options?.enabled ?? true),
+    staleTime: 10_000,
+    refetchInterval: options?.refetchInterval ?? 20_000,
+  });
+}
+
+export function useSetRoomHkStatus() {
+  const queryClient = useQueryClient();
+
+  return useMutation<HkStatusUpdateData, Error, { roomId: string; input: SetHkStatusInput }>({
+    mutationFn: ({ roomId, input }) => housekeepingApi.setRoomStatus(roomId, input),
+    onSuccess: () => {
+      invalidateHousekeepingScopes(queryClient);
+    },
+  });
+}
+
+export function useBulkSetHkStatus() {
+  const queryClient = useQueryClient();
+
+  return useMutation<HkStatusUpdateData, Error, BulkHkStatusInput>({
+    mutationFn: (input) => housekeepingApi.bulkSetStatus(input),
+    onSuccess: () => {
+      invalidateHousekeepingScopes(queryClient);
+    },
+  });
+}
+
+export function useCleanFloor() {
+  const queryClient = useQueryClient();
+
+  return useMutation<CleanFloorResponse, Error, number>({
+    mutationFn: (floor) => housekeepingApi.cleanFloor(floor),
+    onSuccess: () => {
+      invalidateHousekeepingScopes(queryClient);
+    },
   });
 }

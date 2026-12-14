@@ -121,6 +121,8 @@ function EditRoomDialogInner({
   const [formError, setFormError] = React.useState<string | null>(null);
 
   const isInHouse = slot.status === 'IN_HOUSE';
+  const roomClassChanged = roomClassId !== slot.roomClassId;
+  const assignedClassChangeBlocked = !isInHouse && Boolean(slot.roomId) && roomClassChanged;
   const controlsDisabled = isInHouse || updateRoomMutation.isPending;
 
   const arrivalIso = React.useMemo(
@@ -135,7 +137,6 @@ function EditRoomDialogInner({
     arrivalIso && departureIso && Date.parse(departureIso) > Date.parse(arrivalIso),
   );
 
-  const roomClassChanged = roomClassId !== slot.roomClassId;
   const priceType = React.useMemo(
     () => catalog.priceTypes.find((pt) => pt.id === slot.priceTypeId),
     [catalog.priceTypes, slot.priceTypeId],
@@ -217,7 +218,7 @@ function EditRoomDialogInner({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isInHouse) return;
+    if (isInHouse || assignedClassChangeBlocked) return;
 
     if (!arrivalIso || !departureIso || !intervalValid) {
       setFormError(t('invalidIntervalError'));
@@ -526,7 +527,7 @@ function EditRoomDialogInner({
           <Button
             type="submit"
             variant="primary"
-            disabled={controlsDisabled}
+            disabled={controlsDisabled || assignedClassChangeBlocked}
             loading={updateRoomMutation.isPending}
             data-testid="edit-room-submit"
           >

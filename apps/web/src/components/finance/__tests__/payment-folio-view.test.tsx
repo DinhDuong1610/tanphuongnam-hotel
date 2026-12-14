@@ -65,6 +65,7 @@ describe('PaymentFolioView (FE-07)', () => {
     await user.click(screen.getByTestId('print-last-invoice-btn'));
     const printDialog = await screen.findByTestId('invoice-print-dialog');
     const printFrame = await within(printDialog).findByTestId('invoice-print-iframe');
+    expect(printFrame.getAttribute('sandbox')).toBe('allow-same-origin allow-modals');
     expect(printFrame.getAttribute('srcdoc')).toContain(createdCode);
 
     // Toggle hidePrice flag dynamically -> re-fetches HTML with hidePrice=true
@@ -229,5 +230,17 @@ describe('PaymentFolioView (FE-07)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('folio-remaining-total')).toHaveTextContent('3.370.000 ₫');
     });
+
+    // Non-text/html print response triggers Content-Type error alert + fallback
+    server.use(
+      http.get(/\/api\/v1\/invoices\/[^/]+\/print(?:\?.*)?$/, () =>
+        HttpResponse.json({ unexpected: true }, { status: 200 }),
+      ),
+    );
+    await user.click(screen.getByTestId('print-last-invoice-btn'));
+    expect(
+      await screen.findByTestId('invoice-print-error', {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('invoice-print-iframe')).not.toBeInTheDocument();
   }, 25_000);
 });

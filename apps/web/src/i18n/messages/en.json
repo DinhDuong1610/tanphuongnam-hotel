@@ -746,7 +746,7 @@
         "title": "Edit room stay",
         "description": "Adjust arrival/departure dates, room class, and occupancy before check-in.",
         "inHouseHint": "In-house guests cannot modify stay dates, room class, or occupancy — use Move room / Change rate from date X.",
-        "classChangeWarning": "Room {room} ({oldClass}) is currently assigned. Changing the room class cannot keep the assigned room — keep the current class or adjust assignment afterward.",
+        "classChangeWarning": "Room {room} ({oldClass}) is currently assigned. Move room or unassign first before changing the room class.",
         "arrivalDateLabel": "Arrival date",
         "arrivalTimeLabel": "Arrival time",
         "departureDateLabel": "Departure date",
@@ -940,6 +940,7 @@
     "CONFLICT": "The request conflicts with existing room or booking state.",
     "MOVE_CONFLICT": "Cannot move room because the target room is currently occupied or has a schedule conflict.",
     "INVOICE_CONFLICT": "One or more selected room nights or transfers have already been invoiced. Latest folio data has been reloaded.",
+    "HOUSEKEEPING_CONFLICT": "Cannot mark rooms as locked, repair, or out of order while active stays or upcoming bookings exist.",
     "BUSINESS_RULE": "Action does not satisfy business rules.",
     "VALIDATION_ERROR": "Submitted input is invalid.",
     "UNAUTHENTICATED": "Your session has expired. Please sign in again.",
@@ -1492,6 +1493,95 @@
       "receiverLabel": "Payee / Receiver",
       "voucherReasonLabel": "Payment Reason",
       "voucherAmountLabel": "Voucher Amount"
+    }
+  },
+  "housekeeping": {
+    "autoRefreshLabel": "Auto-refresh 20s",
+    "lastSyncAt": "Synced: {time}",
+    "refreshBtn": "Refresh",
+    "boardDate": "Hotel date: {date}",
+    "filters": {
+      "allStatuses": "All",
+      "floorLabel": "Floor",
+      "allFloors": "All floors",
+      "floorName": "Floor {floor}",
+      "virtualFloorName": "Floor 0 · Virtual",
+      "occupancyLabel": "Occupancy",
+      "allOccupancies": "All occupancies",
+      "clearFilters": "Clear filters",
+      "matchingSummary": "Showing {shown}/{total} rooms"
+    },
+    "statuses": {
+      "CLEAN": "Clean",
+      "DIRTY": "Dirty",
+      "CLEANING": "Cleaning",
+      "OUT_OF_ORDER": "Out of order",
+      "REPAIR": "Repair",
+      "LOCKED": "Locked"
+    },
+    "occupancy": {
+      "VACANT": "Vacant",
+      "IN_HOUSE": "In house",
+      "ARRIVAL": "Arrival",
+      "DEPARTURE": "Departure"
+    },
+    "floor": {
+      "roomsCount": "{count} rooms",
+      "cleanableCount": "{count} to clean",
+      "lockedCount": "{count} out of service",
+      "selectAll": "Select floor",
+      "unselectAll": "Unselect floor",
+      "cleanFloorBtn": "Clean floor ({count})",
+      "cleanFloorDoneToast": "Marked {count} room(s) clean on floor {floor}.",
+      "cleanFloorZeroToast": "No dirty or cleaning rooms on floor {floor}."
+    },
+    "card": {
+      "selectRoom": "Select room {room}",
+      "virtualBadge": "Virtual",
+      "guestLabel": "Guest",
+      "noGuest": "No guest",
+      "noteLabel": "Note",
+      "updatedByAt": "{user} · {time}",
+      "neverUpdated": "Never updated",
+      "quickCleanBtn": "Mark Clean",
+      "changeStatusBtn": "Change status",
+      "quickCleanSuccess": "Room {room} marked Clean."
+    },
+    "bulk": {
+      "selectedCount": "{count} room(s) selected",
+      "statusLabel": "Target status",
+      "applyBtn": "Apply ({count})",
+      "clearBtn": "Clear",
+      "successToast": "Updated housekeeping status for {count} room(s)."
+    },
+    "dialog": {
+      "title": "Update housekeeping status — Room {room}",
+      "description": "Choose a new housekeeping status and optional note for room {room} ({roomClass}).",
+      "statusLabel": "Housekeeping status",
+      "noteLabel": "Housekeeping note (optional)",
+      "notePlaceholder": "e.g., Fresh linen done, AC check needed...",
+      "blockingWarning": "Per BR-07, Out of order / Repair / Locked rooms cannot be booked or assigned and are blocked if active or upcoming stays exist.",
+      "submitBtn": "Save status",
+      "successToast": "Updated room {room} to {status}."
+    },
+    "cleanFloorDialog": {
+      "title": "Confirm clean floor — {floorLabel}",
+      "description": "Only Dirty or Cleaning rooms on this floor will become Clean.",
+      "willChangeTitle": "{count} room(s) will become Clean:",
+      "noneWillChange": "No Dirty or Cleaning rooms on this floor.",
+      "untouchedTitle": "{count} Locked / Repair / Out of order room(s) stay untouched:",
+      "confirmBtn": "Clean {count} room(s)"
+    },
+    "conflict": {
+      "title": "Cannot lock or block room with active/upcoming stays",
+      "reservationsListLabel": "Conflicting active or upcoming bookings:",
+      "roomPrefix": "Room {room}",
+      "openReservation": "Open {code}"
+    },
+    "states": {
+      "errorTitle": "Failed to load housekeeping board",
+      "emptyTitle": "No rooms match filters",
+      "emptyDesc": "Try clearing the floor, housekeeping status, or occupancy filters to view all rooms."
     }
   }
 }

@@ -4,9 +4,11 @@ import {
   AvailabilityResponse,
   BoardQuery,
   BoardResponse,
+  BulkHkStatusRequest,
   CancelRequest,
   CatalogResponse,
   ChangePasswordRequest,
+  CleanFloorResponse,
   Company,
   Contact,
   CreateCompanyRequest,
@@ -26,7 +28,10 @@ import {
   Folio,
   FolioQuery,
   GuestSearchResponse,
+  HousekeepingBoardQuery,
+  HousekeepingBoardResponse,
   Invoice,
+  InvoicePrintQuery,
   InvoiceSearchQuery,
   InvoiceSearchResponse,
   IsoDate,
@@ -44,6 +49,7 @@ import {
   ReservationSearchResponse,
   RoomClass,
   SessionResponse,
+  SetHkStatusRequest,
   StayBulkResponse,
   StayListQuery,
   StayListResponse,
@@ -65,6 +71,8 @@ import {
 
 const EmptyResponse = z.void();
 const RoomClassListResponse = z.array(RoomClass);
+const HkStatusUpdateResponse = CleanFloorResponse.omit({ floor: true });
+const FloorParamSchema = z.coerce.number().int().min(0).max(999);
 
 export type AvailabilityQueryInput = z.input<typeof AvailabilityQuery>;
 export type AvailabilityData = z.infer<typeof AvailabilityResponse>;
@@ -111,6 +119,11 @@ export type StayBulkData = z.infer<typeof StayBulkResponse>;
 export type StayListQueryInput = z.input<typeof StayListQuery>;
 export type StayRowData = z.infer<typeof StayRow>;
 export type StayListData = z.infer<typeof StayListResponse>;
+export type HousekeepingBoardQueryInput = z.input<typeof HousekeepingBoardQuery>;
+export type HousekeepingRoomData = HousekeepingBoardResponse['rooms'][number];
+export type SetHkStatusInput = z.input<typeof SetHkStatusRequest>;
+export type BulkHkStatusInput = z.input<typeof BulkHkStatusRequest>;
+export type HkStatusUpdateData = z.infer<typeof HkStatusUpdateResponse>;
 
 export const PriceQuoteParamsSchema = z.object({
   roomClassId: Uuid,
@@ -550,13 +563,6 @@ export type UpdatePaymentVoucherInput = z.input<typeof UpdatePaymentVoucher>;
 export type FinanceCancelInput = z.input<typeof FinanceCancel>;
 export type DebtQueryInput = z.input<typeof DebtQuery>;
 export type DebtData = z.infer<typeof DebtResponse>;
-export type InvoicePrintCurrencyOption = 'VND' | 'USD' | 'BOTH';
-export interface InvoicePrintQueryOptions {
-  hidePrice?: boolean;
-  groupByPrice?: boolean;
-  currency?: InvoicePrintCurrencyOption;
-  combined?: boolean;
-}
 
 async function fetchPrintHtmlDocument(url: string, signal?: AbortSignal): Promise<string> {
   let response: Response;
@@ -583,6 +589,14 @@ async function fetchPrintHtmlDocument(url: string, signal?: AbortSignal): Promis
     throw new ApiClientError(response.status, {
       code: mapHttpStatusToErrorCode(response.status),
       message: 'Không tải được bản in từ máy chủ.',
+    });
+  }
+
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.toLowerCase().includes('text/html')) {
+    throw new ApiClientError(response.status, {
+      code: 'INVALID_RESPONSE',
+      message: 'Máy chủ không trả về định dạng bản in HTML (text/html).',
     });
   }
 
@@ -708,7 +722,7 @@ export const invoicesApi = {
     });
   },
 
-  printHtmlUrl(id: string, options: InvoicePrintQueryOptions = {}): string {
+  printHtmlUrl(id: string, options: InvoicePrintQuery = {}): string {
     const validId = Uuid.parse(id);
     const search = new URLSearchParams();
     if (options.hidePrice !== undefined) {
@@ -729,7 +743,7 @@ export const invoicesApi = {
 
   fetchPrintHtml(
     id: string,
-    options: InvoicePrintQueryOptions = {},
+    options: InvoicePrintQuery = {},
     signal?: AbortSignal,
   ): Promise<string> {
     return fetchPrintHtmlDocument(invoicesApi.printHtmlUrl(id, options), signal);
@@ -838,6 +852,49 @@ export const debtsApi = {
       method: 'GET',
       responseSchema: DebtResponse,
       signal,
+    });
+  },
+};
+
+export const housekeepingApi = {
+  board(
+    params: HousekeepingBoardQueryInput = {},
+    signal?: AbortSignal,
+  ): Promise<HousekeepingBoardResponse> {
+    const validated = HousekeepingBoardQuery.parse(params);
+    const search = buildQuerySearchParams(validated);
+    const suffix = search.toString() ? `?${search.toString()}` : '';
+    return apiRequest(`/housekeeping/board${suffix}`, {
+      method: 'GET',
+      responseSchema: HousekeepingBoardResponse,
+      signal,
+    });
+  },
+
+  setRoomStatus(id: string, input: SetHkStatusInput): Promise<HkStatusUpdateData> {
+    const validId = Uuid.parse(id);
+    return apiRequest(`/rooms/${validId}/hk-status`, {
+      method: 'POST',
+      body: input,
+      bodySchema: SetHkStatusRequest,
+      responseSchema: HkStatusUpdateResponse,
+    });
+  },
+
+  bulkSetStatus(input: BulkHkStatusInput): Promise<HkStatusUpdateData> {
+    return apiRequest('/rooms/hk-status', {
+      method: 'POST',
+      body: input,
+      bodySchema: BulkHkStatusRequest,
+      responseSchema: HkStatusUpdateResponse,
+    });
+  },
+
+  cleanFloor(floor: number): Promise<CleanFloorResponse> {
+    const validFloor = FloorParamSchema.parse(floor);
+    return apiRequest(`/floors/${validFloor}/clean`, {
+      method: 'POST',
+      responseSchema: CleanFloorResponse,
     });
   },
 };

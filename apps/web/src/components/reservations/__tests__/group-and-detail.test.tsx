@@ -246,16 +246,19 @@ describe('GroupReservationForm & ReservationDetailView (FE-05)', () => {
       expect(within(dialog).getByTestId('edit-room-new-total')).toHaveTextContent('5.160.000 ₫');
     });
 
-    // Selecting different room class on an assigned room triggers warning banner, then revert back to SUIKIN
+    // Selecting different room class on an assigned room triggers warning banner with hint and blocks Save, then revert back to SUIKIN
     const suikinId = mockCatalog.roomClasses.find((rc) => rc.code === 'SUIKIN')!.id;
     const kindbId = mockCatalog.roomClasses.find((rc) => rc.code === 'KINDB')!.id;
     await user.click(within(dialog).getByRole('combobox', { name: /Hạng phòng/ }));
     await user.click(screen.getByRole('option', { name: /KINDB/ }));
-    expect(await within(dialog).findByTestId('edit-room-class-warning')).toBeInTheDocument();
+    const classWarning = await within(dialog).findByTestId('edit-room-class-warning');
+    expect(classWarning).toHaveTextContent('Chuyển phòng hoặc bỏ gán trước');
+    expect(within(dialog).getByTestId('edit-room-submit')).toBeDisabled();
     expect(kindbId).not.toBe(suikinId);
 
     await user.click(within(dialog).getByRole('combobox', { name: /Hạng phòng/ }));
     await user.click(screen.getByRole('option', { name: /SUIKIN/ }));
+    expect(within(dialog).getByTestId('edit-room-submit')).toBeEnabled();
 
     // Simulate 409 ROOM_OVERLAP once -> displays formatted conflict message
     server.use(

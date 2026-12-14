@@ -118,6 +118,17 @@ test.describe('Edit stays, single-request /stays feed & IN_HOUSE lock (FE-06b, M
     await depDateInput.fill(addDaysHotelDisplay(4));
     await expect(editDialog.getByTestId('edit-room-new-total')).toContainText('5.160.000 ₫');
 
+    // Assigned room class change blocks Save with hint, then revert back to SUIKIN
+    await editDialog.getByRole('combobox', { name: /Hạng phòng/ }).click();
+    await page.getByRole('option', { name: /KINDB/ }).click();
+    await expect(editDialog.getByTestId('edit-room-class-warning')).toContainText(
+      'Chuyển phòng hoặc bỏ gán trước',
+    );
+    await expect(editDialog.getByTestId('edit-room-submit')).toBeDisabled();
+    await editDialog.getByRole('combobox', { name: /Hạng phòng/ }).click();
+    await page.getByRole('option', { name: /SUIKIN/ }).click();
+    await expect(editDialog.getByTestId('edit-room-submit')).toBeEnabled();
+
     await page.screenshot({
       path: path.join(screenshotOutDir, 'edit-room-desktop.png'),
       fullPage: true,
@@ -156,7 +167,9 @@ test.describe('Edit stays, single-request /stays feed & IN_HOUSE lock (FE-06b, M
     await page.getByTestId('overview-registration-card-0').click();
     const regDialog = page.getByTestId('registration-card-print-dialog');
     await expect(regDialog).toBeVisible();
-    await expect(regDialog.getByTestId('registration-card-print-iframe')).toBeVisible();
+    const regIframe = regDialog.getByTestId('registration-card-print-iframe');
+    await expect(regIframe).toBeVisible();
+    await expect(regIframe).toHaveAttribute('sandbox', 'allow-same-origin allow-modals');
     await expect(
       regDialog.frameLocator('[data-testid="registration-card-print-iframe"]').locator('body'),
     ).toContainText('W032101');
