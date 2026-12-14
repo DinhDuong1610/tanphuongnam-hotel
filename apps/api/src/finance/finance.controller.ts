@@ -150,7 +150,7 @@ export class FinanceController {
   @ApiCreatedResponse({ schema: schema(Invoice) })
   @ApiOperation({
     description:
-      "totalVnd = sum(lines) − applied deposits exactly. Payments may exceed total; the excess is guest credit. Print returns data and flags for the client print view.",
+      "totalVnd = sum(lines) − applied deposits exactly. Payments may exceed total; the excess is guest credit. Print returns server-rendered A4 HTML.",
   })
   invoice(
     @Body(pipe(CreateInvoice)) body: CreateInvoice,
@@ -177,12 +177,6 @@ export class FinanceController {
     @Query(pipe(InvoiceSearchQuery)) q: z.infer<typeof InvoiceSearchQuery>,
   ) {
     return this.service.invoices(q);
-  }
-  @Get("invoices/:id/print")
-  @idDocs()
-  @ApiOkResponse({ schema: schema(Invoice) })
-  print(@Param("id", pipe(Uuid)) id: string) {
-    return this.service.print(id);
   }
   @Post("payment-transfers")
   @ApiBody({ schema: schema(CreatePaymentTransfer) })
