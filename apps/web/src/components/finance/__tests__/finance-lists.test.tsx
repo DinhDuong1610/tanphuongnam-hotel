@@ -63,9 +63,10 @@ describe('Finance List Screens (FE-07)', () => {
     expect(printButtons.length).toBeGreaterThanOrEqual(1);
     const depCode = printButtons[0]!.getAttribute('data-testid')!.replace('deposit-print-', '');
 
-    // Print deposit sheet
+    // Print deposit slip (server A4 HTML iframe)
     await user.click(printButtons[0]!);
-    expect(await screen.findByTestId('deposit-print-sheet')).toHaveTextContent(depCode);
+    const depFrame = await screen.findByTestId('deposit-print-iframe');
+    expect(depFrame.getAttribute('srcdoc')).toContain(depCode);
     await user.click(screen.getByTestId('deposit-print-dialog-close'));
 
     // Partial refund 300,000 VND -> available drops to 700,000 VND
@@ -130,9 +131,10 @@ describe('Finance List Screens (FE-07)', () => {
       expect(screen.getAllByTestId(/^invoice-print-/).length).toBe(1);
     });
 
-    // Open Print modal
+    // Open Print modal (GET /invoices/:id + GET /invoices/:id/print HTML)
     await user.click(screen.getByTestId(`invoice-print-${invCode}`));
-    expect(await screen.findByTestId('invoice-print-sheet')).toHaveTextContent(invCode);
+    const invFrame = await screen.findByTestId('invoice-print-iframe');
+    expect(invFrame.getAttribute('srcdoc')).toContain(invCode);
   }, 20_000);
 
   it('VouchersView renders 21 reasons, supports create, edit, print, and soft-delete filter', async () => {
@@ -170,9 +172,10 @@ describe('Finance List Screens (FE-07)', () => {
     });
     expect(await screen.findByText('Công ty Nước ĐN (Đã sửa)')).toBeInTheDocument();
 
-    // Print voucher
+    // Print voucher (server A4 HTML iframe)
     await user.click(screen.getByTestId('voucher-print-002670'));
-    expect(await screen.findByTestId('voucher-print-sheet')).toHaveTextContent('002670');
+    const voucherFrame = await screen.findByTestId('voucher-print-iframe');
+    expect(voucherFrame.getAttribute('srcdoc')).toContain('002670');
     await user.click(screen.getByTestId('voucher-print-dialog-close'));
 
     // Soft-delete voucher 002670 and verify under deleted=true filter

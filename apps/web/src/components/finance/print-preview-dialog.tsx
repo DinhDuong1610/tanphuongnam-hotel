@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@tpn/ui';
-import { Printer } from 'lucide-react';
+import { ExternalLink, Printer } from 'lucide-react';
 
 export interface PrintPreviewDialogProps {
   open: boolean;
@@ -22,6 +22,9 @@ export interface PrintPreviewDialogProps {
   toolbar?: React.ReactNode;
   children: React.ReactNode;
   testId?: string;
+  serverHtml?: string | null;
+  serverHtmlUrl?: string | null;
+  iframeTestId?: string;
 }
 
 export function PrintPreviewDialog({
@@ -32,9 +35,13 @@ export function PrintPreviewDialog({
   toolbar,
   children,
   testId = 'print-preview-dialog',
+  serverHtml = null,
+  serverHtmlUrl = null,
+  iframeTestId,
 }: PrintPreviewDialogProps) {
   const t = useTranslations('finance.common');
   const tCommon = useTranslations('common');
+  const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
 
   React.useEffect(() => {
     if (!open || typeof document === 'undefined') return;
@@ -43,6 +50,28 @@ export function PrintPreviewDialog({
       document.body.removeAttribute('data-tpn-print-active');
     };
   }, [open]);
+
+  const handleOpenNewTab = () => {
+    if (typeof window === 'undefined') return;
+    if (serverHtml) {
+      const blobUrl = URL.createObjectURL(new Blob([serverHtml], { type: 'text/html;charset=utf-8' }));
+      window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+      return;
+    }
+    if (serverHtmlUrl) {
+      window.open(serverHtmlUrl, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  const handlePrint = () => {
+    if (serverHtml && iframeRef.current?.contentWindow) {
+      iframeRef.current.contentWindow.focus();
+      iframeRef.current.contentWindow.print();
+      return;
+    }
+    window.print();
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -71,9 +100,19 @@ export function PrintPreviewDialog({
           data-tpn-print-body="true"
           className="bg-slate-100/70 p-4 sm:p-6 print:bg-white print:p-0"
         >
-          <div className="tpn-print-sheet mx-auto max-w-[210mm] rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-white p-6 text-slate-900 shadow-[var(--shadow-sm)] sm:p-8">
-            {children}
-          </div>
+          {serverHtml ? (
+            <iframe
+              ref={iframeRef}
+              title={title}
+              srcDoc={serverHtml}
+              data-testid={iframeTestId}
+              className="mx-auto block h-[68vh] min-h-[480px] w-full max-w-[210mm] rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-white shadow-[var(--shadow-sm)]"
+            />
+          ) : (
+            <div className="tpn-print-sheet mx-auto max-w-[210mm] rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-white p-6 text-slate-900 shadow-[var(--shadow-sm)] sm:p-8">
+              {children}
+            </div>
+          )}
         </DialogBody>
 
         <DialogFooter data-print-hidden="true">
@@ -85,10 +124,21 @@ export function PrintPreviewDialog({
           >
             {tCommon('close')}
           </Button>
+          {serverHtml || serverHtmlUrl ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleOpenNewTab}
+              leftIcon={<ExternalLink className="h-4 w-4" aria-hidden="true" />}
+              data-testid={`${testId}-newtab-btn`}
+            >
+              {t('openNewTab')}
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="primary"
-            onClick={() => window.print()}
+            onClick={handlePrint}
             leftIcon={<Printer className="h-4 w-4" aria-hidden="true" />}
             data-testid={`${testId}-print-btn`}
           >

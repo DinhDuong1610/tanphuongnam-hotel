@@ -3,7 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOARD_STATUS_META, TooltipProvider } from '@tpn/ui';
 import { FrontdeskBoard } from '@/components/frontdesk/frontdesk-board';
 import { BOARD_LEGEND_ORDER } from '@/components/frontdesk/board-layout';
@@ -11,7 +11,7 @@ import { LocaleProvider } from '@/i18n/locale-provider';
 import { createAppQueryClient } from '@/lib/api';
 import { buildMockBoardResponse } from '@/mocks/data/board';
 import { server } from '@/mocks/node';
-import { setActiveMockUser } from '@/mocks/state';
+import { resetMockState } from '@/mocks/state';
 
 const mockPush = vi.fn();
 
@@ -42,9 +42,11 @@ function renderFrontdeskBoard(options?: {
 
 describe('FrontdeskBoard component', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-13T10:00:00+07:00'));
     mockPush.mockReset();
     window.localStorage.clear();
-    setActiveMockUser('minh');
+    resetMockState({ authenticatedAs: 'minh' });
     server.use(
       http.get(/\/api\/v1\/frontdesk\/board(?:\?.*)?$/, ({ request }) => {
         const url = new URL(request.url);
@@ -55,6 +57,10 @@ describe('FrontdeskBoard component', () => {
         );
       }),
     );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('renders 44 room rows, day headers, all 12 legend counters, and BOARD_STATUS_META colors', async () => {

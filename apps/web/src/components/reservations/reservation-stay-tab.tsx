@@ -31,6 +31,8 @@ import {
   Ban,
   LogIn,
   LogOut,
+  Pencil,
+  Printer,
   RotateCcw,
   UserX,
 } from 'lucide-react';
@@ -62,6 +64,8 @@ import {
   StayRestoreConfirmDialog,
   type StayRestoreMode,
 } from '@/components/stays/stay-restore-confirm-dialog';
+import { EditRoomDialog } from './edit-room-dialog';
+import { RegistrationCardPrintDialog } from './registration-card-print-dialog';
 import { getRoomStatusBadgeVariant } from './reservation-detail-helpers';
 
 export interface ReservationStayTabProps {
@@ -92,6 +96,8 @@ export function ReservationStayTab({
   const bulkCheckOutsMutation = useBulkCheckOuts(reservation.id);
 
   const [stayError, setStayError] = React.useState<StayErrorBannerModel | null>(null);
+  const [editRoomSlot, setEditRoomSlot] = React.useState<ReservationRoom | null>(null);
+  const [regCardSlot, setRegCardSlot] = React.useState<ReservationRoom | null>(null);
   const [moveTargetSlot, setMoveTargetSlot] = React.useState<ReservationRoom | null>(null);
   const [repriceSlot, setRepriceSlot] = React.useState<ReservationRoom | null>(null);
 
@@ -501,11 +507,37 @@ export function ReservationStayTab({
                         type="button"
                         size="sm"
                         variant="outline"
+                        onClick={() => setEditRoomSlot(slot)}
+                        leftIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
+                        data-testid={`room-edit-${idx}`}
+                      >
+                        {t('actions.editRoom')}
+                      </Button>
+                    ) : null}
+
+                    {isTentative || isConfirmed || isInHouse ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
                         onClick={() => setRepriceSlot(slot)}
                         leftIcon={<BadgeDollarSign className="h-3.5 w-3.5" aria-hidden="true" />}
                         data-testid={`room-reprice-${idx}`}
                       >
                         {t('actions.editPriceFromDate')}
+                      </Button>
+                    ) : null}
+
+                    {slot.status !== 'CANCELLED' && slot.status !== 'NO_SHOW' ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setRegCardSlot(slot)}
+                        leftIcon={<Printer className="h-3.5 w-3.5" aria-hidden="true" />}
+                        data-testid={`room-registration-card-${idx}`}
+                      >
+                        {t('actions.registrationCard')}
                       </Button>
                     ) : null}
 
@@ -529,6 +561,21 @@ export function ReservationStayTab({
           </div>
         </CardContent>
       </Card>
+
+      <EditRoomDialog
+        open={Boolean(editRoomSlot)}
+        onOpenChange={(open) => !open && setEditRoomSlot(null)}
+        reservationId={reservation.id}
+        slot={editRoomSlot}
+        catalog={catalog}
+      />
+
+      <RegistrationCardPrintDialog
+        open={Boolean(regCardSlot)}
+        onOpenChange={(open) => !open && setRegCardSlot(null)}
+        reservationCode={reservation.code}
+        slot={regCardSlot}
+      />
 
       <MoveRoomDialog
         open={Boolean(moveTargetSlot)}

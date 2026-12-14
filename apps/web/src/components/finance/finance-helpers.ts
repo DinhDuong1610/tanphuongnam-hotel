@@ -8,6 +8,7 @@ import type {
   Reservation,
 } from '@tpn/contracts';
 import { formatDisplayDate, formatVnd } from '@tpn/ui';
+import { ApiClientError } from '@/lib/api/client';
 
 const USD_POSITIVE_RE = /^\d{1,10}(\.\d{1,2})?$/;
 
@@ -145,10 +146,15 @@ export function computeRoomNightEffectiveAmounts(
   }
 
   const requestedOffset = BigInt(room.transfersOutVnd) - discountAlreadyTransferred;
+  if (requestedOffset < zero) {
+    throw new ApiClientError(422, {
+      code: 'BUSINESS_RULE',
+      message: 'Hủy chuyển thanh toán hoặc hóa đơn trước khi lập lại.',
+    });
+  }
   const unbilled = allRoomLines.filter((l) => !l.invoiced);
   const gross = unbilled.reduce((acc, l) => acc + BigInt(l.amountVnd), zero);
-  const clampedOffset =
-    requestedOffset <= zero ? zero : requestedOffset > gross ? gross : requestedOffset;
+  const clampedOffset = requestedOffset > gross ? gross : requestedOffset;
 
   let accum = zero;
   let allocated = zero;

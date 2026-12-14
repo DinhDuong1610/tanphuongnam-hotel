@@ -315,18 +315,27 @@ function PaymentFolioWorkspace({
   );
 
   // Compute effective night amounts (with BigInt transfer offset) per room
-  const effectiveNightMap = React.useMemo(() => {
+  const effectiveNightResult = React.useMemo(() => {
     const map = new Map<string, { effectiveAmountVnd: number; transferDeductionVnd: number }>();
-    if (!folio) return map;
-    for (const room of folio.rooms) {
-      const roomLines = folio.lines.filter((l) => l.reservationRoomId === room.reservationRoomId);
-      const roomEff = computeRoomNightEffectiveAmounts(room, roomLines, paidInvoices);
-      for (const [nid, val] of roomEff.entries()) {
-        map.set(nid, val);
+    if (!folio) return { map, error: null as string | null };
+    try {
+      for (const room of folio.rooms) {
+        const roomLines = folio.lines.filter((l) => l.reservationRoomId === room.reservationRoomId);
+        const roomEff = computeRoomNightEffectiveAmounts(room, roomLines, paidInvoices);
+        for (const [nid, val] of roomEff.entries()) {
+          map.set(nid, val);
+        }
       }
+      return { map, error: null as string | null };
+    } catch (err) {
+      return {
+        map: new Map<string, { effectiveAmountVnd: number; transferDeductionVnd: number }>(),
+        error: formatApiErrorMessage(err, tErrors, { context: 'finance', locale }),
+      };
     }
-    return map;
-  }, [folio, paidInvoices]);
+  }, [folio, locale, paidInvoices, tErrors]);
+  const effectiveNightMap = effectiveNightResult.map;
+  const effectiveNightError = effectiveNightResult.error;
 
   const activeRoomIds = React.useMemo(() => {
     const set = new Set<string>();
@@ -621,11 +630,6 @@ function PaymentFolioWorkspace({
           });
         }
       }
-    }
-
-    if (paymentsTotalVnd < invoiceTotalVnd) {
-      setSubmitError(t('errorUnderpaid'));
-      return;
     }
 
     const groupedLines: Array<{ reservationRoomId: string; roomNightIds: string[] }> = [];
@@ -925,6 +929,17 @@ function PaymentFolioWorkspace({
                   </CardHeader>
 
                   <CardContent className="space-y-4">
+                    {effectiveNightError ? (
+                      <div
+                        role="alert"
+                        data-testid="folio-effective-offset-error"
+                        className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-[var(--color-danger-200)] bg-[var(--color-danger-50)] px-3 py-2 text-xs font-medium text-[var(--color-danger-700)]"
+                      >
+                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{effectiveNightError}</span>
+                      </div>
+                    ) : null}
+
                     {folio.rooms.map((room, rIdx) => {
                       const slot = reservation.rooms.find((r) => r.id === room.reservationRoomId);
                       if (!slot) return null;

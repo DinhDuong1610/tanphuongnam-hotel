@@ -92,21 +92,33 @@ function PaymentTransferDialogBody({
 
   const createTransfer = useCreatePaymentTransfer();
 
-  const transferableRooms = React.useMemo(() => {
-    return folio.rooms
+  const { transferableRooms, transferCalcError } = React.useMemo(() => {
+    let calcError: string | null = null;
+    const rooms = folio.rooms
       .map((fr) => {
         const slot = reservation.rooms.find((r) => r.id === fr.reservationRoomId);
         if (!slot || slot.status === 'CANCELLED' || slot.status === 'NO_SHOW') return null;
         const roomLines = folio.lines.filter((l) => l.reservationRoomId === fr.reservationRoomId);
-        const maxVnd = computeMaxTransferableVnd(fr, roomLines, paidInvoices);
-        return {
-          room: fr,
-          slot,
-          maxVnd,
-        };
+        try {
+          const maxVnd = computeMaxTransferableVnd(fr, roomLines, paidInvoices);
+          return {
+            room: fr,
+            slot,
+            maxVnd,
+          };
+        } catch (err) {
+          calcError ??= formatApiErrorMessage(err, tErrors, { context: 'finance', locale });
+          return {
+            room: fr,
+            slot,
+            maxVnd: 0,
+          };
+        }
       })
       .filter((item): item is NonNullable<typeof item> => Boolean(item));
-  }, [folio.lines, folio.rooms, paidInvoices, reservation.rooms]);
+
+    return { transferableRooms: rooms, transferCalcError: calcError };
+  }, [folio.lines, folio.rooms, locale, paidInvoices, reservation.rooms, tErrors]);
 
   const initialFrom =
     initialFromRoomId && transferableRooms.some((x) => x.room.reservationRoomId === initialFromRoomId)
@@ -199,14 +211,14 @@ function PaymentTransferDialogBody({
             <DialogDescription>{t('dialogDesc')}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-3">
-            {formError ? (
+            {formError || transferCalcError ? (
               <div
                 role="alert"
                 data-testid="transfer-dialog-error"
                 className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-[var(--color-danger-200)] bg-[var(--color-danger-50)] px-3 py-2 text-xs font-medium text-[var(--color-danger-700)]"
               >
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{formError}</span>
+                <span>{formError ?? transferCalcError}</span>
               </div>
             ) : null}
 

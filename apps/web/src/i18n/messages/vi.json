@@ -669,6 +669,9 @@
         "bulkCheckIn": "Check-in cả đoàn",
         "bulkCheckOut": "Check-out cả đoàn",
         "moveRoom": "Chuyển phòng",
+        "editRoom": "Sửa phòng",
+        "saveEditRoom": "Lưu thay đổi",
+        "registrationCard": "In phiếu đăng ký",
         "saveHeader": "Lưu thông tin chung",
         "savingHeader": "Đang lưu...",
         "saveGuests": "Lưu danh sách khách",
@@ -738,6 +741,36 @@
         "cancelReasonLabel": "Lý do hủy (tùy chọn)",
         "cancelReasonPlaceholder": "Khách báo hủy, thay đổi lịch trình...",
         "confirmCancel": "Xác nhận hủy"
+      },
+      "editRoom": {
+        "title": "Chỉnh sửa phòng đặt",
+        "description": "Điều chỉnh ngày giờ đến/đi, hạng phòng và số khách cho phòng đặt trước khi nhận phòng.",
+        "inHouseHint": "Khách đang ở không thể sửa ngày, hạng phòng hoặc số khách — dùng Chuyển phòng / Đổi giá từ ngày.",
+        "classChangeWarning": "Phòng này đang gán số phòng {room} ({oldClass}). Đổi hạng phòng không giữ được phòng cũ — hãy giữ nguyên hạng hoặc đổi sang phòng phù hợp sau.",
+        "arrivalDateLabel": "Ngày đến",
+        "arrivalTimeLabel": "Giờ đến",
+        "departureDateLabel": "Ngày đi",
+        "departureTimeLabel": "Giờ đi",
+        "roomClassLabel": "Hạng phòng",
+        "adultsLabel": "Người lớn",
+        "childrenLabel": "Trẻ em",
+        "breakfastLabel": "Ăn sáng",
+        "quoteTitle": "Tổng tiền phòng tạm tính",
+        "currentTotalLabel": "Tổng hiện tại",
+        "newTotalLabel": "Tổng mới sau giảm giá",
+        "deltaLabel": "Chênh lệch",
+        "nightsCount": "{count} đêm",
+        "discountAppliedHint": "Đã áp dụng giảm giá hiện có của phòng đặt.",
+        "quoteLoading": "Đang tính lại giá...",
+        "quoteError": "Không thể tính giá tự động cho khoảng ngày đã chọn.",
+        "invalidIntervalError": "Ngày giờ trả phòng phải sau ngày giờ nhận phòng.",
+        "invalidOccupancyError": "Số khách và suất ăn sáng phải là số nguyên không âm.",
+        "successToast": "Đã cập nhật thông tin phòng đặt."
+      },
+      "registrationCard": {
+        "title": "Phiếu đăng ký khách lưu trú — {code} ({room})",
+        "description": "Biểu mẫu A4 xuất từ GET /reservation-rooms/:rid/registration-card.",
+        "notFound": "Không tải được phiếu đăng ký khách lưu trú."
       },
       "header": {
         "infoTitle": "Thông tin chung đặt phòng",
@@ -1115,7 +1148,8 @@
       "customerSignature": "Khách hàng",
       "cashierSignature": "Thu ngân / Lễ tân",
       "receiverSignature": "Người nhận tiền",
-      "preparerSignature": "Người lập phiếu"
+      "preparerSignature": "Người lập phiếu",
+      "openNewTab": "Mở tab mới"
     },
     "folio": {
       "pageTitle": "Thanh toán / CO Bill — {code}",
@@ -1197,8 +1231,7 @@
       "errorSelectNightOrTransfer": "Vui lòng chọn ít nhất một đêm phòng hoặc khoản chuyển thanh toán.",
       "errorDepositExceedsTotal": "Tiền cọc đổi trừ vượt quá tổng tiền các dòng đã chọn.",
       "errorInvalidUsdPayment": "Số tiền thanh toán USD không hợp lệ.",
-      "errorInvalidExchangeRate": "Tỷ giá USD phải là số nguyên dương.",
-      "errorUnderpaid": "Tổng số tiền khách thanh toán chưa đủ tổng hóa đơn."
+      "errorInvalidExchangeRate": "Tỷ giá USD phải là số nguyên dương."
     },
     "transfer": {
       "openBtn": "Chuyển thanh toán",
@@ -1398,8 +1431,13 @@
     },
     "print": {
       "invoiceTitle": "Xem trước bản in hóa đơn — {code}",
-      "invoicePreviewDesc": "Bản in khổ A4 theo dữ liệu GET /invoices/:id/print (hỗ trợ bật/tắt tùy chọn in trước khi in).",
+      "invoicePreviewDesc": "Bản in khổ A4 từ GET /invoices/:id/print (chọn tùy chọn bên dưới trước khi in).",
+      "serverFallbackNotice": "Không tải được bản in HTML từ máy chủ — đang hiển thị bản xem trước dự phòng.",
       "optionsLabel": "Tùy chọn bản in",
+      "currencyLabel": "Hiển thị tiền tệ",
+      "currencyVndOnly": "Chỉ VNĐ",
+      "currencyUsdOnly": "Chỉ USD",
+      "currencyBoth": "Cả VND & USD",
       "flagHidePrice": "Ẩn đơn giá phòng",
       "flagGroupByPrice": "In nhóm theo giá",
       "flagMultiCurrency": "In nhiều loại tiền (VND/USD)",

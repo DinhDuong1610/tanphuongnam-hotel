@@ -1,54 +1,70 @@
+import {
+  MoveRoomRequest,
+  StayListQuery,
+  StayRoomUpdate,
+  StaySelection,
+} from '@tpn/contracts';
 import { describe, expect, it } from 'vitest';
 import enMessages from '@/i18n/messages/en.json';
 import viMessages from '@/i18n/messages/vi.json';
 import {
   ApiClientError,
-  MoveRoomRequestSchema,
-  StayRoomUpdateSchema,
-  StaySelectionSchema,
   formatApiErrorMessage,
   mapApiErrorToI18nKey,
   parseCheckOutDebtDetails,
   type KnownApiErrorKey,
 } from '@/lib/api';
 
-describe('Stay schemas and ApiError i18n mapping (FE-06)', () => {
-  it('validates mirrored BE-06 StaySelection, MoveRoomRequest, and StayRoomUpdate schemas', () => {
+describe('Stay schemas and ApiError i18n mapping (FE-06 / FE-06b)', () => {
+  it('validates canonical @tpn/contracts StaySelection, MoveRoomRequest, StayRoomUpdate, and StayListQuery schemas', () => {
     expect(
-      StaySelectionSchema.safeParse({
+      StaySelection.safeParse({
         reservationRoomIds: ['00000000-0101-4000-8000-000000000004'],
       }).success,
     ).toBe(true);
     expect(
-      StaySelectionSchema.safeParse({
+      StaySelection.safeParse({
         reservationId: '00000000-0201-4000-8000-000000000004',
         reservationRoomIds: ['00000000-0101-4000-8000-000000000004'],
       }).success,
     ).toBe(false);
 
     expect(
-      MoveRoomRequestSchema.parse({
+      MoveRoomRequest.parse({
         roomId: '00000000-0002-4000-8000-000000000001',
         reason: 'Guest requested quiet room',
       }),
     ).toMatchObject({ allowDifferentClass: false });
     expect(
-      MoveRoomRequestSchema.safeParse({
+      MoveRoomRequest.safeParse({
         roomId: '00000000-0002-4000-8000-000000000001',
         reason: '   ',
       }).success,
     ).toBe(false);
 
     expect(
-      StayRoomUpdateSchema.safeParse({
+      StayRoomUpdate.safeParse({
         priceFromDate: '2026-12-14',
         fixedPrice: true,
         priceVnd: 1_500_000,
       }).success,
     ).toBe(true);
     expect(
-      StayRoomUpdateSchema.safeParse({
+      StayRoomUpdate.safeParse({
         priceFromDate: '2026-02-30',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      StayListQuery.safeParse({
+        mode: 'arrivals',
+        date: '2026-12-14',
+      }).success,
+    ).toBe(true);
+    expect(
+      StayListQuery.safeParse({
+        mode: 'arrivals',
+        date: '2026-02-30',
       }).success,
     ).toBe(false);
   });

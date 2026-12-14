@@ -45,6 +45,7 @@ import {
 import { useAppLocale } from '@/i18n/locale-provider';
 import {
   type PaymentVoucherSearchQueryInput,
+  type UpdatePaymentVoucherInput,
   formatApiErrorMessage,
   isApiClientError,
   useCancelPaymentVoucher,
@@ -182,7 +183,7 @@ function VoucherFormBody({
     onBusyChange(true);
     try {
       if (editing) {
-        const patch: Record<string, unknown> = {};
+        const patch: UpdatePaymentVoucherInput = {};
         if (receiver.trim() !== editing.receiver) patch.receiver = receiver.trim();
         if ((address.trim() || null) !== editing.address && address.trim()) {
           patch.address = address.trim();

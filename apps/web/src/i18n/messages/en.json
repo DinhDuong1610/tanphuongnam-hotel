@@ -669,6 +669,9 @@
         "bulkCheckIn": "Check-in all rooms",
         "bulkCheckOut": "Check-out all rooms",
         "moveRoom": "Move room",
+        "editRoom": "Edit room",
+        "saveEditRoom": "Save changes",
+        "registrationCard": "Registration card",
         "saveHeader": "Save booking header",
         "savingHeader": "Saving...",
         "saveGuests": "Save room guests",
@@ -738,6 +741,36 @@
         "cancelReasonLabel": "Cancellation reason (optional)",
         "cancelReasonPlaceholder": "Guest requested cancellation, schedule change...",
         "confirmCancel": "Confirm cancellation"
+      },
+      "editRoom": {
+        "title": "Edit room stay",
+        "description": "Adjust arrival/departure dates, room class, and occupancy before check-in.",
+        "inHouseHint": "In-house guests cannot modify stay dates, room class, or occupancy — use Move room / Change rate from date X.",
+        "classChangeWarning": "Room {room} ({oldClass}) is currently assigned. Changing the room class cannot keep the assigned room — keep the current class or adjust assignment afterward.",
+        "arrivalDateLabel": "Arrival date",
+        "arrivalTimeLabel": "Arrival time",
+        "departureDateLabel": "Departure date",
+        "departureTimeLabel": "Departure time",
+        "roomClassLabel": "Room class",
+        "adultsLabel": "Adults",
+        "childrenLabel": "Children",
+        "breakfastLabel": "Breakfast",
+        "quoteTitle": "Quoted room total preview",
+        "currentTotalLabel": "Current total",
+        "newTotalLabel": "New net total",
+        "deltaLabel": "Difference",
+        "nightsCount": "{count} nights",
+        "discountAppliedHint": "Includes existing room discount.",
+        "quoteLoading": "Recalculating quote...",
+        "quoteError": "Unable to fetch rate quote for the selected dates.",
+        "invalidIntervalError": "Departure date and time must be after arrival.",
+        "invalidOccupancyError": "Guests and breakfast counts must be non-negative integers.",
+        "successToast": "Updated room booking details."
+      },
+      "registrationCard": {
+        "title": "Guest Registration Card — {code} ({room})",
+        "description": "Server-rendered A4 card from GET /reservation-rooms/:rid/registration-card.",
+        "notFound": "Unable to load registration card."
       },
       "header": {
         "infoTitle": "Reservation header",
@@ -1115,7 +1148,8 @@
       "customerSignature": "Guest Signature",
       "cashierSignature": "Cashier / Front Desk",
       "receiverSignature": "Receiver Signature",
-      "preparerSignature": "Prepared By"
+      "preparerSignature": "Prepared By",
+      "openNewTab": "Open in new tab"
     },
     "folio": {
       "pageTitle": "Payment / CO Bill — {code}",
@@ -1197,8 +1231,7 @@
       "errorSelectNightOrTransfer": "Please select at least one room night or transfer.",
       "errorDepositExceedsTotal": "Applied deposits exceed the selected charges total.",
       "errorInvalidUsdPayment": "Invalid USD payment amount.",
-      "errorInvalidExchangeRate": "USD exchange rate must be a positive integer.",
-      "errorUnderpaid": "Total payment tendered is less than the invoice total."
+      "errorInvalidExchangeRate": "USD exchange rate must be a positive integer."
     },
     "transfer": {
       "openBtn": "Transfer Payment",
@@ -1398,8 +1431,13 @@
     },
     "print": {
       "invoiceTitle": "Invoice Print Preview — {code}",
-      "invoicePreviewDesc": "A4 print view rendered from GET /invoices/:id/print (toggle print options before printing).",
+      "invoicePreviewDesc": "Server-rendered A4 print from GET /invoices/:id/print (adjust print options below).",
+      "serverFallbackNotice": "Unable to fetch server HTML print — displaying client fallback preview.",
       "optionsLabel": "Print options",
+      "currencyLabel": "Currency display",
+      "currencyVndOnly": "VND only",
+      "currencyUsdOnly": "USD only",
+      "currencyBoth": "Both VND & USD",
       "flagHidePrice": "Hide room unit prices",
       "flagGroupByPrice": "Group by price",
       "flagMultiCurrency": "Multiple currencies (VND/USD)",
