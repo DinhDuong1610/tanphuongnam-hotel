@@ -7,7 +7,8 @@ export type ApiErrorContext =
   | 'reprice'
   | 'finance'
   | 'invoice'
-  | 'housekeeping';
+  | 'housekeeping'
+  | 'reports';
 
 export type KnownApiErrorKey =
   | 'ROOM_OVERLAP'
@@ -15,6 +16,7 @@ export type KnownApiErrorKey =
   | 'MOVE_CONFLICT'
   | 'INVOICE_CONFLICT'
   | 'HOUSEKEEPING_CONFLICT'
+  | 'PDF_UNAVAILABLE'
   | 'BUSINESS_RULE'
   | 'VALIDATION_ERROR'
   | 'UNAUTHENTICATED'
@@ -69,6 +71,9 @@ export function mapApiErrorToI18nKey(
   }
   if ((code === 'CONFLICT' || status === 409) && context === 'housekeeping') {
     return 'HOUSEKEEPING_CONFLICT';
+  }
+  if ((code === 'SERVICE_UNAVAILABLE' || status === 503) && context === 'reports') {
+    return 'PDF_UNAVAILABLE';
   }
   if (code && KNOWN_CODES.has(code as KnownApiErrorKey)) {
     return code as KnownApiErrorKey;

@@ -84,6 +84,7 @@ export function HousekeepingView({ autoRefreshMs = 20_000 }: HousekeepingViewPro
   const [cleanFloorTarget, setCleanFloorTarget] = React.useState<HousekeepingFloorGroup | null>(
     null,
   );
+  const [cleanFloorError, setCleanFloorError] = React.useState<string | null>(null);
   const [pageError, setPageError] = React.useState<HousekeepingErrorModel | null>(null);
 
   const allRooms = React.useMemo(() => boardQuery.data?.rooms ?? [], [boardQuery.data?.rooms]);
@@ -230,9 +231,11 @@ export function HousekeepingView({ autoRefreshMs = 20_000 }: HousekeepingViewPro
 
   const handleConfirmCleanFloor = async (floor: number) => {
     setPageError(null);
+    setCleanFloorError(null);
     try {
       const result = await cleanFloorMutation.mutateAsync(floor);
       setCleanFloorTarget(null);
+      setCleanFloorError(null);
       toast({
         title:
           result.count > 0
@@ -241,12 +244,11 @@ export function HousekeepingView({ autoRefreshMs = 20_000 }: HousekeepingViewPro
         variant: result.count > 0 ? 'success' : 'info',
       });
     } catch (err) {
-      setCleanFloorTarget(null);
       const message = formatApiErrorMessage(err, tErrors, {
         context: 'housekeeping',
         locale,
       });
-      setPageError({ message, reservations: [] });
+      setCleanFloorError(message);
       toast({ title: message, variant: 'danger' });
     }
   };
@@ -619,7 +621,10 @@ export function HousekeepingView({ autoRefreshMs = 20_000 }: HousekeepingViewPro
                         disabled={group.cleanableRooms.length === 0 || isAnyMutating}
                         data-testid={`clean-floor-btn-${group.floor}`}
                         leftIcon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
-                        onClick={() => setCleanFloorTarget(group)}
+                        onClick={() => {
+                          setCleanFloorError(null);
+                          setCleanFloorTarget(group);
+                        }}
                       >
                         {t('floor.cleanFloorBtn', { count: group.cleanableRooms.length })}
                       </Button>
@@ -660,12 +665,16 @@ export function HousekeepingView({ autoRefreshMs = 20_000 }: HousekeepingViewPro
       <CleanFloorDialog
         open={Boolean(cleanFloorTarget)}
         onOpenChange={(nextOpen) => {
-          if (!nextOpen) setCleanFloorTarget(null);
+          if (!nextOpen) {
+            setCleanFloorTarget(null);
+            setCleanFloorError(null);
+          }
         }}
         floorGroup={cleanFloorTarget}
         floorLabel={cleanFloorTarget ? getFloorLabel(cleanFloorTarget.floor) : ''}
         locale={locale}
         isPending={cleanFloorMutation.isPending}
+        error={cleanFloorError}
         onConfirm={(floor) => void handleConfirmCleanFloor(floor)}
       />
     </div>

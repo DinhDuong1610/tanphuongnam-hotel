@@ -44,4 +44,5 @@ export const queryKeys = {
   registrationCardHtml: (rid: string) =>
     ['reservations', 'rooms', 'registration-card', rid] as const,
   debts: (companyId?: string) => ['finance', 'debts', companyId ?? null] as const,
+  report: (name: string, params: Record<string, unknown>) => ['reports', name, params] as const,
 } as const;

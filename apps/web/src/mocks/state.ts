@@ -1765,7 +1765,6 @@ function applyStayMock(res: Reservation, slot: ReservationRoom, action: StayActi
       validateStayGuestsF12(slot);
     }
     roomsState[physicalRoomIdx] = { ...physicalRoom, hkStatus: 'DIRTY' };
-    touchRoomHkMeta([physicalRoom.id]);
     return {
       ...slot,
       status: 'IN_HOUSE',
@@ -1784,7 +1783,6 @@ function applyStayMock(res: Reservation, slot: ReservationRoom, action: StayActi
       throw new MockHttpError(422, 'BUSINESS_RULE', 'Chỉ hoàn tác nhận phòng trong cùng ngày khách sạn.');
     }
     roomsState[physicalRoomIdx] = { ...physicalRoom, hkStatus: 'DIRTY' };
-    touchRoomHkMeta([physicalRoom.id]);
     return {
       ...slot,
       status: 'CONFIRMED',
@@ -1802,7 +1800,6 @@ function applyStayMock(res: Reservation, slot: ReservationRoom, action: StayActi
   }
 
   roomsState[physicalRoomIdx] = { ...physicalRoom, hkStatus: 'DIRTY' };
-  touchRoomHkMeta([physicalRoom.id]);
   return {
     ...slot,
     status: 'CHECKED_OUT',
@@ -1908,7 +1905,6 @@ export function moveMockRoom(
   const oldRoomIdx = roomsState.findIndex((r) => r.id === slot.roomId);
   if (oldRoomIdx >= 0) {
     roomsState[oldRoomIdx] = { ...roomsState[oldRoomIdx]!, hkStatus: 'DIRTY' };
-    touchRoomHkMeta([roomsState[oldRoomIdx]!.id]);
   }
 
   const updatedSlot: ReservationRoom = {
@@ -3257,12 +3253,7 @@ export function setMockRoomsHkStatus(
     return {
       ...room,
       hkStatus: input.status,
-      hkNote:
-        input.note !== undefined
-          ? input.note.length > 0
-            ? input.note
-            : null
-          : room.hkNote,
+      hkNote: input.note !== undefined ? input.note : room.hkNote,
     };
   });
   touchRoomHkMeta(ids);
@@ -3292,4 +3283,20 @@ export function cleanMockFloor(floor: number): z.infer<typeof CleanFloorResponse
     count: targetIds.length,
     roomIds: targetIds,
   });
+}
+
+export function getMockReportsContext() {
+  const actor = mockActor();
+  return {
+    generatedByName: actor.fullName,
+    generatedAt: nowMockIso(),
+    reservations: reservationsState,
+    invoices: invoicesState,
+    deposits: depositsState,
+    vouchers: vouchersState,
+    rooms: roomsState,
+    roomClasses: roomClassesState,
+    companies: companiesState,
+    computeFolio: computeMockFolio,
+  };
 }

@@ -1,17 +1,10 @@
 import type { Metadata } from 'next';
-import { UnderDevelopmentView } from '@/components/shell/under-development-view';
+import { ReportsIndexView } from '@/components/reports/reports-index-view';
 
 export const metadata: Metadata = {
   title: 'Báo cáo — Tân Phương Nam Hotel',
 };
 
 export default function ReportsPage() {
-  return (
-    <UnderDevelopmentView
-      pageKey="reports"
-      groupKey="reports"
-      milestone="M3"
-      routePath="/reports"
-    />
-  );
+  return <ReportsIndexView />;
 }

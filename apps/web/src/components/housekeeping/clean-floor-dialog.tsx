@@ -13,7 +13,7 @@ import {
   DialogTitle,
   HousekeepingBadge,
 } from '@tpn/ui';
-import { Sparkles } from 'lucide-react';
+import { AlertTriangle, Sparkles } from 'lucide-react';
 import type { HousekeepingFloorGroup } from './housekeeping-helpers';
 
 export interface CleanFloorDialogProps {
@@ -23,6 +23,7 @@ export interface CleanFloorDialogProps {
   floorLabel: string;
   locale: 'vi' | 'en';
   isPending: boolean;
+  error?: string | null;
   onConfirm: (floor: number) => void;
 }
 
@@ -33,6 +34,7 @@ export function CleanFloorDialog({
   floorLabel,
   locale,
   isPending,
+  error = null,
   onConfirm,
 }: CleanFloorDialogProps) {
   const t = useTranslations('housekeeping');
@@ -54,6 +56,17 @@ export function CleanFloorDialog({
         </DialogHeader>
 
         <DialogBody className="space-y-4 text-[var(--text-sm)]">
+          {error ? (
+            <div
+              role="alert"
+              data-testid="clean-floor-error"
+              className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-danger-200)] bg-[var(--color-danger-50)] p-3 text-xs text-[var(--color-danger-800)]"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-danger-600)]" aria-hidden="true" />
+              <span className="font-medium">{error}</span>
+            </div>
+          ) : null}
+
           <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--hk-clean-border)] bg-[var(--hk-clean-bg)] p-3">
             <div className="font-semibold text-[var(--hk-clean-fg)]">
               {floorGroup.cleanableRooms.length > 0

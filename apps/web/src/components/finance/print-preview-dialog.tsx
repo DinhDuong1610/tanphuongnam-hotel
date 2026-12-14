@@ -20,10 +20,12 @@ export interface PrintPreviewDialogProps {
   title: string;
   description?: string;
   toolbar?: React.ReactNode;
-  children: React.ReactNode;
+  children?: React.ReactNode;
   testId?: string;
   serverHtml?: string | null;
   serverHtmlUrl?: string | null;
+  pdfUrl?: string | null;
+  landscape?: boolean;
   iframeTestId?: string;
 }
 
@@ -37,6 +39,8 @@ export function PrintPreviewDialog({
   testId = 'print-preview-dialog',
   serverHtml = null,
   serverHtmlUrl = null,
+  pdfUrl = null,
+  landscape = false,
   iframeTestId,
 }: PrintPreviewDialogProps) {
   const t = useTranslations('finance.common');
@@ -53,6 +57,10 @@ export function PrintPreviewDialog({
 
   const handleOpenNewTab = () => {
     if (typeof window === 'undefined') return;
+    if (pdfUrl) {
+      window.open(pdfUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
     if (serverHtml) {
       const blobUrl = URL.createObjectURL(new Blob([serverHtml], { type: 'text/html;charset=utf-8' }));
       window.open(blobUrl, '_blank', 'noopener,noreferrer');
@@ -65,6 +73,21 @@ export function PrintPreviewDialog({
   };
 
   const handlePrint = () => {
+    if (pdfUrl) {
+      try {
+        if (iframeRef.current?.contentWindow) {
+          iframeRef.current.contentWindow.focus();
+          iframeRef.current.contentWindow.print();
+          return;
+        }
+      } catch {
+        // Fallback when PDF viewer plugin restricts scripted iframe print
+      }
+      if (typeof window !== 'undefined') {
+        window.open(pdfUrl, '_blank', 'noopener,noreferrer');
+      }
+      return;
+    }
     if (serverHtml && iframeRef.current?.contentWindow) {
       iframeRef.current.contentWindow.focus();
       iframeRef.current.contentWindow.print();
@@ -80,7 +103,7 @@ export function PrintPreviewDialog({
         closeLabel={tCommon('close')}
         data-tpn-print-dialog="true"
         data-testid={testId}
-        className="max-w-4xl"
+        className={landscape ? 'max-w-5xl' : 'max-w-4xl'}
       >
         <DialogHeader data-print-hidden="true">
           <DialogTitle>{title}</DialogTitle>
@@ -100,7 +123,15 @@ export function PrintPreviewDialog({
           data-tpn-print-body="true"
           className="bg-slate-100/70 p-4 sm:p-6 print:bg-white print:p-0"
         >
-          {serverHtml ? (
+          {pdfUrl ? (
+            <iframe
+              ref={iframeRef}
+              title={title}
+              src={pdfUrl}
+              data-testid={iframeTestId}
+              className="mx-auto block h-[70vh] min-h-[480px] w-full max-w-[297mm] rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-white shadow-[var(--shadow-sm)]"
+            />
+          ) : serverHtml ? (
             <iframe
               ref={iframeRef}
               title={title}
@@ -125,7 +156,7 @@ export function PrintPreviewDialog({
           >
             {tCommon('close')}
           </Button>
-          {serverHtml || serverHtmlUrl ? (
+          {pdfUrl || serverHtml || serverHtmlUrl ? (
             <Button
               type="button"
               variant="outline"
