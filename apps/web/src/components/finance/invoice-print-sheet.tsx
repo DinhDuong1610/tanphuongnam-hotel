@@ -13,12 +13,16 @@ import {
   formatVnd,
 } from '@tpn/ui';
 import {
-  type InvoicePrintCurrencyOption,
+  formatApiErrorMessage,
   invoicesApi,
   useInvoice,
   useInvoicePrintHtml,
   useReservation,
 } from '@/lib/api';
+import { useAppLocale } from '@/i18n/locale-provider';
+import type { InvoicePrintQuery } from '@tpn/contracts';
+
+type InvoicePrintCurrencyOption = NonNullable<InvoicePrintQuery['currency']>;
 import {
   buildPrintableInvoiceRows,
   formatVndAsUsdApprox,
@@ -45,6 +49,8 @@ export function InvoicePrintDialog({
   const t = useTranslations('finance.print');
   const tCommon = useTranslations('finance.common');
   const tRoot = useTranslations('common');
+  const tErrors = useTranslations('apiErrors');
+  const { locale } = useAppLocale();
 
   const invoiceQuery = useInvoice(invoiceId ?? '', {
     enabled: open && Boolean(invoiceId),
@@ -257,10 +263,12 @@ export function InvoicePrintDialog({
         <div className="space-y-5 text-[13px] leading-relaxed" data-testid="invoice-print-sheet">
           {htmlQuery.isError ? (
             <div
+              role="alert"
               data-print-hidden="true"
+              data-testid="invoice-print-error"
               className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
             >
-              {t('serverFallbackNotice')}
+              {t('serverFallbackNotice')} ({formatApiErrorMessage(htmlQuery.error, tErrors, { context: 'finance', locale })})
             </div>
           ) : null}
           {/* Hotel Header */}

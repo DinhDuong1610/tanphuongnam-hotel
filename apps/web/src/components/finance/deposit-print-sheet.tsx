@@ -4,7 +4,8 @@ import * as React from 'react';
 import { useTranslations } from 'next-intl';
 import type { CatalogResponse, Deposit } from '@tpn/contracts';
 import { Badge, Spinner, formatDisplayDateTime, formatVnd } from '@tpn/ui';
-import { depositsApi, useDepositPrintHtml, useReservation } from '@/lib/api';
+import { useAppLocale } from '@/i18n/locale-provider';
+import { depositsApi, formatApiErrorMessage, useDepositPrintHtml, useReservation } from '@/lib/api';
 import { PrintPreviewDialog } from './print-preview-dialog';
 
 export interface DepositPrintDialogProps {
@@ -25,6 +26,8 @@ export function DepositPrintDialog({
   const t = useTranslations('finance.print');
   const tCommon = useTranslations('finance.common');
   const tRoot = useTranslations('common');
+  const tErrors = useTranslations('apiErrors');
+  const { locale } = useAppLocale();
 
   const htmlQuery = useDepositPrintHtml(deposit?.id ?? '', {
     enabled: open && Boolean(deposit?.id),
@@ -61,10 +64,12 @@ export function DepositPrintDialog({
         <div className="space-y-5 text-[13px] leading-relaxed" data-testid="deposit-print-sheet">
           {htmlQuery.isError ? (
             <div
+              role="alert"
               data-print-hidden="true"
+              data-testid="deposit-print-error"
               className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
             >
-              {t('serverFallbackNotice')}
+              {t('serverFallbackNotice')} ({formatApiErrorMessage(htmlQuery.error, tErrors, { context: 'finance', locale })})
             </div>
           ) : null}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-800 pb-4">

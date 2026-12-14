@@ -105,6 +105,7 @@ export function PrintPreviewDialog({
               ref={iframeRef}
               title={title}
               srcDoc={serverHtml}
+              sandbox="allow-same-origin allow-modals"
               data-testid={iframeTestId}
               className="mx-auto block h-[68vh] min-h-[480px] w-full max-w-[210mm] rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-white shadow-[var(--shadow-sm)]"
             />

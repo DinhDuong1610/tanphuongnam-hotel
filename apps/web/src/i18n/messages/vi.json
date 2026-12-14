@@ -746,7 +746,7 @@
         "title": "Chỉnh sửa phòng đặt",
         "description": "Điều chỉnh ngày giờ đến/đi, hạng phòng và số khách cho phòng đặt trước khi nhận phòng.",
         "inHouseHint": "Khách đang ở không thể sửa ngày, hạng phòng hoặc số khách — dùng Chuyển phòng / Đổi giá từ ngày.",
-        "classChangeWarning": "Phòng này đang gán số phòng {room} ({oldClass}). Đổi hạng phòng không giữ được phòng cũ — hãy giữ nguyên hạng hoặc đổi sang phòng phù hợp sau.",
+        "classChangeWarning": "Phòng này đang gán số phòng {room} ({oldClass}). Chuyển phòng hoặc bỏ gán trước khi đổi hạng phòng.",
         "arrivalDateLabel": "Ngày đến",
         "arrivalTimeLabel": "Giờ đến",
         "departureDateLabel": "Ngày đi",
@@ -940,6 +940,7 @@
     "CONFLICT": "Dữ liệu bị xung đột hoặc phòng đang được sử dụng.",
     "MOVE_CONFLICT": "Không thể chuyển phòng vì phòng đích đang có khách ở hoặc bị trùng lịch.",
     "INVOICE_CONFLICT": "Một hoặc nhiều đêm phòng/khoản chuyển đã được xuất hóa đơn trước đó. Hệ thống đã tải lại dữ liệu mới nhất.",
+    "HOUSEKEEPING_CONFLICT": "Không thể chuyển sang trạng thái khóa/bảo trì vì phòng đang có khách ở hoặc có đặt phòng sắp tới.",
     "BUSINESS_RULE": "Thao tác không phù hợp quy tắc nghiệp vụ.",
     "VALIDATION_ERROR": "Dữ liệu gửi lên không hợp lệ.",
     "UNAUTHENTICATED": "Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.",
@@ -1492,6 +1493,95 @@
       "receiverLabel": "Họ tên người nhận",
       "voucherReasonLabel": "Lý do chi",
       "voucherAmountLabel": "Số tiền chi"
+    }
+  },
+  "housekeeping": {
+    "autoRefreshLabel": "Tự cập nhật 20s",
+    "lastSyncAt": "Cập nhật: {time}",
+    "refreshBtn": "Làm mới",
+    "boardDate": "Ngày KS: {date}",
+    "filters": {
+      "allStatuses": "Tất cả",
+      "floorLabel": "Tầng",
+      "allFloors": "Tất cả các tầng",
+      "floorName": "Tầng {floor}",
+      "virtualFloorName": "Tầng 0 · Phòng ảo",
+      "occupancyLabel": "Tình trạng lưu trú",
+      "allOccupancies": "Tất cả lưu trú",
+      "clearFilters": "Xóa bộ lọc",
+      "matchingSummary": "Hiển thị {shown}/{total} phòng"
+    },
+    "statuses": {
+      "CLEAN": "Sạch",
+      "DIRTY": "Bẩn",
+      "CLEANING": "Đang dọn",
+      "OUT_OF_ORDER": "Không kinh doanh",
+      "REPAIR": "Sửa chữa",
+      "LOCKED": "Khóa phòng"
+    },
+    "occupancy": {
+      "VACANT": "Trống",
+      "IN_HOUSE": "Đang ở",
+      "ARRIVAL": "Khách đến",
+      "DEPARTURE": "Khách đi"
+    },
+    "floor": {
+      "roomsCount": "{count} phòng",
+      "cleanableCount": "{count} cần dọn",
+      "lockedCount": "{count} khóa/sửa",
+      "selectAll": "Chọn cả tầng",
+      "unselectAll": "Bỏ chọn tầng",
+      "cleanFloorBtn": "Làm sạch cả tầng ({count})",
+      "cleanFloorDoneToast": "Đã làm sạch {count} phòng ở tầng {floor}.",
+      "cleanFloorZeroToast": "Tầng {floor} không có phòng bẩn hoặc đang dọn cần đổi."
+    },
+    "card": {
+      "selectRoom": "Chọn phòng {room}",
+      "virtualBadge": "Ảo",
+      "guestLabel": "Khách",
+      "noGuest": "Không có khách",
+      "noteLabel": "Ghi chú",
+      "updatedByAt": "{user} · {time}",
+      "neverUpdated": "Chưa cập nhật",
+      "quickCleanBtn": "Làm sạch",
+      "changeStatusBtn": "Đổi trạng thái",
+      "quickCleanSuccess": "Phòng {room} đã chuyển sang Sạch."
+    },
+    "bulk": {
+      "selectedCount": "Đã chọn {count} phòng",
+      "statusLabel": "Trạng thái áp dụng",
+      "applyBtn": "Cập nhật ({count})",
+      "clearBtn": "Bỏ chọn",
+      "successToast": "Đã cập nhật trạng thái buồng cho {count} phòng."
+    },
+    "dialog": {
+      "title": "Cập nhật trạng thái buồng — Phòng {room}",
+      "description": "Chọn trạng thái mới và ghi chú (tùy chọn) cho phòng {room} ({roomClass}).",
+      "statusLabel": "Trạng thái buồng",
+      "noteLabel": "Ghi chú buồng phòng (tùy chọn)",
+      "notePlaceholder": "Ví dụ: Đã thay ga gối, cần sửa điều hòa...",
+      "blockingWarning": "Theo BR-07, phòng Không kinh doanh / Sửa chữa / Khóa phòng không thể xếp hoặc đặt mới, và bị chặn nếu đang có khách ở hoặc đặt trước.",
+      "submitBtn": "Lưu trạng thái",
+      "successToast": "Đã cập nhật phòng {room} thành {status}."
+    },
+    "cleanFloorDialog": {
+      "title": "Xác nhận làm sạch cả tầng — {floorLabel}",
+      "description": "Thao tác này chỉ chuyển các phòng đang Bẩn hoặc Đang dọn sang Sạch.",
+      "willChangeTitle": "{count} phòng sẽ chuyển sang Sạch:",
+      "noneWillChange": "Không có phòng Bẩn hoặc Đang dọn nào trên tầng này.",
+      "untouchedTitle": "{count} phòng Khóa / Sửa chữa / Không kinh doanh giữ nguyên:",
+      "confirmBtn": "Làm sạch {count} phòng"
+    },
+    "conflict": {
+      "title": "Không thể khóa / bảo trì phòng đang có đặt chỗ",
+      "reservationsListLabel": "Các đặt phòng đang ở hoặc sắp đến gây xung đột:",
+      "roomPrefix": "Phòng {room}",
+      "openReservation": "Mở {code}"
+    },
+    "states": {
+      "errorTitle": "Không tải được bảng buồng phòng",
+      "emptyTitle": "Không có phòng phù hợp bộ lọc",
+      "emptyDesc": "Hãy thử xóa bộ lọc tầng, trạng thái buồng hoặc lưu trú để xem lại toàn bộ phòng."
     }
   }
 }

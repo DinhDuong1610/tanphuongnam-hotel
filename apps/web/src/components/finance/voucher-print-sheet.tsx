@@ -4,7 +4,8 @@ import * as React from 'react';
 import { useTranslations } from 'next-intl';
 import type { CatalogResponse, PaymentVoucher } from '@tpn/contracts';
 import { Badge, Spinner, formatDisplayDate, formatDisplayDateTime, formatVnd } from '@tpn/ui';
-import { paymentVouchersApi, useVoucherPrintHtml } from '@/lib/api';
+import { useAppLocale } from '@/i18n/locale-provider';
+import { formatApiErrorMessage, paymentVouchersApi, useVoucherPrintHtml } from '@/lib/api';
 import { PrintPreviewDialog } from './print-preview-dialog';
 
 export interface VoucherPrintDialogProps {
@@ -23,6 +24,8 @@ export function VoucherPrintDialog({
   const t = useTranslations('finance.print');
   const tCommon = useTranslations('finance.common');
   const tRoot = useTranslations('common');
+  const tErrors = useTranslations('apiErrors');
+  const { locale } = useAppLocale();
 
   const htmlQuery = useVoucherPrintHtml(voucher?.id ?? '', {
     enabled: open && Boolean(voucher?.id),
@@ -58,10 +61,12 @@ export function VoucherPrintDialog({
         <div className="space-y-5 text-[13px] leading-relaxed" data-testid="voucher-print-sheet">
           {htmlQuery.isError ? (
             <div
+              role="alert"
               data-print-hidden="true"
+              data-testid="voucher-print-error"
               className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
             >
-              {t('serverFallbackNotice')}
+              {t('serverFallbackNotice')} ({formatApiErrorMessage(htmlQuery.error, tErrors, { context: 'finance', locale })})
             </div>
           ) : null}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-800 pb-4">

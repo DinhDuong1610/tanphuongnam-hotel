@@ -11,6 +11,8 @@ export const queryKeys = {
   catalog: ['catalog'] as const,
   roomClasses: ['room-classes'] as const,
   board: (from: string, days: number) => ['frontdesk', 'board', from, days] as const,
+  housekeepingBoard: (params: Record<string, unknown> = {}) =>
+    ['housekeeping', 'board', params] as const,
   availability: (from: string, to: string, roomClassId?: string) =>
     ['availability', from, to, roomClassId ?? null] as const,
   pricingQuote: (params: PricingQuoteKeyParams) =>

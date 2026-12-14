@@ -5,9 +5,11 @@ import {
   AvailabilityResponse,
   BoardQuery,
   BoardResponse,
+  BulkHkStatusRequest,
   CancelRequest,
   CatalogResponse,
   ChangePasswordRequest,
+  CleanFloorResponse,
   Company,
   Contact,
   CreateCompanyRequest,
@@ -27,7 +29,10 @@ import {
   Folio,
   FolioQuery,
   GuestSearchResponse,
+  HousekeepingBoardQuery,
+  HousekeepingBoardResponse,
   Invoice,
+  InvoicePrintQuery,
   InvoiceSearchQuery,
   InvoiceSearchResponse,
   IsoDate,
@@ -45,6 +50,7 @@ import {
   ReservationSearchResponse,
   RoomClass,
   SessionResponse,
+  SetHkStatusRequest,
   StayBulkResponse,
   StayListQuery,
   StayListResponse,
@@ -78,6 +84,7 @@ import {
   cancelMockInvoice,
   cancelMockPaymentTransfer,
   cancelMockReservation,
+  cleanMockFloor,
   completeMockPasswordChange,
   computeMockAvailability,
   computeMockDebts,
@@ -93,6 +100,7 @@ import {
   getCompanyNameMap,
   getMockCatalogSnapshot,
   getMockDeposit,
+  getMockHousekeepingBoard,
   getMockInvoice,
   getMockPaymentVoucher,
   getMockReservation,
@@ -113,6 +121,7 @@ import {
   searchMockPaymentVouchers,
   searchMockReservations,
   setActiveMockUser,
+  setMockRoomsHkStatus,
   stayMockRoom,
   toCurrentUser,
   updateMockPaymentVoucher,
@@ -1243,12 +1252,24 @@ export const handlers = [
       return errorJson(400, { code: 'VALIDATION_ERROR', message: 'Mã hóa đơn không hợp lệ.' });
     }
     const url = new URL(request.url);
-    const hidePrice = url.searchParams.get('hidePrice') === 'true';
-    const groupByPrice = url.searchParams.get('groupByPrice') === 'true';
-    const combined = url.searchParams.get('combined') === 'true';
-    const rawCurrency = url.searchParams.get('currency');
-    const currency: 'VND' | 'USD' | 'BOTH' =
-      rawCurrency === 'USD' || rawCurrency === 'BOTH' ? rawCurrency : 'VND';
+    const rawQuery: Record<string, string> = {};
+    for (const [k, v] of url.searchParams.entries()) {
+      rawQuery[k] = v;
+    }
+    const queryParsed = InvoicePrintQuery.safeParse(rawQuery);
+    if (!queryParsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Tham số in hóa đơn không hợp lệ.',
+        details: queryParsed.error.flatten(),
+      });
+    }
+    const {
+      hidePrice = false,
+      groupByPrice = false,
+      currency = 'VND',
+      combined = false,
+    } = queryParsed.data;
     try {
       const inv = getMockInvoice(idParsed.data);
       let reservation: Reservation | undefined;
@@ -1496,6 +1517,111 @@ export const handlers = [
     }
     try {
       return HttpResponse.json(DebtResponse.parse(computeMockDebts(parsed.data.companyId)), {
+        status: 200,
+      });
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  /* ---------- Housekeeping endpoints (BE-08 parity) ---------- */
+  http.get(/\/api\/v1\/housekeeping\/board(?:\?.*)?$/, ({ request }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để xem bảng buồng phòng.');
+    if (!auth.user) return auth.errorResponse;
+
+    const url = new URL(request.url);
+    const rawQuery: Record<string, string> = {};
+    for (const [k, v] of url.searchParams.entries()) {
+      rawQuery[k] = v;
+    }
+    const parsed = HousekeepingBoardQuery.safeParse(rawQuery);
+    if (!parsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Tham số lọc bảng buồng phòng không hợp lệ.',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    try {
+      return HttpResponse.json(
+        HousekeepingBoardResponse.parse(getMockHousekeepingBoard(parsed.data)),
+        { status: 200 },
+      );
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  http.post(/\/api\/v1\/rooms\/hk-status$/, async ({ request }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để cập nhật trạng thái buồng.');
+    if (!auth.user) return auth.errorResponse;
+
+    const rawBody = await parseJsonBody(request);
+    if (!rawBody.ok) return rawBody.errorResponse;
+
+    const parsed = BulkHkStatusRequest.safeParse(rawBody.data);
+    if (!parsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Danh sách phòng hoặc trạng thái buồng không hợp lệ.',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    try {
+      const result = setMockRoomsHkStatus(parsed.data.roomIds, { status: parsed.data.status });
+      return HttpResponse.json(CleanFloorResponse.omit({ floor: true }).parse(result), {
+        status: 200,
+      });
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  http.post(/\/api\/v1\/rooms\/([^/]+)\/hk-status$/, async ({ request, params }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để cập nhật trạng thái buồng.');
+    if (!auth.user) return auth.errorResponse;
+
+    const idParsed = Uuid.safeParse(typeof params['0'] === 'string' ? params['0'] : '');
+    if (!idParsed.success) {
+      return errorJson(400, { code: 'VALIDATION_ERROR', message: 'Mã phòng không hợp lệ.' });
+    }
+
+    const rawBody = await parseJsonBody(request);
+    if (!rawBody.ok) return rawBody.errorResponse;
+
+    const parsed = SetHkStatusRequest.safeParse(rawBody.data);
+    if (!parsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Trạng thái buồng hoặc ghi chú không hợp lệ.',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    try {
+      const result = setMockRoomsHkStatus([idParsed.data], parsed.data);
+      return HttpResponse.json(CleanFloorResponse.omit({ floor: true }).parse(result), {
+        status: 200,
+      });
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  http.post(/\/api\/v1\/floors\/([^/]+)\/clean$/, ({ params }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để làm sạch tầng.');
+    if (!auth.user) return auth.errorResponse;
+
+    const rawFloor = typeof params['0'] === 'string' ? params['0'] : '';
+    const floorParsed = z.coerce.number().int().min(0).max(999).safeParse(rawFloor);
+    if (!floorParsed.success) {
+      return errorJson(400, { code: 'VALIDATION_ERROR', message: 'Số tầng không hợp lệ.' });
+    }
+
+    try {
+      return HttpResponse.json(CleanFloorResponse.parse(cleanMockFloor(floorParsed.data)), {
         status: 200,
       });
     } catch (err) {

@@ -1,6 +1,7 @@
 import {
   AvailabilityResponse,
   CatalogResponse,
+  CleanFloorResponse,
   Company,
   Contact,
   CreateCompanyRequest,
@@ -18,6 +19,8 @@ import {
   DepositSearchResponse,
   Folio,
   Guest,
+  HousekeepingBoardQuery,
+  HousekeepingBoardResponse,
   type HousekeepingStatus,
   Invoice,
   type InvoiceSearchQuery,
@@ -35,6 +38,7 @@ import {
   Room,
   RoomClass,
   type RoomNight,
+  SetHkStatusRequest,
   StayListQuery,
   StayListResponse,
   type StayRow,
@@ -169,6 +173,7 @@ let usersState = buildInitialUsers();
 let activeUsername: string | null = null;
 let roomClassesState: RoomClass[] = cloneInitialRoomClasses();
 let roomsState: Room[] = cloneInitialRooms();
+let roomHkMetaState = new Map<string, { hkUpdatedAt: string | null; hkUpdatedBy: string | null }>();
 let companiesState: Company[] = cloneInitialCompanies();
 let guestsState: Guest[] = cloneInitialGuests();
 let reservationsState: Reservation[] = buildSeedReservations(todayHotelIso());
@@ -272,6 +277,7 @@ export function resetMockState(options?: { authenticatedAs?: string | null }): v
   activeUsername = options?.authenticatedAs ?? null;
   roomClassesState = cloneInitialRoomClasses();
   roomsState = cloneInitialRooms();
+  roomHkMetaState = new Map();
   companiesState = cloneInitialCompanies();
   guestsState = cloneInitialGuests();
   const today = todayHotelIso();
@@ -1759,6 +1765,7 @@ function applyStayMock(res: Reservation, slot: ReservationRoom, action: StayActi
       validateStayGuestsF12(slot);
     }
     roomsState[physicalRoomIdx] = { ...physicalRoom, hkStatus: 'DIRTY' };
+    touchRoomHkMeta([physicalRoom.id]);
     return {
       ...slot,
       status: 'IN_HOUSE',
@@ -1777,6 +1784,7 @@ function applyStayMock(res: Reservation, slot: ReservationRoom, action: StayActi
       throw new MockHttpError(422, 'BUSINESS_RULE', 'Chỉ hoàn tác nhận phòng trong cùng ngày khách sạn.');
     }
     roomsState[physicalRoomIdx] = { ...physicalRoom, hkStatus: 'DIRTY' };
+    touchRoomHkMeta([physicalRoom.id]);
     return {
       ...slot,
       status: 'CONFIRMED',
@@ -1794,6 +1802,7 @@ function applyStayMock(res: Reservation, slot: ReservationRoom, action: StayActi
   }
 
   roomsState[physicalRoomIdx] = { ...physicalRoom, hkStatus: 'DIRTY' };
+  touchRoomHkMeta([physicalRoom.id]);
   return {
     ...slot,
     status: 'CHECKED_OUT',
@@ -1899,6 +1908,7 @@ export function moveMockRoom(
   const oldRoomIdx = roomsState.findIndex((r) => r.id === slot.roomId);
   if (oldRoomIdx >= 0) {
     roomsState[oldRoomIdx] = { ...roomsState[oldRoomIdx]!, hkStatus: 'DIRTY' };
+    touchRoomHkMeta([roomsState[oldRoomIdx]!.id]);
   }
 
   const updatedSlot: ReservationRoom = {
@@ -3091,4 +3101,195 @@ export function computeMockDebts(companyId?: string): z.infer<typeof DebtRespons
       amountVnd: Number(x.amount),
     })),
   };
+}
+
+/* ---------- Housekeeping state & helpers (FE-08 / BE-08 parity) ---------- */
+
+function touchRoomHkMeta(
+  roomIds: readonly string[],
+  actor?: { id: string; fullName: string } | null,
+) {
+  const user = mockActor(actor);
+  const updatedAt =
+    toHotelDayjs(new Date().toISOString())?.format('YYYY-MM-DDTHH:mm:ss+07:00') ?? nowMockIso();
+  for (const roomId of roomIds) {
+    roomHkMetaState.set(roomId, {
+      hkUpdatedAt: updatedAt,
+      hkUpdatedBy: user.fullName,
+    });
+  }
+}
+
+export function getMockHousekeepingBoard(
+  query: z.infer<typeof HousekeepingBoardQuery>,
+): z.infer<typeof HousekeepingBoardResponse> {
+  const date = todayHotelIso();
+  const nextDate = addDaysIso(date, 1);
+  const windowStartMs = Date.parse(`${date}T00:00:00+07:00`);
+  const windowEndMs = Date.parse(`${nextDate}T00:00:00+07:00`);
+  const roomClassById = new Map(roomClassesState.map((rc) => [rc.id, rc]));
+
+  const toHotelDate = (iso: string) =>
+    toHotelDayjs(iso)?.format('YYYY-MM-DD') ?? iso.slice(0, 10);
+
+  const staysByRoomId = new Map<
+    string,
+    Array<{ res: Reservation; slot: ReservationRoom }>
+  >();
+
+  for (const res of reservationsState) {
+    for (const slot of res.rooms) {
+      if (!slot.roomId) continue;
+      if (slot.status !== 'TENTATIVE' && slot.status !== 'CONFIRMED' && slot.status !== 'IN_HOUSE') {
+        continue;
+      }
+      const arrMs = Date.parse(slot.arrivalAt);
+      const depMs = Date.parse(slot.departureAt);
+      if (slot.status !== 'IN_HOUSE' && !(arrMs < windowEndMs && depMs > windowStartMs)) {
+        continue;
+      }
+      const list = staysByRoomId.get(slot.roomId) ?? [];
+      list.push({ res, slot });
+      staysByRoomId.set(slot.roomId, list);
+    }
+  }
+
+  for (const list of staysByRoomId.values()) {
+    list.sort((a, b) => {
+      const diff = Date.parse(b.slot.arrivalAt) - Date.parse(a.slot.arrivalAt);
+      if (diff !== 0) return diff;
+      return a.slot.id.localeCompare(b.slot.id);
+    });
+  }
+
+  const filteredRooms = roomsState
+    .filter((room) => {
+      if (query.floor !== undefined && room.floor !== query.floor) return false;
+      if (query.status !== undefined && room.hkStatus !== query.status) return false;
+      return true;
+    })
+    .sort((a, b) => a.floor - b.floor || a.number.localeCompare(b.number, 'en'));
+
+  return HousekeepingBoardResponse.parse({
+    date,
+    rooms: filteredRooms.map((room) => {
+      const candidates = staysByRoomId.get(room.id) ?? [];
+      const stay = candidates.find((c) => c.slot.status === 'IN_HOUSE') ?? candidates[0];
+      const occupancy = !stay
+        ? 'VACANT'
+        : stay.slot.status === 'IN_HOUSE'
+          ? toHotelDate(stay.slot.departureAt) <= date
+            ? 'DEPARTURE'
+            : 'IN_HOUSE'
+          : toHotelDate(stay.slot.arrivalAt) === date
+            ? 'ARRIVAL'
+            : 'VACANT';
+      const repGuest =
+        stay?.slot.guests.find((g) => g.isRepresentative)?.guest ?? stay?.slot.guests[0]?.guest;
+      const guestName =
+        occupancy === 'VACANT' ? null : (repGuest?.fullName ?? stay?.res.bookerName ?? null);
+      const meta = roomHkMetaState.get(room.id);
+
+      return {
+        roomId: room.id,
+        number: room.number,
+        floor: room.floor,
+        roomClassCode: room.roomClassCode,
+        roomClassName: roomClassById.get(room.roomClassId)?.name ?? room.roomClassCode,
+        isVirtual: room.isVirtual,
+        hkStatus: room.hkStatus,
+        note: room.hkNote,
+        occupancy,
+        guestName,
+        hkUpdatedAt: meta?.hkUpdatedAt ?? null,
+        hkUpdatedBy: meta?.hkUpdatedBy ?? null,
+      };
+    }),
+  });
+}
+
+export function setMockRoomsHkStatus(
+  ids: readonly string[],
+  input: z.infer<typeof SetHkStatusRequest>,
+): { count: number; roomIds: string[] } {
+  const idSet = new Set(ids);
+  const existing = roomsState.filter((r) => idSet.has(r.id));
+  if (existing.length !== ids.length) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy phòng yêu cầu.');
+  }
+
+  if (UNBOOKABLE_HK_STATUSES.has(input.status)) {
+    const nowMs = Date.now();
+    const conflicts: Array<{
+      id: string;
+      roomId: string | null;
+      reservationId: string;
+      reservation: { code: string };
+    }> = [];
+
+    for (const res of reservationsState) {
+      for (const slot of res.rooms) {
+        if (!slot.roomId || !idSet.has(slot.roomId)) continue;
+        if (slot.status !== 'TENTATIVE' && slot.status !== 'CONFIRMED' && slot.status !== 'IN_HOUSE') {
+          continue;
+        }
+        if (slot.status === 'IN_HOUSE' || Date.parse(slot.departureAt) > nowMs) {
+          conflicts.push({
+            id: slot.id,
+            roomId: slot.roomId,
+            reservationId: res.id,
+            reservation: { code: res.code },
+          });
+        }
+      }
+    }
+
+    conflicts.sort((a, b) => a.id.localeCompare(b.id));
+    if (conflicts.length > 0) {
+      throw new MockHttpError(409, 'CONFLICT', 'Phòng có đặt phòng đang ở hoặc sắp đến.', {
+        reservations: conflicts,
+      });
+    }
+  }
+
+  roomsState = roomsState.map((room) => {
+    if (!idSet.has(room.id)) return room;
+    return {
+      ...room,
+      hkStatus: input.status,
+      hkNote:
+        input.note !== undefined
+          ? input.note.length > 0
+            ? input.note
+            : null
+          : room.hkNote,
+    };
+  });
+  touchRoomHkMeta(ids);
+  return { count: ids.length, roomIds: [...ids] };
+}
+
+export function cleanMockFloor(floor: number): z.infer<typeof CleanFloorResponse> {
+  const floorRooms = roomsState.filter((r) => r.floor === floor);
+  if (floorRooms.length === 0) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy tầng yêu cầu.');
+  }
+
+  const targetIds = floorRooms
+    .filter((r) => r.hkStatus === 'DIRTY' || r.hkStatus === 'CLEANING')
+    .map((r) => r.id);
+  const targetSet = new Set(targetIds);
+
+  if (targetIds.length > 0) {
+    roomsState = roomsState.map((room) =>
+      targetSet.has(room.id) ? { ...room, hkStatus: 'CLEAN' } : room,
+    );
+    touchRoomHkMeta(targetIds);
+  }
+
+  return CleanFloorResponse.parse({
+    floor,
+    count: targetIds.length,
+    roomIds: targetIds,
+  });
 }
