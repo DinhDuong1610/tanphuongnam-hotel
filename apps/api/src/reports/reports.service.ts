@@ -13,7 +13,7 @@ import {
 } from "@tpn/contracts";
 import { z } from "zod";
 import { PrismaService } from "../prisma.module";
-import { hotelWindow } from "../board/board.helpers";
+import { effectiveDeparture, hotelWindow } from "../board/board.helpers";
 import {
   serializeDateTime as instant,
   serializeHotelDate as day,
@@ -98,14 +98,16 @@ const base = (r: Room) => ({
   departureAt: instant(r.departureAt),
   status: r.status,
 });
-const occupied = (r: Room, date: string) => {
+const occupied = (r: Room, date: string, now: Date) => {
   if (!active(r.status) || !r.checkedInAt) return false;
   const arrival = day(r.checkedInAt),
-    departure = day(r.checkedOutAt ?? r.departureAt);
+    departure = day(effectiveDeparture(r, now));
   // Same-day stays consume one room-night; late checkout does not invent a second night.
   return (
     arrival <= date &&
-    (date < departure || (arrival === departure && date === arrival))
+    (date < departure ||
+      (date === departure && !r.checkedOutAt && r.departureAt <= now) ||
+      (arrival === departure && date === arrival))
   );
 };
 
@@ -118,6 +120,7 @@ export class ReportsService {
 
   async generate(name: ReportName, q: ReportQuery, generatedByName: string) {
     const p = period(q);
+    const now = new Date();
     const header: ReportHeader = {
       hotelName:
         this.config.get<string>("HOTEL_NAME") || "TAN PHUONG NAM HOTEL",
@@ -126,7 +129,7 @@ export class ReportsService {
         "494A Đường 2/9, P. Hòa Cường Nam, Q. Hải Châu, TP Đà Nẵng",
       title: titles[name],
       period: p,
-      generatedAt: instant(new Date()),
+      generatedAt: instant(now),
       generatedByName,
     };
     return this.db.$transaction(
@@ -134,7 +137,7 @@ export class ReportsService {
         const result =
           name === "cashier"
             ? await this.cashier(tx, header)
-            : await this.rooms(tx, name, q, header);
+            : await this.rooms(tx, name, q, header, now);
         return reportDefinitions[name].response.parse(result);
       },
       {
@@ -314,7 +317,7 @@ export class ReportsService {
         staffName: d.cashier.fullName,
         documentDate: instant(received ? d.receivedAt : d.refundedAt!),
         currencyCode: d.currencyCode,
-        amountUsd: received ? serializeUsd(d.amountUsd) : "0.00",
+        amountUsd: serializeUsd(received ? d.amountUsd : d.refundAmountUsd),
         totalVnd: 0,
         depositVnd: vnd(amount),
         paidVnd: 0,
@@ -412,6 +415,7 @@ export class ReportsService {
     name: Exclude<ReportName, "cashier">,
     q: ReportQuery,
     header: ReportHeader,
+    now: Date,
   ) {
     const { from, to } = header.period;
     const days = dates(from, to),
@@ -444,6 +448,10 @@ export class ReportsService {
             checkedInAt: { lt: window.end },
             checkedOutAt: { gte: window.start },
           },
+          // Only extend actual, unclosed stays, and never into a future period.
+          ...(window.start <= now
+            ? [{ checkedInAt: { lt: window.end }, checkedOutAt: null }]
+            : []),
         ],
       },
       include: {
@@ -500,7 +508,7 @@ export class ReportsService {
     }
     if (name === "front-desk-room-revenue" || name === "daily-revenue") {
       const rows = nightly
-        .filter((n) => occupied(n.r, n.date))
+        .filter((n) => occupied(n.r, n.date, now))
         .map(({ r, date, amount }) =>
           name === "daily-revenue"
             ? {
@@ -545,7 +553,7 @@ export class ReportsService {
     }
     if (name === "guests-in-house") {
       const rows = valid
-        .filter((r) => days.some((d) => occupied(r, d)))
+        .filter((r) => days.some((d) => occupied(r, d, now)))
         .flatMap((r) =>
           r.reservationGuestReservationRoomIdRecords.map(({ guest: g }) => ({
             ...base(r),
@@ -585,7 +593,7 @@ export class ReportsService {
             const arrived = stays.filter(
               (r) => r.checkedInAt && day(r.checkedInAt) === date,
             );
-            const staying = stays.filter((r) => occupied(r, date));
+            const staying = stays.filter((r) => occupied(r, date, now));
             const out = stays.filter(
               (r) => r.checkedOutAt && day(r.checkedOutAt) === date,
             );
@@ -644,7 +652,11 @@ export class ReportsService {
       >();
       const revenue = new Map<string, number>();
       for (const n of nightly)
-        if (n.r.roomId && sellable.has(n.r.roomId) && occupied(n.r, n.date))
+        if (
+          n.r.roomId &&
+          sellable.has(n.r.roomId) &&
+          occupied(n.r, n.date, now)
+        )
           revenue.set(n.date, (revenue.get(n.date) ?? 0) + n.amount);
       for (const date of days) {
         const key =
@@ -658,7 +670,8 @@ export class ReportsService {
         g.occupiedRoomNights += new Set(
           valid
             .filter(
-              (r) => r.roomId && sellable.has(r.roomId) && occupied(r, date),
+              (r) =>
+                r.roomId && sellable.has(r.roomId) && occupied(r, date, now),
             )
             .map((r) => r.roomId),
         ).size;

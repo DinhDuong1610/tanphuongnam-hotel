@@ -10,7 +10,7 @@ import request from "supertest";
 import ExcelJS from "exceljs";
 import { PrismaClient } from "@prisma/client";
 import { chromium } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   reportDefinitions,
   type ReportName,
@@ -22,8 +22,9 @@ import { AuthService } from "../src/auth/auth.service";
 import { configureApp } from "../src/bootstrap";
 import { databaseAdapter } from "../src/database";
 import { seedPassword } from "../prisma/seed";
-import { seedReports } from "./fixtures/reports";
+import { seedOverdueReports, seedReports } from "./fixtures/reports";
 import { ReportsService } from "../src/reports/reports.service";
+import { BoardService } from "../src/board/board.service";
 import { FinanceService } from "../src/finance/finance.service";
 import { excel, pdf, reportHtml } from "../src/reports/reports.export";
 import { balance, nightAmounts } from "../src/finance/finance.helpers";
@@ -539,4 +540,146 @@ describe("2000 bookings in one month, bounded batched queries", () => {
     );
     expect(empty.rows).toHaveLength(0);
   }, 120000);
+});
+
+describe("BE-09b overdue stays and USD refunds", () => {
+  it("keeps one overdue guest today, 5/10 occupied nights, and the board in agreement", async () => {
+    const user = (
+      await db.user.findUniqueOrThrow({ where: { username: "admin" } })
+    ).id;
+    const rooms = await seedOverdueReports(db, user, fixture);
+    const service = app.get(ReportsService);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2039-01-04T10:00:00+07:00"));
+    const generate = async (name: ReportName, from: string, to = from) =>
+      service.generate(
+        name,
+        reportDefinitions[name].query.parse({
+          from,
+          to,
+          companyId: fixture.companyId,
+        }),
+        "test",
+      );
+    try {
+      const guests = reportDefinitions["guests-in-house"].response.parse(
+        await generate("guests-in-house", "2039-01-04"),
+      );
+      expect(guests.rows.map((r) => r.guestName)).toEqual(["Overdue guest 0"]);
+      // Keep the planned departure visible, even though the effective stay is extended.
+      expect(guests.rows[0]!.departureAt).toBe("2039-01-02T12:00:00.000+07:00");
+      const status = reportDefinitions["room-status-daily"].response.parse(
+        await generate("room-status-daily", "2039-01-04"),
+      );
+      expect(status.totals).toMatchObject({
+        inHouse: 1,
+        guestInHouse: 1,
+        checkOut: 0,
+      });
+      const occupancy = reportDefinitions.occupancy.response.parse(
+        await generate("occupancy", "2039-01-01", "2039-01-05"),
+      );
+      // A: Jan 1/2/3/4, B: Jan 1 only; no invented future night or room charge.
+      expect(occupancy.rows.map((r) => r.occupiedRoomNights)).toEqual([
+        2, 1, 1, 1, 0,
+      ]);
+      expect(occupancy.totals).toEqual({
+        occupiedRoomNights: 5,
+        sellableRoomNights: 10,
+        roomRevenueVnd: 600000,
+        occupancy: 0.5,
+        adrVnd: 120000,
+        revparVnd: 60000,
+      });
+      const board = await app
+        .get(BoardService)
+        .board({ from: "2039-01-04", days: 1 });
+      expect(
+        board.segments.filter((r) =>
+          rooms.some((x) => x.id === r.reservationRoomId),
+        ),
+      ).toMatchObject([
+        {
+          reservationRoomId: rooms[0]!.id,
+          status: "IN_HOUSE",
+          departureAt: "2039-01-04T10:00:00.000+07:00",
+        },
+      ]);
+      expect(board.counters.IN_HOUSE).toBe(1);
+      vi.setSystemTime(new Date("2039-01-04T00:00:00+07:00"));
+      const midnightBoard = await app
+        .get(BoardService)
+        .board({ from: "2039-01-04", days: 1 });
+      expect(
+        midnightBoard.segments.filter((r) =>
+          rooms.some((x) => x.id === r.reservationRoomId),
+        ),
+      ).toMatchObject([
+        { reservationRoomId: rooms[0]!.id, status: "IN_HOUSE" },
+      ]);
+      expect(midnightBoard.counters.IN_HOUSE).toBe(1);
+      const midnightStatus = reportDefinitions[
+        "room-status-daily"
+      ].response.parse(await generate("room-status-daily", "2039-01-04"));
+      expect(midnightStatus.totals).toMatchObject({
+        inHouse: 1,
+        guestInHouse: 1,
+      });
+      const future = await app
+        .get(BoardService)
+        .board({ from: "2039-01-05", days: 1 });
+      expect(
+        future.segments.filter((r) =>
+          rooms.some((x) => x.id === r.reservationRoomId),
+        ),
+      ).toEqual([]);
+      // Same-day overdue is still present; actual late checkout retains the old night rule.
+      vi.setSystemTime(new Date("2039-01-02T15:00:00+07:00"));
+      const sameDay = reportDefinitions.occupancy.response.parse(
+        await generate("occupancy", "2039-01-02"),
+      );
+      expect(sameDay.totals.occupiedRoomNights).toBe(1);
+      const refund = reportDefinitions.cashier.response.parse(
+        await service.generate(
+          "cashier",
+          reportDefinitions.cashier.query.parse({ date: "2039-01-04" }),
+          "test",
+        ),
+      );
+      expect(refund.rows).toMatchObject([
+        {
+          code: "BE09-USD-REFUND",
+          amountUsd: "10.25",
+          depositVnd: 0,
+          refundVnd: 256250,
+          amountVnd: -256250,
+        },
+      ]);
+      expect(refund.groups[0]).toMatchObject({
+        amountUsd: "10.25",
+        refundVnd: 256250,
+        amountVnd: -256250,
+      });
+      expect(refund.totals).toMatchObject({
+        depositsVnd: -256250,
+        refundsVnd: 256250,
+        grandTotalVnd: -256250,
+      });
+      const received = reportDefinitions.cashier.response.parse(
+        await service.generate(
+          "cashier",
+          reportDefinitions.cashier.query.parse({ date: "2039-01-01" }),
+          "test",
+        ),
+      );
+      expect(received.rows[0]).toMatchObject({
+        amountUsd: "20.50",
+        depositVnd: 512500,
+        refundVnd: 0,
+        amountVnd: 512500,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

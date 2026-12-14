@@ -251,3 +251,63 @@ export async function seedReports(
     bill: bill.id,
   };
 }
+
+/** BE-09b: two physical rooms, one overdue and one actually checked out. */
+export async function seedOverdueReports(
+  db: ReturnType<typeof createDatabase>,
+  user: string,
+  fixture: Awaited<ReturnType<typeof seedReports>>,
+) {
+  const reservation = await db.reservation.create({
+    data: {
+      code: "BE09-OVERDUE",
+      paymentMethodId: fixture.method,
+      currencyCode: "VND",
+      companyId: fixture.companyId,
+    },
+  });
+  const rooms = [];
+  for (let i = 0; i < 4; i++) {
+    rooms.push(
+      await db.reservationRoom.create({
+        data: {
+          reservationId: reservation.id,
+          roomClassId: fixture.cls,
+          priceTypeId: fixture.price,
+          roomId: i < 2 ? fixture.physical[i]!.id : null,
+          arrivalAt: new Date("2039-01-01T14:00:00+07:00"),
+          departureAt: new Date("2039-01-02T12:00:00+07:00"),
+          checkedInAt: i < 2 ? new Date("2039-01-01T14:00:00+07:00") : null,
+          checkedOutAt: i === 1 ? new Date("2039-01-02T14:00:00+07:00") : null,
+          status: (
+            ["IN_HOUSE", "CHECKED_OUT", "TENTATIVE", "NO_SHOW"] as const
+          )[i],
+          adults: 1,
+          roomNightReservationRoomIdRecords: {
+            create: { stayDate: new Date("2039-01-01"), priceVnd: 300000n },
+          },
+          reservationGuestReservationRoomIdRecords: {
+            create: { guest: { create: { fullName: `Overdue guest ${i}` } } },
+          },
+        },
+      }),
+    );
+  }
+  await db.deposit.create({
+    data: {
+      code: "BE09-USD-REFUND",
+      reservationId: reservation.id,
+      cashierId: user,
+      paymentMethodId: fixture.method,
+      currencyCode: "USD",
+      amountUsd: "20.50",
+      exchangeRate: 25000n,
+      receivedAt: new Date("2039-01-01T23:30:00+07:00"),
+      status: "REFUNDED",
+      refundAmountUsd: "10.25",
+      refundedAt: new Date("2039-01-04T00:30:00+07:00"),
+      refundedBy: user,
+    },
+  });
+  return rooms;
+}
