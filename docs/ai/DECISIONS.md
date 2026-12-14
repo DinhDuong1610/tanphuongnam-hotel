@@ -63,3 +63,8 @@
 
 ## 2026-12-14 — BE-10
 41. Khai báo lưu trú: khi khách chưa gửi mẫu, file xuất tạm là **Excel 2 sheet** ("Người Việt Nam", "Người nước ngoài"), cột theo thứ tự trường F12 `[cần xác nhận]` — đổi sang mẫu chính thức khi khách gửi.
+
+## 2026-12-14 — PM-04 (nghiệm thu M2)
+42. Check-in **vẫn chặn** khi hồ sơ khách (phòng thật) thiếu trường khai báo lưu trú F12 — để dữ liệu khai báo công an luôn đủ; chặt hơn F7 nên `[cần xác nhận]` với khách.
+43. Khách trả thừa: cho phép trả phòng nhưng cảnh báo rõ số tiền cần hoàn (FE-11).
+44. Bản in chưa có điện thoại/MST khách sạn — chờ khách cung cấp; tạm ẩn dòng trống (Codex, sau BE-10).

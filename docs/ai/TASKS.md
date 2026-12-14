@@ -35,6 +35,8 @@
 | FE-06b | Gemini | DONE — sửa ngày/số người/hạng; dùng GET /stays + contracts stay.ts; 75 test + 17 e2e |
 | FE-08 | Gemini | DONE — Buồng phòng + follow-up FE-06b (80 test + 18 e2e) |
 | FE-09 | Gemini | DONE — 9 trang báo cáo, Excel/PDF/In A4 (85 test + 19 e2e) |
+| PM-04 | Claude-PM | DONE — M2 ĐẠT CÓ ĐIỀU KIỆN (13 đạt, 1 có điều kiện, 5 lỗi nhỏ), `docs/reports/M2/` |
+| FE-11 | Gemini | IN_PROGRESS — sửa lỗi M2 (trả thừa, chữ kỹ thuật, tràn bảng) + nit FE-09 |
 | BE-09 | Codex | DONE — 9 báo cáo JSON/xlsx/pdf, merge `46e1951` (271+176 test) |
 | BE-09b | Codex | DONE — khách quá hạn trả phòng trong báo cáo + board, hoàn cọc USD (272+177 test) |
 | BE-10 | Codex | IN_PROGRESS — Khai báo lưu trú API (M3) |
