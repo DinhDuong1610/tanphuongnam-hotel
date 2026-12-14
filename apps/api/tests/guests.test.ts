@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { AuthService } from "../src/auth/auth.service";
 import { configureApp } from "../src/bootstrap";
-import { createDatabase } from "../src/database";
+import { createDatabase, databasePoolConfig } from "../src/database";
 import { seedPassword } from "../prisma/seed";
 import { guestSearchQuery } from "../src/guests/guest.service";
 
@@ -108,7 +108,7 @@ describe("GET /guests", () => {
   });
 
   it("uses indexes without scanning the guest table at 50k rows, including two characters", async () => {
-    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
+    const pool = new Pool(databasePoolConfig(process.env.TEST_DATABASE_URL!));
     const client = await pool.connect();
     try {
       await client.query("BEGIN");

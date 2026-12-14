@@ -1,37 +1,60 @@
 import "dotenv/config";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import { createDatabase } from "../src/database";
+import { Pool } from "pg";
+import type { TestProject } from "vitest/node";
+import { createDatabase, databasePoolConfig } from "../src/database";
 import { seed } from "../prisma/seed";
 
-export default async function setup() {
-  const url = process.env.TEST_DATABASE_URL;
-  if (
-    !url ||
-    new URL(url).pathname !== "/tpn_test" ||
-    url === process.env.DATABASE_URL
-  ) {
-    throw new Error(
-      "TEST_DATABASE_URL must point to a separate tpn_test database",
-    );
-  }
-  const cli = resolve(
-    require.resolve("prisma/package.json"),
-    "../build/index.js",
-  );
-  execFileSync(process.execPath, [cli, "migrate", "reset", "--force"], {
-    env: {
-      ...process.env,
-      DATABASE_URL: url,
-      PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION:
-        "User explicitly requested migrate+seed of TEST_DATABASE_URL in BE-02 globalSetup.",
-    },
-    stdio: "pipe",
-  });
-  const db = createDatabase(url);
+export default async function setup(project: TestProject) {
+  const base = process.env.TEST_DATABASE_URL;
+  if (!base || new URL(base).pathname !== "/tpn_test")
+    throw new Error("TEST_DATABASE_URL must point to the tpn_test database");
+
+  const target = new URL(base);
+  const schema = `t_${process.pid}_${randomUUID().replaceAll("-", "")}`;
+  target.searchParams.set("schema", schema);
+  const url = target.toString();
+  const adminUrl = new URL(base);
+  adminUrl.searchParams.set("schema", "public");
+  const admin = new Pool(databasePoolConfig(adminUrl.toString()));
+  const cleanup = async () => {
+    try {
+      await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      console.info(`Test schema dropped: ${schema}`);
+    } finally {
+      await admin.end();
+    }
+  };
   try {
-    await seed(db);
-  } finally {
-    await db.$disconnect();
+    // Extensions are database-wide and must survive per-run schema teardown.
+    const client = await admin.connect();
+    try {
+      await client.query("SELECT pg_advisory_lock(741110)");
+      await client.query("CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public");
+      await client.query("CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public");
+    } finally {
+      await client.query("SELECT pg_advisory_unlock(741110)");
+      client.release();
+    }
+    await admin.query(`CREATE SCHEMA "${schema}"`);
+    const cli = resolve(require.resolve("prisma/package.json"), "../build/index.js");
+    execFileSync(process.execPath, [cli, "migrate", "deploy"], {
+      env: { ...process.env, DATABASE_URL: url },
+      stdio: "pipe",
+    });
+    const db = createDatabase(url);
+    try {
+      await seed(db);
+    } finally {
+      await db.$disconnect();
+    }
+    project.provide("testDatabaseUrl", url);
+    console.info(`Test schema ready: ${schema}`);
+  } catch (error) {
+    await cleanup();
+    throw error;
   }
+  return cleanup;
 }

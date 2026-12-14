@@ -342,7 +342,10 @@ describe("GET /frontdesk/board", () => {
       [...BoardStatus.options, "EMPTY"].sort(),
     );
     const occupied = new Set(response.segments.map((row) => row.roomId));
-    expect(response.counters.EMPTY).toBe(44 - occupied.size);
+    expect(response.counters.EMPTY).toBe(response.rooms.filter((room) =>
+      !occupied.has(room.roomId) && !["REPAIR", "OUT_OF_ORDER", "LOCKED"].includes(room.hkStatus),
+    ).length);
+    expect(Object.values(response.counters).reduce((sum, count) => sum + count, 0)).toBe(44);
     expect(response.counters.LOCK).toBe(
       response.rooms.filter((room) =>
         ["REPAIR", "OUT_OF_ORDER", "LOCKED"].includes(room.hkStatus),
@@ -352,11 +355,40 @@ describe("GET /frontdesk/board", () => {
       (value) => value !== "LOCK",
     ))
       expect(response.counters[status]).toBe(
-        response.segments.filter((row) => row.status === status).length,
+        response.segments.filter((row) => row.status === status &&
+          !response.rooms.some((room) => room.roomId === row.roomId &&
+            ["REPAIR", "OUT_OF_ORDER", "LOCKED"].includes(room.hkStatus)),
+        ).length,
       );
     expect((await board("from=2027-03-01&days=14")).counters).toEqual(
       response.counters,
     );
+  });
+  it("counts blocked occupied rooms once and turnover by latest arrival", async () => {
+    const stay = await db.reservationRoom.findUniqueOrThrow({ where: { id: fixtures["day-use"]! } });
+    const room = rooms.find((value) => value.id === stay.roomId)!;
+    const later = await db.reservationRoom.create({ data: {
+      reservationId, roomId: room.id, roomClassId: room.roomClassId,
+      priceTypeId: stay.priceTypeId, status: "NO_SHOW",
+      arrivalAt: instant("2026-12-13T18:00:00"),
+      departureAt: instant("2026-12-13T23:00:00"),
+    } });
+    try {
+      const before = await board();
+      expect(Object.values(before.counters).reduce((sum, count) => sum + count, 0)).toBe(44);
+      expect(before.counters.NO_SHOW).toBe(2);
+      for (const hkStatus of ["LOCKED", "OUT_OF_ORDER", "REPAIR"] as const) {
+        await db.room.update({ where: { id: room.id }, data: { hkStatus } });
+        const result = await board();
+        expect(result.counters.LOCK).toBe(before.counters.LOCK + 1);
+        expect(result.counters.NO_SHOW).toBe(before.counters.NO_SHOW - 1);
+        expect(result.counters.EMPTY).toBe(before.counters.EMPTY);
+        expect(Object.values(result.counters).reduce((sum, count) => sum + count, 0)).toBe(44);
+      }
+    } finally {
+      await db.room.update({ where: { id: room.id }, data: { hkStatus: room.hkStatus } });
+      await db.reservationRoom.update({ where: { id: later.id }, data: { status: "CANCELLED" } });
+    }
   });
   it("uses room-specific deposits only for that room, group deposits for every room", async () => {
     const response = await board();
