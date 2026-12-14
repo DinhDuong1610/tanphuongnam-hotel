@@ -92,3 +92,9 @@ Không có lỗi chặn nghiệp vụ M1: chặn trùng phòng hoạt động �
 **M1 ĐẠT CÓ ĐIỀU KIỆN.** 11/12 tiêu chí đạt trọn vẹn trên hệ thống thật (không mock, bật service worker), chặn trùng phòng hoạt động cả ở giao diện lẫn DB. Điều kiện trước khi merge `main` / tag `m1`:
 1. Bộ test API phải chạy ổn định, xanh nhiều lần liên tiếp (cô lập DB test).
 2. Có quyết định về việc sửa ngày/số người của đặt phòng đã tạo (lỗi #1): làm ngay ở M1 hoặc chuyển sang M2, tùy câu trả lời của khách cho câu hỏi 1.
+
+## Cập nhật 2026-12-14 — đã xử lý điều kiện nghiệm thu (BE-11, merge `8d543c1`)
+- ✅ Bộ test API ổn định: mỗi lần chạy dùng schema DB riêng; hai worktree chạy song song đều xanh. Develop: 236 unit + 145 e2e.
+- ✅ Giờ lưu trong DB đúng thời điểm thật (14:00 giờ VN = 07:00 UTC), có test đọc thẳng cột DB.
+- ✅ Bộ đếm Tiền sảnh cộng đúng 44 phòng; phòng khóa/sửa chữa không còn tính là trống.
+- ⏳ Còn chờ khách trả lời câu hỏi 1 (sửa ngày/số người khi sửa đặt phòng) — không chặn tag `m1`, làm ở M2 nếu khách cần.
