@@ -50,3 +50,7 @@
 ## 2026-12-14 — FE-07
 33. Cho phép **thanh toán một phần** (SRS F13: "cho phép nhiều lần thanh toán"); bỏ chặn `errorUnderpaid` ở màn thanh toán — phần còn lại tiếp tục nằm trong folio.
 34. Bản in FE-07 render phía client từ JSON; khi BE-08 có HTML in phía server, FE chuyển sang dùng (task nhỏ sau BE-08).
+
+## 2026-12-14 — BE-08 / FE-06b
+35. Bản in là HTML do server render (`GET /invoices/:id/print`, `/deposits/:id/print`, `/payment-vouchers/:id/print`, `/reservation-rooms/:rid/registration-card`); dữ liệu hóa đơn JSON lấy từ `GET /invoices/:id`. Web lấy HTML bằng fetch có cookie và hiển thị trong iframe → **web và API phải cùng site** khi triển khai (cùng domain gốc, cookie `SameSite=Lax`), xem design §deploy.
+36. Chưa có API thêm phòng vào đoàn đã tạo — ghi nhận, làm nếu khách cần.
