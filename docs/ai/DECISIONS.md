@@ -54,3 +54,9 @@
 ## 2026-12-14 — BE-08 / FE-06b
 35. Bản in là HTML do server render (`GET /invoices/:id/print`, `/deposits/:id/print`, `/payment-vouchers/:id/print`, `/reservation-rooms/:rid/registration-card`); dữ liệu hóa đơn JSON lấy từ `GET /invoices/:id`. Web lấy HTML bằng fetch có cookie và hiển thị trong iframe → **web và API phải cùng site** khi triển khai (cùng domain gốc, cookie `SameSite=Lax`), xem design §deploy.
 36. Chưa có API thêm phòng vào đoàn đã tạo — ghi nhận, làm nếu khách cần.
+
+## 2026-12-14 — BE-09
+37. Báo cáo PDF render bằng Playwright/Chromium trong API (mỗi request mở/đóng một browser). Khi viết Dockerfile production (M4) phải cài `npx playwright install --with-deps chromium`; thiếu Chromium thì API trả 503.
+38. Công suất/phòng khóa lấy theo **trạng thái hiện tại** của phòng (chưa lưu lịch sử khóa) — báo cáo kỳ quá khứ có thể lệch nếu phòng đã đổi trạng thái.
+39. Doanh thu ngày hiện chỉ gồm tiền phòng (chưa có module dịch vụ).
+40. Công nợ: số dư dương thuộc công ty của booking; thanh toán "nợ" thuộc công ty trên hóa đơn — `[cần xác nhận]` với khách.

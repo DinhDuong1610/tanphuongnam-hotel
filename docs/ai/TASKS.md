@@ -34,6 +34,7 @@
 | FE-07 | Gemini | DONE — Thanh toán, cọc, phiếu chi, bản in; 70 test + 16 e2e (2 test hỏng do ngày cứng, sửa ở FE-06b) |
 | FE-06b | Gemini | DONE — sửa ngày/số người/hạng; dùng GET /stays + contracts stay.ts; 75 test + 17 e2e |
 | FE-08 | Gemini | IN_PROGRESS — Buồng phòng + follow-up FE-06b |
-| BE-09 | Codex | IN_PROGRESS — 9 báo cáo JSON/xlsx/pdf (M3) |
+| BE-09 | Codex | DONE — 9 báo cáo JSON/xlsx/pdf, merge `46e1951` (271+176 test) |
+| BE-09b | Codex | IN_PROGRESS — khách quá hạn trả phòng trong báo cáo, hoàn cọc USD |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |
