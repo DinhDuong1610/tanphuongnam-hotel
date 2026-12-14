@@ -61,14 +61,19 @@ describe('PaymentFolioView (FE-07)', () => {
       expect(secondNightBox).toBeEnabled();
     });
 
-    // Open Print Preview via banner button (calls GET /invoices/:id/print JSON)
+    // Open Print Preview via banner button (calls GET /invoices/:id JSON & GET /invoices/:id/print text/html)
     await user.click(screen.getByTestId('print-last-invoice-btn'));
     const printDialog = await screen.findByTestId('invoice-print-dialog');
-    const printSheet = await within(printDialog).findByTestId('invoice-print-sheet');
-    expect(printSheet).toHaveTextContent(createdCode);
+    const printFrame = await within(printDialog).findByTestId('invoice-print-iframe');
+    expect(printFrame.getAttribute('srcdoc')).toContain(createdCode);
 
-    // Toggle hidePrice flag dynamically on preview sheet
+    // Toggle hidePrice flag dynamically -> re-fetches HTML with hidePrice=true
     await user.click(within(printDialog).getByTestId('print-flag-hidePrice'));
+    await waitFor(() => {
+      expect(
+        within(printDialog).getByTestId('invoice-print-iframe').getAttribute('srcdoc'),
+      ).toContain('hidePrice=true');
+    });
     await user.click(within(printDialog).getByTestId('invoice-print-dialog-close'));
     await waitFor(() => {
       expect(screen.queryByTestId('invoice-print-dialog')).not.toBeInTheDocument();
@@ -202,5 +207,27 @@ describe('PaymentFolioView (FE-07)', () => {
       expect(screen.queryByTestId('cancel-transfer-dialog')).not.toBeInTheDocument();
     });
     expect(await screen.findByTestId('folio-transfers-section')).toHaveTextContent('Đã hủy');
+  }, 25_000);
+
+  it('allows partial payment on an invoice and leaves the unpaid remainder on the folio (DECISIONS #33)', async () => {
+    const user = userEvent.setup();
+    wrapFinanceView(<PaymentFolioView reservationId={RES_W032103} />);
+
+    // W032103 has 3 nights @ 1.290.000 = 3.870.000 VND
+    const nightBoxes = await screen.findAllByTestId(/^folio-night-checkbox-/);
+    await user.click(nightBoxes[0]!);
+
+    const vndInput = screen.getByTestId('payment-vnd-input-0');
+    await user.clear(vndInput);
+    await user.type(vndInput, '500000');
+    await user.click(screen.getByTestId('submit-invoice-btn'));
+
+    expect(await screen.findByTestId('invoice-created-banner')).toHaveTextContent(/P\d{6}/);
+    expect(screen.queryByTestId('invoice-submit-error')).not.toBeInTheDocument();
+
+    // Remaining folio total = 3.870.000 - 500.000 = 3.370.000 ₫
+    await waitFor(() => {
+      expect(screen.getByTestId('folio-remaining-total')).toHaveTextContent('3.370.000 ₫');
+    });
   }, 25_000);
 });

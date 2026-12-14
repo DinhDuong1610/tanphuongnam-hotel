@@ -3,8 +3,8 @@
 import * as React from 'react';
 import { useTranslations } from 'next-intl';
 import type { CatalogResponse, Deposit } from '@tpn/contracts';
-import { Badge, formatDisplayDateTime, formatVnd } from '@tpn/ui';
-import { useReservation } from '@/lib/api';
+import { Badge, Spinner, formatDisplayDateTime, formatVnd } from '@tpn/ui';
+import { depositsApi, useDepositPrintHtml, useReservation } from '@/lib/api';
 import { PrintPreviewDialog } from './print-preview-dialog';
 
 export interface DepositPrintDialogProps {
@@ -24,9 +24,15 @@ export function DepositPrintDialog({
 }: DepositPrintDialogProps) {
   const t = useTranslations('finance.print');
   const tCommon = useTranslations('finance.common');
+  const tRoot = useTranslations('common');
+
+  const htmlQuery = useDepositPrintHtml(deposit?.id ?? '', {
+    enabled: open && Boolean(deposit?.id),
+  });
+  const serverHtmlUrl = deposit ? depositsApi.printHtmlUrl(deposit.id) : null;
 
   const reservationQuery = useReservation(deposit?.reservationId ?? '', {
-    enabled: open && !reservationCode && Boolean(deposit?.reservationId),
+    enabled: open && htmlQuery.isError && !reservationCode && Boolean(deposit?.reservationId),
   });
   const displayResCode =
     reservationCode ?? reservationQuery.data?.code ?? deposit?.reservationId.slice(0, 8) ?? '—';
@@ -41,10 +47,26 @@ export function DepositPrintDialog({
       onOpenChange={onOpenChange}
       title={t('depositTitle', { code: deposit?.code ?? '—' })}
       description={t('depositPreviewDesc')}
+      serverHtml={htmlQuery.data ?? null}
+      serverHtmlUrl={serverHtmlUrl}
+      iframeTestId="deposit-print-iframe"
       testId="deposit-print-dialog"
     >
-      {!deposit ? null : (
+      {htmlQuery.isLoading ? (
+        <div className="flex min-h-[240px] flex-col items-center justify-center gap-2">
+          <Spinner size="md" />
+          <span className="text-xs text-slate-500">{tRoot('loading')}</span>
+        </div>
+      ) : !deposit ? null : (
         <div className="space-y-5 text-[13px] leading-relaxed" data-testid="deposit-print-sheet">
+          {htmlQuery.isError ? (
+            <div
+              data-print-hidden="true"
+              className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+            >
+              {t('serverFallbackNotice')}
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-800 pb-4">
             <div>
               <h2 className="text-base font-bold uppercase tracking-wide text-slate-900">

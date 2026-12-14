@@ -8,6 +8,7 @@ import { CheckInListView } from '@/components/stays/checkin-list-view';
 import { CheckOutListView } from '@/components/stays/checkout-list-view';
 import { LocaleProvider } from '@/i18n/locale-provider';
 import { createAppQueryClient } from '@/lib/api';
+import { server } from '@/mocks/node';
 import { resetMockState } from '@/mocks/state';
 
 function wrapStayView(ui: React.ReactNode) {
@@ -184,5 +185,37 @@ describe('CheckInListView & CheckOutListView (FE-06)', () => {
         screen.queryByTestId('restore-checkin-row-btn-00000000-0101-4000-8000-000000000010'),
       ).not.toBeInTheDocument();
     });
+  }, 15_000);
+
+  it('loads check-in and check-out feeds with a single GET /stays request and zero N+1 reservation detail fetches', async () => {
+    const requestedUrls: string[] = [];
+    const listener = ({ request }: { request: Request }) => {
+      requestedUrls.push(new URL(request.url).pathname);
+    };
+    server.events.on('request:start', listener);
+
+    try {
+      const ciView = wrapStayView(<CheckInListView />);
+      await screen.findByText('W032103');
+      ciView.unmount();
+
+      const ciStaysRequests = requestedUrls.filter((u) => u === '/api/v1/stays');
+      const ciDetailRequests = requestedUrls.filter((u) => /^\/api\/v1\/reservations\/[^/]+$/.test(u));
+      expect(ciStaysRequests).toHaveLength(1);
+      expect(ciDetailRequests).toHaveLength(0);
+
+      requestedUrls.length = 0;
+
+      const coView = wrapStayView(<CheckOutListView />);
+      await screen.findByText('W032109');
+      coView.unmount();
+
+      const coStaysRequests = requestedUrls.filter((u) => u === '/api/v1/stays');
+      const coDetailRequests = requestedUrls.filter((u) => /^\/api\/v1\/reservations\/[^/]+$/.test(u));
+      expect(coStaysRequests).toHaveLength(1);
+      expect(coDetailRequests).toHaveLength(0);
+    } finally {
+      server.events.removeListener('request:start', listener);
+    }
   }, 15_000);
 });

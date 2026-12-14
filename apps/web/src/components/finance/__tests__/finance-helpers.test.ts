@@ -1,6 +1,13 @@
 import type { CatalogResponse, Deposit, Folio, Invoice } from '@tpn/contracts';
 import { describe, expect, it } from 'vitest';
-import { ApiClientError, formatApiErrorMessage, mapApiErrorToI18nKey } from '@/lib/api';
+import enMessages from '@/i18n/messages/en.json';
+import viMessages from '@/i18n/messages/vi.json';
+import {
+  ApiClientError,
+  type KnownApiErrorKey,
+  formatApiErrorMessage,
+  mapApiErrorToI18nKey,
+} from '@/lib/api';
 import {
   allocateNightAmounts,
   buildPrintableInvoiceRows,
@@ -211,6 +218,101 @@ describe('finance-helpers', () => {
       transferDeductionVnd: 250_000,
     });
     expect(computeMaxTransferableVnd(room, lines, [])).toBe(1_500_000);
+  });
+
+  it('throws ApiClientError 422 when negative transfer offset occurs instead of clamping silently', () => {
+    const room: Folio['rooms'][number] = {
+      reservationRoomId: ROOM_ID,
+      roomNumber: '204',
+      totalVnd: 2_000_000,
+      discountVnd: 0,
+      depositVnd: 0,
+      paidVnd: 800_000,
+      transfersInVnd: 0,
+      transfersOutVnd: 100_000,
+      remainingVnd: 1_100_000,
+    };
+    const lines: Folio['lines'][number][] = [
+      {
+        reservationRoomId: ROOM_ID,
+        roomNightId: NIGHT_1,
+        stayDate: '2026-04-01',
+        priceVnd: 1_000_000,
+        discountVnd: 0,
+        amountVnd: 1_000_000,
+        invoiced: true,
+      },
+      {
+        reservationRoomId: ROOM_ID,
+        roomNightId: NIGHT_2,
+        stayDate: '2026-04-02',
+        priceVnd: 1_000_000,
+        discountVnd: 0,
+        amountVnd: 1_000_000,
+        invoiced: false,
+      },
+    ];
+    const paidInvoices: Invoice[] = [
+      {
+        id: '00000000-0620-4000-8000-000000000099',
+        code: 'P000099',
+        reservationId: RES_ID,
+        receiptType: 'NORMAL',
+        customerName: null,
+        companyId: null,
+        taxCode: null,
+        address: null,
+        status: 'PAID',
+        paidAt: '2026-04-01T10:00:00+07:00',
+        cashierId: '00000000-0001-4000-8000-000000000001',
+        cashierName: 'Minh',
+        printFlags: {
+          combineRooms: false,
+          groupByPrice: false,
+          hidePrice: false,
+          multipleCurrencies: false,
+          wholeGroup: false,
+        },
+        lines: [
+          {
+            id: '00000000-0621-4000-8000-000000000099',
+            reservationRoomId: ROOM_ID,
+            roomNightId: NIGHT_1,
+            paymentTransferId: null,
+            description: 'Night 1 discounted by prior transfer',
+            amountVnd: 800_000,
+          },
+        ],
+        payments: [],
+        deposits: [],
+        totalVnd: 800_000,
+        paidVnd: 800_000,
+        remainingVnd: 0,
+        createdAt: '2026-04-01T10:00:00+07:00',
+        createdBy: '00000000-0001-4000-8000-000000000001',
+        createdByName: 'Minh',
+        cancelReason: null,
+        cancelledAt: null,
+        cancelledBy: null,
+        cancelledByName: null,
+      },
+    ];
+
+    let caught: unknown = null;
+    try {
+      computeRoomNightEffectiveAmounts(room, lines, paidInvoices);
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(ApiClientError);
+    const tVi = (key: KnownApiErrorKey) => viMessages.apiErrors[key];
+    const tEn = (key: KnownApiErrorKey) => enMessages.apiErrors[key];
+    expect(formatApiErrorMessage(caught, tVi, { context: 'finance', locale: 'vi' })).toBe(
+      'Hủy chuyển thanh toán hoặc hóa đơn trước khi lập lại.',
+    );
+    expect(formatApiErrorMessage(caught, tEn, { context: 'finance', locale: 'en' })).toBe(
+      enMessages.apiErrors.BUSINESS_RULE,
+    );
   });
 
   it('determines deposit applicability by room scope and wholeGroup toggle', () => {

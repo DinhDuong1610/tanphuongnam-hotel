@@ -27,14 +27,19 @@ export const queryKeys = {
   reservationsSearch: (params: Record<string, unknown>) =>
     ['reservations', 'search', params] as const,
   reservationDetail: (id: string) => ['reservations', 'detail', id] as const,
-  staysFeed: (mode: 'check-in' | 'check-out', params: Record<string, unknown>) =>
-    ['stays', mode, params] as const,
+  staysFeed: (params: Record<string, unknown>) => ['stays', params] as const,
   folio: (reservationId: string, reservationRoomId?: string) =>
     ['finance', 'folio', reservationId, reservationRoomId ?? null] as const,
   deposits: (params: Record<string, unknown>) => ['finance', 'deposits', params] as const,
+  depositPrintHtml: (id: string) => ['finance', 'deposits', 'print-html', id] as const,
   invoices: (params: Record<string, unknown>) => ['finance', 'invoices', params] as const,
-  invoicePrint: (id: string) => ['finance', 'invoices', 'print', id] as const,
+  invoiceDetail: (id: string) => ['finance', 'invoices', 'detail', id] as const,
+  invoicePrintHtml: (id: string, options: Record<string, unknown>) =>
+    ['finance', 'invoices', 'print-html', id, options] as const,
   vouchers: (params: Record<string, unknown>) => ['finance', 'vouchers', params] as const,
   voucherDetail: (id: string) => ['finance', 'vouchers', 'detail', id] as const,
+  voucherPrintHtml: (id: string) => ['finance', 'vouchers', 'print-html', id] as const,
+  registrationCardHtml: (rid: string) =>
+    ['reservations', 'rooms', 'registration-card', rid] as const,
   debts: (companyId?: string) => ['finance', 'debts', companyId ?? null] as const,
 } as const;

@@ -31,6 +31,7 @@ import {
   InvoiceSearchResponse,
   IsoDate,
   LoginRequest,
+  MoveRoomRequest,
   PaymentTransfer,
   PaymentVoucher,
   PaymentVoucherSearchQuery,
@@ -43,34 +44,24 @@ import {
   ReservationSearchResponse,
   RoomClass,
   SessionResponse,
+  StayBulkResponse,
+  StayListQuery,
+  StayListResponse,
+  StayRoomUpdate,
+  StayRow,
+  StaySelection,
   UpdatePaymentVoucher,
   UpdateRoomClassPriceRequest,
   Uuid,
   Vnd,
 } from '@tpn/contracts';
 import { z } from 'zod';
-import { apiRequest } from './client';
 import {
-  MoveRoomRequestSchema,
-  StayItemsResponseSchema,
-  StaySelectionSchema,
-  type MoveRoomInput,
-  type StayItemsResponse,
-  type StayRoomUpdateInput,
-  type StaySelectionInput,
-} from './stay-schemas';
-
-export {
-  MoveRoomRequestSchema,
-  StayItemsResponseSchema,
-  StayRoomUpdateSchema,
-  StaySelectionSchema,
-  type MoveRoomInput,
-  type StayAction,
-  type StayItemsResponse,
-  type StayRoomUpdateInput,
-  type StaySelectionInput,
-} from './stay-schemas';
+  ApiClientError,
+  apiRequest,
+  getApiBaseUrl,
+  mapHttpStatusToErrorCode,
+} from './client';
 
 const EmptyResponse = z.void();
 const RoomClassListResponse = z.array(RoomClass);
@@ -112,7 +103,14 @@ export interface UpdateReservationHeaderInput {
   note?: string | null;
 }
 
+export type StaySelectionInput = z.input<typeof StaySelection>;
+export type MoveRoomInput = z.input<typeof MoveRoomRequest>;
+export type StayRoomUpdateInput = z.input<typeof StayRoomUpdate>;
 export type UpdateReservationRoomInput = StayRoomUpdateInput;
+export type StayBulkData = z.infer<typeof StayBulkResponse>;
+export type StayListQueryInput = z.input<typeof StayListQuery>;
+export type StayRowData = z.infer<typeof StayRow>;
+export type StayListData = z.infer<typeof StayListResponse>;
 
 export const PriceQuoteParamsSchema = z.object({
   roomClassId: Uuid,
@@ -478,30 +476,30 @@ export const reservationsApi = {
     });
   },
 
-  bulkCheckIns(input: StaySelectionInput): Promise<StayItemsResponse> {
+  bulkCheckIns(input: StaySelectionInput): Promise<StayBulkData> {
     return apiRequest('/check-ins', {
       method: 'POST',
       body: input,
-      bodySchema: StaySelectionSchema,
-      responseSchema: StayItemsResponseSchema,
+      bodySchema: StaySelection,
+      responseSchema: StayBulkResponse,
     });
   },
 
-  bulkCheckOuts(input: StaySelectionInput): Promise<StayItemsResponse> {
+  bulkCheckOuts(input: StaySelectionInput): Promise<StayBulkData> {
     return apiRequest('/check-outs', {
       method: 'POST',
       body: input,
-      bodySchema: StaySelectionSchema,
-      responseSchema: StayItemsResponseSchema,
+      bodySchema: StaySelection,
+      responseSchema: StayBulkResponse,
     });
   },
 
-  bulkRestoreCheckIns(input: StaySelectionInput): Promise<StayItemsResponse> {
+  bulkRestoreCheckIns(input: StaySelectionInput): Promise<StayBulkData> {
     return apiRequest('/restore-check-ins', {
       method: 'POST',
       body: input,
-      bodySchema: StaySelectionSchema,
-      responseSchema: StayItemsResponseSchema,
+      bodySchema: StaySelection,
+      responseSchema: StayBulkResponse,
     });
   },
 
@@ -510,8 +508,29 @@ export const reservationsApi = {
     return apiRequest(`/reservation-rooms/${validRid}/move`, {
       method: 'POST',
       body: input,
-      bodySchema: MoveRoomRequestSchema,
+      bodySchema: MoveRoomRequest,
       responseSchema: ReservationRoom,
+    });
+  },
+
+  registrationCardHtmlUrl(rid: string): string {
+    const validRid = Uuid.parse(rid);
+    return `${getApiBaseUrl()}/reservation-rooms/${validRid}/registration-card`;
+  },
+
+  fetchRegistrationCardHtml(rid: string, signal?: AbortSignal): Promise<string> {
+    return fetchPrintHtmlDocument(reservationsApi.registrationCardHtmlUrl(rid), signal);
+  },
+};
+
+export const staysApi = {
+  list(params: StayListQueryInput, signal?: AbortSignal): Promise<StayListData> {
+    const validated = StayListQuery.parse(params);
+    const search = buildQuerySearchParams(validated);
+    return apiRequest(`/stays?${search.toString()}`, {
+      method: 'GET',
+      responseSchema: StayListResponse,
+      signal,
     });
   },
 };
@@ -531,6 +550,44 @@ export type UpdatePaymentVoucherInput = z.input<typeof UpdatePaymentVoucher>;
 export type FinanceCancelInput = z.input<typeof FinanceCancel>;
 export type DebtQueryInput = z.input<typeof DebtQuery>;
 export type DebtData = z.infer<typeof DebtResponse>;
+export type InvoicePrintCurrencyOption = 'VND' | 'USD' | 'BOTH';
+export interface InvoicePrintQueryOptions {
+  hidePrice?: boolean;
+  groupByPrice?: boolean;
+  currency?: InvoicePrintCurrencyOption;
+  combined?: boolean;
+}
+
+async function fetchPrintHtmlDocument(url: string, signal?: AbortSignal): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'GET',
+      credentials: 'include',
+      headers: {
+        Accept: 'text/html',
+      },
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    throw new ApiClientError(0, {
+      code: 'NETWORK_ERROR',
+      message: 'Không thể kết nối tới máy chủ để tải bản in.',
+    });
+  }
+
+  if (!response.ok) {
+    throw new ApiClientError(response.status, {
+      code: mapHttpStatusToErrorCode(response.status),
+      message: 'Không tải được bản in từ máy chủ.',
+    });
+  }
+
+  return response.text();
+}
 
 function buildQuerySearchParams(validated: Record<string, unknown>): URLSearchParams {
   const search = new URLSearchParams();
@@ -601,6 +658,15 @@ export const depositsApi = {
       responseSchema: Deposit,
     });
   },
+
+  printHtmlUrl(id: string): string {
+    const validId = Uuid.parse(id);
+    return `${getApiBaseUrl()}/deposits/${validId}/print`;
+  },
+
+  fetchPrintHtml(id: string, signal?: AbortSignal): Promise<string> {
+    return fetchPrintHtmlDocument(depositsApi.printHtmlUrl(id), signal);
+  },
 };
 
 export const invoicesApi = {
@@ -633,13 +699,40 @@ export const invoicesApi = {
     });
   },
 
-  print(id: string, signal?: AbortSignal): Promise<Invoice> {
+  get(id: string, signal?: AbortSignal): Promise<Invoice> {
     const validId = Uuid.parse(id);
-    return apiRequest(`/invoices/${validId}/print`, {
+    return apiRequest(`/invoices/${validId}`, {
       method: 'GET',
       responseSchema: Invoice,
       signal,
     });
+  },
+
+  printHtmlUrl(id: string, options: InvoicePrintQueryOptions = {}): string {
+    const validId = Uuid.parse(id);
+    const search = new URLSearchParams();
+    if (options.hidePrice !== undefined) {
+      search.set('hidePrice', String(options.hidePrice));
+    }
+    if (options.groupByPrice !== undefined) {
+      search.set('groupByPrice', String(options.groupByPrice));
+    }
+    if (options.currency) {
+      search.set('currency', options.currency);
+    }
+    if (options.combined !== undefined) {
+      search.set('combined', String(options.combined));
+    }
+    const suffix = search.toString() ? `?${search.toString()}` : '';
+    return `${getApiBaseUrl()}/invoices/${validId}/print${suffix}`;
+  },
+
+  fetchPrintHtml(
+    id: string,
+    options: InvoicePrintQueryOptions = {},
+    signal?: AbortSignal,
+  ): Promise<string> {
+    return fetchPrintHtmlDocument(invoicesApi.printHtmlUrl(id, options), signal);
   },
 };
 
@@ -701,6 +794,7 @@ export const paymentVouchersApi = {
     return apiRequest(`/payment-vouchers/${validId}`, {
       method: 'PATCH',
       body: input,
+      bodySchema: UpdatePaymentVoucher,
       responseSchema: PaymentVoucher,
     });
   },
@@ -723,6 +817,15 @@ export const paymentVouchersApi = {
       bodySchema: FinanceCancel,
       responseSchema: PaymentVoucher,
     });
+  },
+
+  printHtmlUrl(id: string): string {
+    const validId = Uuid.parse(id);
+    return `${getApiBaseUrl()}/payment-vouchers/${validId}/print`;
+  },
+
+  fetchPrintHtml(id: string, signal?: AbortSignal): Promise<string> {
+    return fetchPrintHtmlDocument(paymentVouchersApi.printHtmlUrl(id), signal);
   },
 };
 

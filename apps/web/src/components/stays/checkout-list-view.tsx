@@ -36,8 +36,8 @@ import { useAppLocale } from '@/i18n/locale-provider';
 import {
   useBulkCheckOuts,
   useBulkRestoreCheckIns,
-  useCatalog,
   useCheckOutRoom,
+  useReservationsSearch,
   useRestoreCheckInRoom,
   useRevertCheckInRoom,
   useStayRoomsFeed,
@@ -47,6 +47,7 @@ import { StayErrorBanner } from './stay-error-banner';
 import {
   type EnrichedStayRow,
   type StayErrorBannerModel,
+  buildCheckedOutStayRows,
   buildStayErrorModel,
   buildStayRoomRows,
   extractStayHotelDate,
@@ -95,21 +96,25 @@ export function CheckOutListView() {
     bulkIds?: string[];
   } | null>(null);
 
-  const catalogQuery = useCatalog();
-  const feedQuery = useStayRoomsFeed('check-out', {
-    departureFrom:
-      applied.mode === 'dueToday'
-        ? applied.departureDate || todayIso
-        : applied.departureDate || undefined,
-    departureTo:
-      applied.mode === 'dueToday'
-        ? applied.departureDate || todayIso
-        : applied.departureDate || undefined,
-    guestName: applied.guestQuery || undefined,
-    state: applied.mode === 'checkedOut' ? ['CHECKED_OUT'] : ['ASSIGNED'],
-    page: 1,
-    pageSize: applied.mode === 'checkedOut' ? 50 : 100,
-  });
+  const staysFeedQuery = useStayRoomsFeed(
+    {
+      mode: applied.mode === 'dueToday' ? 'departures' : 'in-house',
+      date: applied.departureDate || todayIso,
+    },
+    { enabled: applied.mode !== 'checkedOut' },
+  );
+  const checkedOutSearchQuery = useReservationsSearch(
+    {
+      state: ['CHECKED_OUT'],
+      departureFrom: applied.departureDate || undefined,
+      departureTo: applied.departureDate || undefined,
+      guestName: applied.guestQuery || undefined,
+      page: 1,
+      pageSize: 50,
+    },
+    { enabled: applied.mode === 'checkedOut' },
+  );
+  const feedQuery = applied.mode === 'checkedOut' ? checkedOutSearchQuery : staysFeedQuery;
 
   const checkOutMutation = useCheckOutRoom();
   const bulkCheckOutsMutation = useBulkCheckOuts();
@@ -118,8 +123,11 @@ export function CheckOutListView() {
   const bulkRestoreMutation = useBulkRestoreCheckIns();
 
   const allRows = React.useMemo(
-    () => buildStayRoomRows(feedQuery.data, catalogQuery.data),
-    [catalogQuery.data, feedQuery.data],
+    () =>
+      applied.mode === 'checkedOut'
+        ? buildCheckedOutStayRows(checkedOutSearchQuery.data)
+        : buildStayRoomRows(staysFeedQuery.data),
+    [applied.mode, checkedOutSearchQuery.data, staysFeedQuery.data],
   );
 
   const filteredRows = React.useMemo(() => {
@@ -130,6 +138,12 @@ export function CheckOutListView() {
     return allRows.filter((row) => {
       if (applied.mode === 'inHouse') {
         if (row.status !== 'IN_HOUSE') return false;
+        if (
+          applied.departureDate &&
+          extractStayHotelDate(row.departureAt) !== applied.departureDate
+        ) {
+          return false;
+        }
       } else if (applied.mode === 'dueToday') {
         const targetDate = applied.departureDate || todayIso;
         if (row.status !== 'IN_HOUSE' || extractStayHotelDate(row.departureAt) !== targetDate) {
@@ -145,9 +159,7 @@ export function CheckOutListView() {
       }
 
       if (guestNeedle) {
-        const guestHaystack = normalizeFilterText(
-          `${row.guestName ?? ''} ${row.slot.guests.map((g) => g.guest.fullName).join(' ')}`,
-        );
+        const guestHaystack = normalizeFilterText(row.guestName ?? '');
         if (!guestHaystack.includes(guestNeedle)) return false;
       }
 
@@ -450,11 +462,6 @@ export function CheckOutListView() {
             >
               {formatVnd(row.remainingVnd)} ₫
             </span>
-            {row.remainingVnd > 0 && (row.isDebtPaymentMethod || row.companyPaysRoom) ? (
-              <Badge variant="info" size="sm">
-                {row.companyPaysRoom ? t('common.companyPaysBadge') : t('common.debtMethodBadge')}
-              </Badge>
-            ) : null}
           </div>
         ),
       },
@@ -503,7 +510,7 @@ export function CheckOutListView() {
                     <span>{t('checkOut.payNow')}</span>
                   </Link>
                 </Button>
-                {isSameHotelDay(row.checkedInAt, todayIso) ? (
+                {isSameHotelDay(row.arrivalAt, todayIso) ? (
                   <Button
                     type="button"
                     size="xs"
@@ -516,7 +523,7 @@ export function CheckOutListView() {
                   </Button>
                 ) : null}
               </>
-            ) : row.status === 'CHECKED_OUT' && isSameHotelDay(row.checkedOutAt, todayIso) ? (
+            ) : row.status === 'CHECKED_OUT' ? (
               <Button
                 type="button"
                 size="xs"
@@ -740,7 +747,7 @@ export function CheckOutListView() {
           selectable
           selectedRowIds={activeSelectedIds}
           onSelectedRowIdsChange={setSelectedIds}
-          loading={feedQuery.isLoading || catalogQuery.isLoading}
+          loading={feedQuery.isLoading}
           data={filteredRows}
           columns={columns}
           getRowId={(row) => row.reservationRoomId}

@@ -10,6 +10,8 @@ import {
   type ApiErrorContext,
   type CheckOutDebtDetails,
   type KnownApiErrorKey,
+  type ReservationSearchData,
+  type StayListData,
   formatApiErrorMessage,
   parseCheckOutDebtDetails,
 } from '@/lib/api';
@@ -17,39 +19,31 @@ import {
   type ParsedStayMissingDetails,
   parseStayMissingDetails,
 } from '@/components/reservations/reservation-detail-helpers';
-import type { StayRoomsFeedData } from '@/lib/api';
 
 export interface EnrichedStayRow {
   reservationId: string;
   reservationRoomId: string;
   code: string;
+  kind: Reservation['kind'];
   groupCode: string | null;
   groupName: string | null;
   companyName: string | null;
   guestName: string | null;
   roomId: string | null;
   roomNumber: string | null;
-  roomClassId: string;
   roomClassCode: string;
   hkStatus: HousekeepingStatus | null;
-  isVirtual: boolean;
   arrivalAt: string;
   departureAt: string;
   nights: number;
-  nightlyRateVnd: number;
+  nightlyRateVnd: number | null;
   totalVnd: number;
   depositVnd: number;
   paidVnd: number;
   remainingVnd: number;
   currency: Reservation['currency'];
   status: ReservationRoomStatus;
-  checkedInAt: string | null;
-  checkedOutAt: string | null;
   note: string | null;
-  companyPaysRoom: boolean;
-  isDebtPaymentMethod: boolean;
-  slot: ReservationRoom;
-  reservation: Reservation;
 }
 
 export interface RepriceNightPreview {
@@ -187,66 +181,66 @@ export function calculateRepricePreview(params: {
   };
 }
 
-export function buildStayRoomRows(
-  feed: StayRoomsFeedData | undefined,
-  catalog: CatalogResponse | undefined,
+export function buildStayRoomRows(feed: StayListData | undefined): EnrichedStayRow[] {
+  if (!feed) return [];
+
+  return feed.items.map((item) => ({
+    reservationId: item.reservationId,
+    reservationRoomId: item.reservationRoomId,
+    code: item.code,
+    kind: item.kind,
+    groupCode: null,
+    groupName: item.groupName,
+    companyName: item.companyName,
+    guestName: item.guestName,
+    roomId: item.roomId,
+    roomNumber: item.roomNumber,
+    roomClassCode: item.roomClassCode,
+    hkStatus: item.hkStatus,
+    arrivalAt: item.arrivalAt,
+    departureAt: item.departureAt,
+    nights: item.nights,
+    nightlyRateVnd: item.nights > 0 ? Math.round(item.totalVnd / item.nights) : item.totalVnd,
+    totalVnd: item.totalVnd,
+    depositVnd: item.depositVnd,
+    paidVnd: item.paidVnd,
+    remainingVnd: item.remainingVnd,
+    currency: item.currency,
+    status: item.status,
+    note: item.note,
+  }));
+}
+
+export function buildCheckedOutStayRows(
+  search: ReservationSearchData | undefined,
 ): EnrichedStayRow[] {
-  if (!feed || !catalog) return [];
+  if (!search) return [];
 
-  const roomById = new Map(catalog.rooms.map((r) => [r.id, r]));
-  const companyById = new Map(catalog.companies.map((c) => [c.id, c]));
-  const paymentById = new Map(catalog.paymentMethods.map((p) => [p.id, p]));
-
-  const rows: EnrichedStayRow[] = [];
-  for (const item of feed.search.items) {
-    const res = feed.reservationsById[item.reservationId];
-    if (!res) continue;
-    const slot = res.rooms.find((rm) => rm.id === item.reservationRoomId);
-    if (!slot) continue;
-
-    const physicalRoom = slot.roomId ? roomById.get(slot.roomId) : undefined;
-    const companyName = res.companyId ? (companyById.get(res.companyId)?.name ?? item.companyName) : null;
-    const paymentMethod = paymentById.get(res.paymentMethodId);
-    const repGuest =
-      slot.guests.find((g) => g.isRepresentative)?.guest.fullName ??
-      slot.guests[0]?.guest.fullName ??
-      item.guestName;
-
-    rows.push({
-      reservationId: res.id,
-      reservationRoomId: slot.id,
-      code: res.code,
-      groupCode: res.groupCode,
-      groupName: res.groupName,
-      companyName,
-      guestName: repGuest,
-      roomId: slot.roomId,
-      roomNumber: slot.roomNumber,
-      roomClassId: slot.roomClassId,
-      roomClassCode: slot.roomClassCode,
-      hkStatus: physicalRoom?.hkStatus ?? null,
-      isVirtual: Boolean(physicalRoom?.isVirtual),
-      arrivalAt: slot.arrivalAt,
-      departureAt: slot.departureAt,
-      nights: slot.nights,
-      nightlyRateVnd: slot.roomNights[0]?.priceVnd ?? item.priceVnd,
-      totalVnd: slot.totalVnd,
-      depositVnd: slot.depositVnd,
-      paidVnd: slot.paidVnd,
-      remainingVnd: slot.remainingVnd,
-      currency: res.currency,
-      status: slot.status,
-      checkedInAt: slot.checkedInAt,
-      checkedOutAt: slot.checkedOutAt,
-      note: res.note,
-      companyPaysRoom: res.companyPaysRoom,
-      isDebtPaymentMethod: Boolean(paymentMethod?.isDebt),
-      slot,
-      reservation: res,
-    });
-  }
-
-  return rows;
+  return search.items.map((item) => ({
+    reservationId: item.reservationId,
+    reservationRoomId: item.reservationRoomId,
+    code: item.code,
+    kind: item.groupCode ? 'GROUP' : 'INDIVIDUAL',
+    groupCode: item.groupCode,
+    groupName: null,
+    companyName: item.companyName,
+    guestName: item.guestName,
+    roomId: null,
+    roomNumber: item.roomNumber,
+    roomClassCode: item.roomClassCode,
+    hkStatus: null,
+    arrivalAt: item.arrivalAt,
+    departureAt: item.departureAt,
+    nights: item.nights,
+    nightlyRateVnd: item.priceVnd,
+    totalVnd: item.totalVnd,
+    depositVnd: 0,
+    paidVnd: item.totalVnd,
+    remainingVnd: 0,
+    currency: item.currency,
+    status: item.status,
+    note: item.note,
+  }));
 }
 
 export function buildStayErrorModel(params: {

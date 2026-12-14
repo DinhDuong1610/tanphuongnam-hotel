@@ -6,12 +6,19 @@ import type { CatalogResponse, Invoice, Reservation } from '@tpn/contracts';
 import {
   Badge,
   Checkbox,
+  Select,
   Spinner,
   formatDisplayDate,
   formatDisplayDateTime,
   formatVnd,
 } from '@tpn/ui';
-import { useInvoicePrint, useReservation } from '@/lib/api';
+import {
+  type InvoicePrintCurrencyOption,
+  invoicesApi,
+  useInvoice,
+  useInvoicePrintHtml,
+  useReservation,
+} from '@/lib/api';
 import {
   buildPrintableInvoiceRows,
   formatVndAsUsdApprox,
@@ -39,10 +46,10 @@ export function InvoicePrintDialog({
   const tCommon = useTranslations('finance.common');
   const tRoot = useTranslations('common');
 
-  const printQuery = useInvoicePrint(invoiceId ?? '', {
+  const invoiceQuery = useInvoice(invoiceId ?? '', {
     enabled: open && Boolean(invoiceId),
   });
-  const invoice = printQuery.data ?? fallbackInvoice;
+  const invoice = invoiceQuery.data ?? fallbackInvoice;
 
   const reservationQuery = useReservation(invoice?.reservationId ?? '', {
     enabled: open && Boolean(invoice?.reservationId) && !providedReservation,
@@ -52,6 +59,7 @@ export function InvoicePrintDialog({
   const [flagOverridesById, setFlagOverridesById] = React.useState<{
     invoiceId: string;
     overrides: Partial<Invoice['printFlags']>;
+    currency?: InvoicePrintCurrencyOption;
   } | null>(null);
 
   const flags = React.useMemo<Invoice['printFlags']>(() => {
@@ -67,6 +75,30 @@ export function InvoicePrintDialog({
     }
     return base;
   }, [flagOverridesById, invoice]);
+
+  const currencyOption: InvoicePrintCurrencyOption = React.useMemo(() => {
+    if (invoice && flagOverridesById?.invoiceId === invoice.id && flagOverridesById.currency) {
+      return flagOverridesById.currency;
+    }
+    return flags.multipleCurrencies ? 'BOTH' : 'VND';
+  }, [flagOverridesById, flags.multipleCurrencies, invoice]);
+
+  const combinedOption = flags.combineRooms || flags.wholeGroup;
+
+  const printQueryOptions = React.useMemo(
+    () => ({
+      hidePrice: flags.hidePrice,
+      groupByPrice: flags.groupByPrice,
+      currency: currencyOption,
+      combined: combinedOption,
+    }),
+    [combinedOption, currencyOption, flags.groupByPrice, flags.hidePrice],
+  );
+
+  const htmlQuery = useInvoicePrintHtml(invoiceId ?? '', printQueryOptions, {
+    enabled: open && Boolean(invoiceId),
+  });
+  const serverHtmlUrl = invoiceId ? invoicesApi.printHtmlUrl(invoiceId, printQueryOptions) : null;
 
   const usdRate = React.useMemo(() => {
     const usdPay = invoice?.payments.find((p) => p.currencyCode === 'USD' && p.exchangeRate > 1);
@@ -122,11 +154,28 @@ export function InvoicePrintDialog({
     if (!invoice) return;
     setFlagOverridesById((prev) => {
       const currentOverrides = prev?.invoiceId === invoice.id ? prev.overrides : {};
+      const currentCurrency = prev?.invoiceId === invoice.id ? prev.currency : undefined;
       return {
         invoiceId: invoice.id,
+        currency: currentCurrency,
         overrides: {
           ...currentOverrides,
           [key]: checked,
+        },
+      };
+    });
+  };
+
+  const setCurrencyOption = (nextCurrency: InvoicePrintCurrencyOption) => {
+    if (!invoice) return;
+    setFlagOverridesById((prev) => {
+      const currentOverrides = prev?.invoiceId === invoice.id ? prev.overrides : {};
+      return {
+        invoiceId: invoice.id,
+        currency: nextCurrency,
+        overrides: {
+          ...currentOverrides,
+          multipleCurrencies: nextCurrency !== 'VND',
         },
       };
     });
@@ -138,6 +187,9 @@ export function InvoicePrintDialog({
       onOpenChange={onOpenChange}
       title={t('invoiceTitle', { code: invoice?.code ?? '—' })}
       description={t('invoicePreviewDesc')}
+      serverHtml={htmlQuery.data ?? null}
+      serverHtmlUrl={serverHtmlUrl}
+      iframeTestId="invoice-print-iframe"
       testId="invoice-print-dialog"
       toolbar={
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
@@ -160,14 +212,21 @@ export function InvoicePrintDialog({
             />
             <span>{t('flagGroupByPrice')}</span>
           </label>
-          <label className="inline-flex cursor-pointer items-center gap-1.5">
-            <Checkbox
-              checked={flags.multipleCurrencies}
-              onCheckedChange={(v) => toggleFlag('multipleCurrencies', Boolean(v))}
-              data-testid="print-flag-multipleCurrencies"
+          <div className="inline-flex items-center gap-1.5">
+            <span>{t('currencyLabel')}:</span>
+            <Select
+              aria-label={t('currencyLabel')}
+              value={currencyOption}
+              onValueChange={(val) =>
+                setCurrencyOption((val ?? 'VND') as InvoicePrintCurrencyOption)
+              }
+              options={[
+                { value: 'VND', label: t('currencyVndOnly') },
+                { value: 'USD', label: t('currencyUsdOnly') },
+                { value: 'BOTH', label: t('currencyBoth') },
+              ]}
             />
-            <span>{t('flagMultiCurrency')}</span>
-          </label>
+          </div>
           <label className="inline-flex cursor-pointer items-center gap-1.5">
             <Checkbox
               checked={flags.combineRooms}
@@ -187,7 +246,7 @@ export function InvoicePrintDialog({
         </div>
       }
     >
-      {printQuery.isLoading && !invoice ? (
+      {(htmlQuery.isLoading || (invoiceQuery.isLoading && !invoice)) ? (
         <div className="flex min-h-[260px] flex-col items-center justify-center gap-2">
           <Spinner size="md" />
           <span className="text-xs text-slate-500">{tRoot('loading')}</span>
@@ -196,6 +255,14 @@ export function InvoicePrintDialog({
         <div className="py-10 text-center text-sm text-slate-500">{t('notFound')}</div>
       ) : (
         <div className="space-y-5 text-[13px] leading-relaxed" data-testid="invoice-print-sheet">
+          {htmlQuery.isError ? (
+            <div
+              data-print-hidden="true"
+              className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+            >
+              {t('serverFallbackNotice')}
+            </div>
+          ) : null}
           {/* Hotel Header */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-800 pb-4">
             <div>

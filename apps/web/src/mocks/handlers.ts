@@ -32,6 +32,7 @@ import {
   InvoiceSearchResponse,
   IsoDate,
   LoginRequest,
+  MoveRoomRequest,
   PaymentTransfer,
   PaymentVoucher,
   PaymentVoucherSearchQuery,
@@ -44,17 +45,27 @@ import {
   ReservationSearchResponse,
   RoomClass,
   SessionResponse,
+  StayBulkResponse,
+  StayListQuery,
+  StayListResponse,
+  StayRoomUpdate,
+  StaySelection,
   UpdatePaymentVoucher,
   UpdateReservationRequest,
-  UpdateReservationRoomRequest,
   UpdateRoomClassPriceRequest,
   Uuid,
   Vnd,
 } from '@tpn/contracts';
 import { HttpResponse, http } from 'msw';
 import { z } from 'zod';
-import { MoveRoomRequestSchema, StayItemsResponseSchema, StaySelectionSchema } from '@/lib/api/endpoints';
+import { isApiClientError } from '@/lib/api/client';
 import { buildMockBoardResponse } from './data/board';
+import {
+  renderMockDepositPrintHtml,
+  renderMockInvoicePrintHtml,
+  renderMockRegistrationCardHtml,
+  renderMockVoucherPrintHtml,
+} from './print-html';
 import {
   MockHttpError,
   addMockCompany,
@@ -81,13 +92,16 @@ import {
   getActiveMockUser,
   getCompanyNameMap,
   getMockCatalogSnapshot,
-  getMockInvoicePrint,
+  getMockDeposit,
+  getMockInvoice,
   getMockPaymentVoucher,
   getMockReservation,
+  getMockReservationRoomPair,
   getMockRoomClasses,
   getMockUserRecord,
   getMutatedMockReservations,
   getRoomHkOverrides,
+  listMockStays,
   moveMockRoom,
   recordFailedLogin,
   refundMockDeposit,
@@ -113,6 +127,13 @@ function errorJson(status: number, body: ApiError) {
 
 function handleMockException(err: unknown) {
   if (err instanceof MockHttpError) {
+    return errorJson(err.status, {
+      code: err.code,
+      message: err.message,
+      details: err.details,
+    });
+  }
+  if (isApiClientError(err)) {
     return errorJson(err.status, {
       code: err.code,
       message: err.message,
@@ -170,10 +191,6 @@ const MockQuoteQuery = z
     path: ['to'],
     message: 'Ngày đi không được trước ngày đến.',
   });
-
-const MockUpdateRoomPayload = UpdateReservationRoomRequest.extend({
-  priceFromDate: IsoDate.optional(),
-}).partial();
 
 export const handlers = [
   http.get(/\/api\/v1\/auth\/me(?:\?.*)?$/, () => {
@@ -715,7 +732,7 @@ export const handlers = [
     if (!rawBody.ok) return rawBody.errorResponse;
 
     const supplied = rawBody.data as Record<string, unknown>;
-    const parsed = MockUpdateRoomPayload.safeParse(supplied);
+    const parsed = StayRoomUpdate.safeParse(supplied);
     if (!parsed.success) {
       return errorJson(400, {
         code: 'VALIDATION_ERROR',
@@ -856,18 +873,45 @@ export const handlers = [
     }
   }),
 
+  http.get(/\/api\/v1\/stays(?:\?.*)?$/, ({ request }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để xem danh sách lưu trú.');
+    if (!auth.user) return auth.errorResponse;
+
+    const url = new URL(request.url);
+    const parsed = StayListQuery.safeParse({
+      mode: url.searchParams.get('mode') ?? undefined,
+      date: url.searchParams.get('date') ?? undefined,
+      q: url.searchParams.get('q') ?? undefined,
+      roomId: url.searchParams.get('roomId') ?? undefined,
+      reservationId: url.searchParams.get('reservationId') ?? undefined,
+    });
+    if (!parsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Tham số truy vấn danh sách lưu trú không hợp lệ.',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    try {
+      return HttpResponse.json(StayListResponse.parse(listMockStays(parsed.data)), { status: 200 });
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
   http.post(/\/api\/v1\/check-ins$/, async ({ request }) => {
     const auth = requireMockSession('Vui lòng đăng nhập để check-in.');
     if (!auth.user) return auth.errorResponse;
     const rawBody = await parseJsonBody(request);
     if (!rawBody.ok) return rawBody.errorResponse;
-    const parsed = StaySelectionSchema.safeParse(rawBody.data);
+    const parsed = StaySelection.safeParse(rawBody.data);
     if (!parsed.success) {
       return errorJson(400, { code: 'VALIDATION_ERROR', message: 'Danh sách phòng check-in không hợp lệ.' });
     }
     try {
       return HttpResponse.json(
-        StayItemsResponseSchema.parse(bulkStayMock(parsed.data, 'check-in')),
+        StayBulkResponse.parse(bulkStayMock(parsed.data, 'check-in')),
         { status: 200 },
       );
     } catch (err) {
@@ -880,13 +924,13 @@ export const handlers = [
     if (!auth.user) return auth.errorResponse;
     const rawBody = await parseJsonBody(request);
     if (!rawBody.ok) return rawBody.errorResponse;
-    const parsed = StaySelectionSchema.safeParse(rawBody.data);
+    const parsed = StaySelection.safeParse(rawBody.data);
     if (!parsed.success) {
       return errorJson(400, { code: 'VALIDATION_ERROR', message: 'Danh sách phòng check-out không hợp lệ.' });
     }
     try {
       return HttpResponse.json(
-        StayItemsResponseSchema.parse(bulkStayMock(parsed.data, 'check-out')),
+        StayBulkResponse.parse(bulkStayMock(parsed.data, 'check-out')),
         { status: 200 },
       );
     } catch (err) {
@@ -899,13 +943,13 @@ export const handlers = [
     if (!auth.user) return auth.errorResponse;
     const rawBody = await parseJsonBody(request);
     if (!rawBody.ok) return rawBody.errorResponse;
-    const parsed = StaySelectionSchema.safeParse(rawBody.data);
+    const parsed = StaySelection.safeParse(rawBody.data);
     if (!parsed.success) {
       return errorJson(400, { code: 'VALIDATION_ERROR', message: 'Danh sách phòng khôi phục không hợp lệ.' });
     }
     try {
       return HttpResponse.json(
-        StayItemsResponseSchema.parse(bulkStayMock(parsed.data, 'restore-check-in')),
+        StayBulkResponse.parse(bulkStayMock(parsed.data, 'restore-check-in')),
         { status: 200 },
       );
     } catch (err) {
@@ -922,7 +966,7 @@ export const handlers = [
     }
     const rawBody = await parseJsonBody(request);
     if (!rawBody.ok) return rawBody.errorResponse;
-    const parsed = MoveRoomRequestSchema.safeParse(rawBody.data);
+    const parsed = MoveRoomRequest.safeParse(rawBody.data);
     if (!parsed.success) {
       return errorJson(400, {
         code: 'VALIDATION_ERROR',
@@ -940,6 +984,25 @@ export const handlers = [
   }),
 
   /* ---------- Finance endpoints (BE-07 parity) ---------- */
+  http.get(/\/api\/v1\/reservation-rooms\/([^/]+)\/registration-card(?:\?.*)?$/, ({ params }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để in phiếu đăng ký.');
+    if (!auth.user) return auth.errorResponse;
+    const ridParsed = Uuid.safeParse(typeof params['0'] === 'string' ? params['0'] : '');
+    if (!ridParsed.success) {
+      return errorJson(400, { code: 'VALIDATION_ERROR', message: 'Mã phòng đặt không hợp lệ.' });
+    }
+    try {
+      const { reservation, room } = getMockReservationRoomPair(ridParsed.data);
+      const html = renderMockRegistrationCardHtml(reservation, room);
+      return new HttpResponse(html, {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      });
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
   http.get(/\/api\/v1\/reservations\/([^/]+)\/folio(?:\?.*)?$/, ({ request, params }) => {
     const auth = requireMockSession('Vui lòng đăng nhập để tải folio.');
     if (!auth.user) return auth.errorResponse;
@@ -1061,6 +1124,31 @@ export const handlers = [
     }
   }),
 
+  http.get(/\/api\/v1\/deposits\/([^/]+)\/print(?:\?.*)?$/, ({ params }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để in phiếu cọc.');
+    if (!auth.user) return auth.errorResponse;
+    const idParsed = Uuid.safeParse(typeof params['0'] === 'string' ? params['0'] : '');
+    if (!idParsed.success) {
+      return errorJson(400, { code: 'VALIDATION_ERROR', message: 'Mã phiếu cọc không hợp lệ.' });
+    }
+    try {
+      const deposit = getMockDeposit(idParsed.data);
+      let reservation: Reservation | undefined;
+      try {
+        reservation = getMockReservation(deposit.reservationId);
+      } catch {
+        reservation = undefined;
+      }
+      const html = renderMockDepositPrintHtml(deposit, reservation);
+      return new HttpResponse(html, {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      });
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
   http.get(/\/api\/v1\/invoices(?:\?.*)?$/, ({ request }) => {
     const auth = requireMockSession('Vui lòng đăng nhập để xem danh sách hóa đơn.');
     if (!auth.user) return auth.errorResponse;
@@ -1133,15 +1221,52 @@ export const handlers = [
     }
   }),
 
-  http.get(/\/api\/v1\/invoices\/([^/]+)\/print$/, ({ params }) => {
-    const auth = requireMockSession('Vui lòng đăng nhập để in hóa đơn.');
+  http.get(/\/api\/v1\/invoices\/([^/]+)$/, ({ params }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để xem hóa đơn.');
     if (!auth.user) return auth.errorResponse;
     const idParsed = Uuid.safeParse(typeof params['0'] === 'string' ? params['0'] : '');
     if (!idParsed.success) {
       return errorJson(400, { code: 'VALIDATION_ERROR', message: 'Mã hóa đơn không hợp lệ.' });
     }
     try {
-      return HttpResponse.json(Invoice.parse(getMockInvoicePrint(idParsed.data)), { status: 200 });
+      return HttpResponse.json(Invoice.parse(getMockInvoice(idParsed.data)), { status: 200 });
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  http.get(/\/api\/v1\/invoices\/([^/]+)\/print(?:\?.*)?$/, ({ request, params }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để in hóa đơn.');
+    if (!auth.user) return auth.errorResponse;
+    const idParsed = Uuid.safeParse(typeof params['0'] === 'string' ? params['0'] : '');
+    if (!idParsed.success) {
+      return errorJson(400, { code: 'VALIDATION_ERROR', message: 'Mã hóa đơn không hợp lệ.' });
+    }
+    const url = new URL(request.url);
+    const hidePrice = url.searchParams.get('hidePrice') === 'true';
+    const groupByPrice = url.searchParams.get('groupByPrice') === 'true';
+    const combined = url.searchParams.get('combined') === 'true';
+    const rawCurrency = url.searchParams.get('currency');
+    const currency: 'VND' | 'USD' | 'BOTH' =
+      rawCurrency === 'USD' || rawCurrency === 'BOTH' ? rawCurrency : 'VND';
+    try {
+      const inv = getMockInvoice(idParsed.data);
+      let reservation: Reservation | undefined;
+      try {
+        reservation = getMockReservation(inv.reservationId);
+      } catch {
+        reservation = undefined;
+      }
+      const html = renderMockInvoicePrintHtml(inv, reservation, {
+        hidePrice,
+        groupByPrice,
+        currency,
+        combined,
+      });
+      return new HttpResponse(html, {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      });
     } catch (err) {
       return handleMockException(err);
     }
@@ -1254,6 +1379,25 @@ export const handlers = [
     try {
       return HttpResponse.json(PaymentVoucher.parse(getMockPaymentVoucher(idParsed.data)), {
         status: 200,
+      });
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  http.get(/\/api\/v1\/payment-vouchers\/([^/]+)\/print(?:\?.*)?$/, ({ params }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để in phiếu chi.');
+    if (!auth.user) return auth.errorResponse;
+    const idParsed = Uuid.safeParse(typeof params['0'] === 'string' ? params['0'] : '');
+    if (!idParsed.success) {
+      return errorJson(400, { code: 'VALIDATION_ERROR', message: 'Mã phiếu chi không hợp lệ.' });
+    }
+    try {
+      const voucher = getMockPaymentVoucher(idParsed.data);
+      const html = renderMockVoucherPrintHtml(voucher);
+      return new HttpResponse(html, {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
       });
     } catch (err) {
       return handleMockException(err);

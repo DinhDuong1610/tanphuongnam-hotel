@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CreateGroupReservationRequest } from '@tpn/contracts';
-import { Toaster, TooltipProvider, addDaysIso, todayHotelIso } from '@tpn/ui';
+import { Toaster, TooltipProvider, addDaysIso, formatDisplayDate, todayHotelIso } from '@tpn/ui';
 import { GroupReservationForm } from '@/components/reservations/group-reservation-form';
 import { ReservationDetailView } from '@/components/reservations/reservation-detail-view';
 import { LocaleProvider } from '@/i18n/locale-provider';
@@ -219,4 +219,114 @@ describe('GroupReservationForm & ReservationDetailView (FE-05)', () => {
       expect(screen.getByTestId('room-status-badge-0')).toHaveTextContent('Đang ở');
     });
   }, 15_000);
+
+  it('edits CONFIRMED room dates & adults with re-quote preview, warns on class change, and handles 409 overlap', async () => {
+    const user = userEvent.setup();
+    setActiveMockUser('minh');
+
+    // W032103: CONFIRMED, room 204 (SUIKIN), dt(0) -> dt(3) (3 nights @ 1.290.000 = 3.870.000)
+    wrapUi(<ReservationDetailView reservationId="00000000-0201-4000-8000-000000000004" />);
+
+    await user.click(await screen.findByTestId('overview-edit-room-0'));
+    const dialog = await screen.findByTestId('edit-room-dialog');
+
+    // Invalid interval (departure before arrival) shows validation alert on submit
+    const depDateInput = within(dialog).getByLabelText(/Ngày đi/);
+    await user.clear(depDateInput);
+    await user.type(depDateInput, formatDisplayDate(addDaysIso(today, -1)));
+    await user.click(within(dialog).getByTestId('edit-room-submit'));
+    expect(await within(dialog).findByTestId('edit-room-error')).toHaveTextContent(
+      'Ngày giờ trả phòng phải sau ngày giờ nhận phòng.',
+    );
+
+    // Valid extended departure: dt(4) -> 4 nights @ 1.290.000 = 5.160.000
+    await user.clear(depDateInput);
+    await user.type(depDateInput, formatDisplayDate(addDaysIso(today, 4)));
+    await waitFor(() => {
+      expect(within(dialog).getByTestId('edit-room-new-total')).toHaveTextContent('5.160.000 ₫');
+    });
+
+    // Selecting different room class on an assigned room triggers warning banner, then revert back to SUIKIN
+    const suikinId = mockCatalog.roomClasses.find((rc) => rc.code === 'SUIKIN')!.id;
+    const kindbId = mockCatalog.roomClasses.find((rc) => rc.code === 'KINDB')!.id;
+    await user.click(within(dialog).getByRole('combobox', { name: /Hạng phòng/ }));
+    await user.click(screen.getByRole('option', { name: /KINDB/ }));
+    expect(await within(dialog).findByTestId('edit-room-class-warning')).toBeInTheDocument();
+    expect(kindbId).not.toBe(suikinId);
+
+    await user.click(within(dialog).getByRole('combobox', { name: /Hạng phòng/ }));
+    await user.click(screen.getByRole('option', { name: /SUIKIN/ }));
+
+    // Simulate 409 ROOM_OVERLAP once -> displays formatted conflict message
+    server.use(
+      http.patch(/\/api\/v1\/reservation-rooms\/[^/]+$/, () =>
+        HttpResponse.json(
+          { code: 'ROOM_OVERLAP', message: 'Room overlap' },
+          { status: 409 },
+        ),
+      ),
+    );
+    await user.click(within(dialog).getByTestId('edit-room-submit'));
+    expect(await within(dialog).findByTestId('edit-room-error')).toHaveTextContent(
+      'Phòng đã có đặt chỗ trùng lịch trong khoảng thời gian này.',
+    );
+
+    // Restore handler, increment adults, and save cleanly
+    server.resetHandlers();
+    setActiveMockUser('minh');
+    await user.click(within(dialog).getAllByRole('button', { name: 'Tăng' })[0]!);
+    await user.click(within(dialog).getByTestId('edit-room-submit'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('edit-room-dialog')).not.toBeInTheDocument();
+    });
+    expect((await screen.findAllByText('5.160.000 ₫')).length).toBeGreaterThanOrEqual(1);
+  }, 20_000);
+
+  it('locks date/class/occupancy editing for IN_HOUSE rooms and edits unassigned group room class', async () => {
+    const user = userEvent.setup();
+    setActiveMockUser('minh');
+
+    // W032101: IN_HOUSE -> controls locked + hint displayed
+    const { unmount } = wrapUi(
+      <ReservationDetailView reservationId="00000000-0201-4000-8000-000000000002" />,
+    );
+    await user.click(await screen.findByTestId('overview-edit-room-0'));
+    const inHouseDialog = await screen.findByTestId('edit-room-dialog');
+
+    expect(within(inHouseDialog).getByTestId('edit-room-inhouse-lock')).toHaveTextContent(
+      'dùng Chuyển phòng / Đổi giá từ ngày',
+    );
+    expect(within(inHouseDialog).getByLabelText(/Ngày đến/)).toBeDisabled();
+    expect(within(inHouseDialog).getByLabelText(/Ngày đi/)).toBeDisabled();
+    expect(within(inHouseDialog).getByRole('combobox', { name: /Hạng phòng/ })).toBeDisabled();
+    expect(within(inHouseDialog).getByTestId('edit-room-submit')).toBeDisabled();
+    unmount();
+
+    // B000043: unassigned group room -> change class DLXFAM -> SUIKIN
+    wrapUi(
+      <ReservationDetailView
+        reservationId="00000000-0202-4000-8000-000000000002"
+        initialTab="stay"
+      />,
+    );
+    await user.click(await screen.findByTestId('room-edit-0'));
+    const groupDialog = await screen.findByTestId('edit-room-dialog');
+    await user.click(within(groupDialog).getByRole('combobox', { name: /Hạng phòng/ }));
+    await user.click(screen.getByRole('option', { name: /SUIKIN/ }));
+    expect(within(groupDialog).queryByTestId('edit-room-class-warning')).not.toBeInTheDocument();
+
+    await user.click(within(groupDialog).getByTestId('edit-room-submit'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('edit-room-dialog')).not.toBeInTheDocument();
+    });
+    expect(screen.getAllByText('SUIKIN').length).toBeGreaterThanOrEqual(1);
+
+    // Open Registration Card print preview (GET /reservation-rooms/:rid/registration-card HTML)
+    await user.click(screen.getByTestId('room-registration-card-0'));
+    const regDialog = await screen.findByTestId('registration-card-print-dialog');
+    const regFrame = await within(regDialog).findByTestId('registration-card-print-iframe');
+    expect(regFrame.getAttribute('srcdoc')).toContain('B000043');
+    await user.click(within(regDialog).getByTestId('registration-card-print-dialog-close'));
+  }, 20_000);
 });

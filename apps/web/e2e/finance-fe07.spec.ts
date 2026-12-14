@@ -108,13 +108,19 @@ test.describe('Finance Module (FE-07: Payment / CO Bill, Deposits, Invoices, Vou
     await expect(nightBoxes.first()).toBeDisabled();
     await expect(nightBoxes.nth(1)).toBeEnabled();
 
-    // 3. Open Invoice Print Preview (GET /invoices/:id/print JSON -> client sheet) & toggle flags
+    // 3. Open Invoice Print Preview (GET /invoices/:id JSON + GET /invoices/:id/print text/html) & toggle flags
     await page.getByTestId('print-last-invoice-btn').click();
     const printDialog = page.getByTestId('invoice-print-dialog');
     await expect(printDialog).toBeVisible();
-    await expect(printDialog.getByTestId('invoice-print-sheet')).toContainText(invCodeMatch![0]);
+    await expect(printDialog.getByTestId('invoice-print-iframe')).toBeVisible();
+    await expect(
+      printDialog.frameLocator('[data-testid="invoice-print-iframe"]').locator('body'),
+    ).toContainText(invCodeMatch![0]);
     await printDialog.getByTestId('print-flag-groupByPrice').click();
     await printDialog.getByTestId('print-flag-hidePrice').click();
+    await expect(
+      printDialog.frameLocator('[data-testid="invoice-print-iframe"]').locator('body'),
+    ).toContainText('Theo hợp đồng');
     await page.screenshot({
       path: path.join(screenshotOutDir, 'invoice-print-preview.png'),
       fullPage: true,
@@ -344,8 +350,13 @@ test.describe('Finance Module (FE-07: Payment / CO Bill, Deposits, Invoices, Vou
     await expect(page.getByText('700.000 ₫').first()).toBeVisible();
 
     await page.getByTestId(`deposit-print-${depCode}`).click();
-    await expect(page.getByTestId('deposit-print-sheet')).toContainText(depCode);
-    await expect(page.getByTestId('deposit-print-sheet')).toContainText('W032103');
+    await expect(page.getByTestId('deposit-print-iframe')).toBeVisible();
+    await expect(
+      page.frameLocator('[data-testid="deposit-print-iframe"]').locator('body'),
+    ).toContainText(depCode);
+    await expect(
+      page.frameLocator('[data-testid="deposit-print-iframe"]').locator('body'),
+    ).toContainText('W032103');
     await page.screenshot({
       path: path.join(screenshotOutDir, 'deposit-print-preview.png'),
       fullPage: true,
@@ -395,7 +406,10 @@ test.describe('Finance Module (FE-07: Payment / CO Bill, Deposits, Invoices, Vou
     await expect(page.getByText('002670', { exact: true })).toBeVisible();
 
     await page.getByTestId('voucher-print-002670').click();
-    await expect(page.getByTestId('voucher-print-sheet')).toContainText('002670');
+    await expect(page.getByTestId('voucher-print-iframe')).toBeVisible();
+    await expect(
+      page.frameLocator('[data-testid="voucher-print-iframe"]').locator('body'),
+    ).toContainText('002670');
     await page.screenshot({
       path: path.join(screenshotOutDir, 'voucher-print-preview.png'),
       fullPage: true,

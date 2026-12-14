@@ -35,6 +35,9 @@ import {
   Room,
   RoomClass,
   type RoomNight,
+  StayListQuery,
+  StayListResponse,
+  type StayRow,
   type UpdatePaymentVoucher,
   UpdateRoomClassPriceRequest,
 } from '@tpn/contracts';
@@ -1165,6 +1168,94 @@ export function searchMockReservations(
   });
 }
 
+export function listMockStays(
+  query: z.infer<typeof StayListQuery>,
+): z.infer<typeof StayListResponse> {
+  const companyMap = getCompanyNameMap();
+  const roomById = new Map(roomsState.map((r) => [r.id, r]));
+  const needle = query.q ? normalizeSearchText(query.q) : '';
+  const items: StayRow[] = [];
+
+  for (const res of reservationsState) {
+    if (query.reservationId && res.id !== query.reservationId) continue;
+    const companyName = res.companyId ? (companyMap.get(res.companyId) ?? null) : null;
+    const matchedRooms = res.rooms.filter((room) => {
+      if (query.roomId && room.roomId !== query.roomId) return false;
+      if (query.mode === 'arrivals') {
+        if (room.status !== 'TENTATIVE' && room.status !== 'CONFIRMED') return false;
+        const arrivalDay =
+          toHotelDayjs(room.arrivalAt)?.format('YYYY-MM-DD') ?? room.arrivalAt.slice(0, 10);
+        if (arrivalDay !== query.date) return false;
+      } else if (query.mode === 'departures') {
+        if (room.status !== 'IN_HOUSE') return false;
+        const depDay =
+          toHotelDayjs(room.departureAt)?.format('YYYY-MM-DD') ?? room.departureAt.slice(0, 10);
+        if (depDay !== query.date) return false;
+      } else if (room.status !== 'IN_HOUSE') {
+        return false;
+      }
+
+      if (needle) {
+        const guestNames = room.guests.map((g) => g.guest.fullName).join(' ');
+        const haystack = normalizeSearchText(
+          `${res.code} ${res.groupName ?? ''} ${companyName ?? ''} ${room.roomNumber ?? ''} ${guestNames}`,
+        );
+        if (!haystack.includes(needle)) return false;
+      }
+      return true;
+    });
+
+    if (matchedRooms.length === 0) continue;
+    const folio = computeMockFolio(res.id);
+    const folioByRid = new Map(folio.rooms.map((fr) => [fr.reservationRoomId, fr]));
+
+    for (const room of matchedRooms) {
+      const physicalRoom = room.roomId ? roomById.get(room.roomId) : undefined;
+      const repGuest =
+        room.guests.find((g) => g.isRepresentative)?.guest.fullName ??
+        room.guests[0]?.guest.fullName ??
+        null;
+      const fin = folioByRid.get(room.id);
+      const totalVnd = fin ? fin.totalVnd - fin.discountVnd : room.totalVnd;
+      const depositVnd = fin ? fin.depositVnd : room.depositVnd;
+      const paidVnd = fin ? fin.paidVnd : room.paidVnd;
+      const remainingVnd = fin ? fin.remainingVnd : room.remainingVnd;
+
+      items.push({
+        reservationId: res.id,
+        code: res.code,
+        kind: res.kind,
+        groupName: res.groupName,
+        reservationRoomId: room.id,
+        status: room.status,
+        roomId: room.roomId,
+        roomNumber: room.roomNumber,
+        roomClassCode: room.roomClassCode,
+        hkStatus: physicalRoom?.hkStatus ?? null,
+        arrivalAt: room.arrivalAt,
+        departureAt: room.departureAt,
+        nights: room.nights,
+        guestName: repGuest,
+        companyName,
+        currency: res.currency,
+        totalVnd,
+        depositVnd,
+        paidVnd,
+        remainingVnd,
+        note: res.note,
+      });
+    }
+  }
+
+  items.sort((a, b) => {
+    const tDiff = Date.parse(a.arrivalAt) - Date.parse(b.arrivalAt);
+    if (tDiff !== 0) return tDiff;
+    return a.reservationRoomId.localeCompare(b.reservationRoomId);
+  });
+
+  return StayListResponse.parse({ items });
+}
+
 export function updateMockReservationHeader(
   id: string,
   patch: Partial<Reservation>,
@@ -1407,6 +1498,48 @@ export function updateMockReservationRoom(
 
   const nextArrivalAt = patch.arrivalAt ?? slot.arrivalAt;
   const nextDepartureAt = patch.departureAt ?? slot.departureAt;
+  const nextArrivalMs = Date.parse(nextArrivalAt);
+  const nextDepartureMs = Date.parse(nextDepartureAt);
+  if (!Number.isFinite(nextArrivalMs) || !Number.isFinite(nextDepartureMs) || nextDepartureMs <= nextArrivalMs) {
+    throw new MockHttpError(
+      422,
+      'BUSINESS_RULE',
+      'Ngày giờ trả phòng phải sau ngày giờ nhận phòng.',
+    );
+  }
+
+  if (slot.roomId && slot.status !== 'IN_HOUSE') {
+    const assignedRoom = roomsState.find((r) => r.id === slot.roomId);
+    if (
+      !assignedRoom ||
+      assignedRoom.roomClassId !== nextClassId ||
+      UNBOOKABLE_HK_STATUSES.has(assignedRoom.hkStatus)
+    ) {
+      throw new MockHttpError(
+        422,
+        'BUSINESS_RULE',
+        'Phòng không cùng hạng hoặc không được kinh doanh.',
+      );
+    }
+    const datesChangedForOverlap =
+      nextArrivalMs !== Date.parse(slot.arrivalAt) ||
+      nextDepartureMs !== Date.parse(slot.departureAt);
+    if (datesChangedForOverlap) {
+      const conflict = getAllActiveRoomIntervals(slot.id).find(
+        (interval) =>
+          interval.roomId === slot.roomId &&
+          intervalsOverlap(nextArrivalMs, nextDepartureMs, interval.arrivalMs, interval.departureMs),
+      );
+      if (conflict) {
+        throw new MockHttpError(
+          409,
+          'ROOM_OVERLAP',
+          `Phòng ${slot.roomNumber ?? assignedRoom.number} bị trùng lịch với đặt phòng ${conflict.code}.`,
+        );
+      }
+    }
+  }
+
   const arrivalDate = toHotelDayjs(nextArrivalAt)?.format('YYYY-MM-DD') ?? nextArrivalAt.slice(0, 10);
   const departureDate =
     toHotelDayjs(nextDepartureAt)?.format('YYYY-MM-DD') ?? nextDepartureAt.slice(0, 10);
@@ -1429,12 +1562,36 @@ export function updateMockReservationRoom(
   let nextNights = slot.roomNights;
   const repricing =
     patch.priceFromDate !== undefined ||
-    patch.priceTypeId !== undefined ||
-    patch.fixedPrice !== undefined ||
-    patch.priceVnd !== undefined ||
-    patch.priceUsd !== undefined ||
-    patch.roomClassId !== undefined;
-  const datesChanged = nextArrivalAt !== slot.arrivalAt || nextDepartureAt !== slot.departureAt;
+    (patch.roomClassId !== undefined && patch.roomClassId !== slot.roomClassId) ||
+    (patch.priceTypeId !== undefined && patch.priceTypeId !== slot.priceTypeId) ||
+    (patch.fixedPrice !== undefined && patch.fixedPrice !== slot.fixedPrice) ||
+    patch.priceVnd != null ||
+    patch.priceUsd != null;
+  const datesChanged =
+    nextArrivalMs !== Date.parse(slot.arrivalAt) ||
+    nextDepartureMs !== Date.parse(slot.departureAt);
+
+  if (
+    datesChanged ||
+    repricing ||
+    patch.priceFromDate !== undefined ||
+    patch.discountPercent !== undefined ||
+    patch.discountAmountVnd !== undefined
+  ) {
+    const hasPaidInvoice = invoicesState.some(
+      (inv) =>
+        inv.status === 'PAID' &&
+        inv.lines.some((line) => {
+          if (line.reservationRoomId !== slot.id) return false;
+          if (!patch.priceFromDate || !line.roomNightId) return true;
+          const nightDate = slot.roomNights.find((n) => n.id === line.roomNightId)?.stayDate;
+          return !nightDate || nightDate >= patch.priceFromDate;
+        }),
+    );
+    if (hasPaidInvoice) {
+      throw new MockHttpError(422, 'BUSINESS_RULE', 'Phòng đã lập hóa đơn không thể đổi giá/ngày.');
+    }
+  }
 
   if (patch.priceFromDate) {
     if (
@@ -1924,7 +2081,10 @@ export function computeMockFolio(reservationId: string, roomFilter?: string): Fo
         .filter((l) => Boolean(l.paymentTransferId))
         .reduce((acc, l) => acc + BigInt(l.amountVnd), BigInt(0));
       anchorExtraPaid +=
-        transferred + (inv.payments.length > 0 ? payments + applied - lineTotal : BigInt(0));
+        transferred +
+        (inv.payments.length > 0 || inv.deposits.length > 0
+          ? payments + applied - lineTotal
+          : BigInt(0));
     }
     anchor.paidVnd += Number(anchorExtraPaid);
   }
@@ -2429,8 +2589,12 @@ export function createMockInvoice(input: z.infer<typeof CreateInvoice>): Invoice
   });
 
   const paidSum = payments.reduce((acc, p) => acc + BigInt(p.amountVnd), BigInt(0));
-  if (paidSum < computedTotal) {
-    throw new MockHttpError(422, 'BUSINESS_RULE', 'Thanh toán chưa đủ tổng hóa đơn.');
+  if (lineSum > BigInt(0) && payments.length === 0 && appliedSum === BigInt(0)) {
+    throw new MockHttpError(
+      422,
+      'BUSINESS_RULE',
+      'Vui lòng nhập số tiền thanh toán hoặc áp dụng tiền cọc.',
+    );
   }
 
   const actor = mockActor();
@@ -2521,12 +2685,33 @@ export function cancelMockInvoice(id: string, reason: string): Invoice {
   return updated;
 }
 
-export function getMockInvoicePrint(id: string): Invoice {
+export function getMockInvoice(id: string): Invoice {
   const found = invoicesState.find((inv) => inv.id === id);
   if (!found) {
     throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy hóa đơn.');
   }
   return Invoice.parse(found);
+}
+
+export function getMockDeposit(id: string): Deposit {
+  const found = depositsState.find((d) => d.id === id);
+  if (!found) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy phiếu đặt cọc.');
+  }
+  return Deposit.parse(found);
+}
+
+export function getMockReservationRoomPair(rid: string): {
+  reservation: Reservation;
+  room: ReservationRoom;
+} {
+  const { resIdx, roomIdx } = findReservationIndexByRoomId(rid);
+  const res = reservationsState[resIdx]!;
+  const room = res.rooms[roomIdx]!;
+  return {
+    reservation: cloneReservation(res),
+    room: { ...room },
+  };
 }
 
 export function searchMockInvoices(

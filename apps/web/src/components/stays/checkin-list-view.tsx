@@ -34,7 +34,6 @@ import {
 import { useAppLocale } from '@/i18n/locale-provider';
 import {
   useBulkCheckIns,
-  useCatalog,
   useCheckInRoom,
   useRevertCheckInRoom,
   useStayRoomsFeed,
@@ -50,7 +49,6 @@ import {
   type StayErrorBannerModel,
   buildStayErrorModel,
   buildStayRoomRows,
-  isSameHotelDay,
   normalizeFilterText,
 } from './stay-helpers';
 import { StayRestoreConfirmDialog } from './stay-restore-confirm-dialog';
@@ -103,14 +101,9 @@ export function CheckInListView() {
 
   const [revertTarget, setRevertTarget] = React.useState<EnrichedStayRow | null>(null);
 
-  const catalogQuery = useCatalog();
-  const feedQuery = useStayRoomsFeed('check-in', {
-    arrivalFrom: applied.mode === 'pending' && applied.arrivalDate ? applied.arrivalDate : undefined,
-    arrivalTo: applied.mode === 'pending' && applied.arrivalDate ? applied.arrivalDate : undefined,
-    guestName: applied.guestQuery || undefined,
-    state: applied.mode === 'checkedInToday' ? ['ASSIGNED'] : undefined,
-    page: 1,
-    pageSize: 100,
+  const feedQuery = useStayRoomsFeed({
+    mode: applied.mode === 'pending' ? 'arrivals' : 'in-house',
+    date: applied.mode === 'pending' && applied.arrivalDate ? applied.arrivalDate : todayIso,
   });
 
   const checkInMutation = useCheckInRoom();
@@ -118,8 +111,8 @@ export function CheckInListView() {
   const revertCheckInMutation = useRevertCheckInRoom(revertTarget?.reservationId);
 
   const allRows = React.useMemo(
-    () => buildStayRoomRows(feedQuery.data, catalogQuery.data),
-    [catalogQuery.data, feedQuery.data],
+    () => buildStayRoomRows(feedQuery.data),
+    [feedQuery.data],
   );
 
   const filteredRows = React.useMemo(() => {
@@ -132,10 +125,8 @@ export function CheckInListView() {
         if (row.status !== 'CONFIRMED' && row.status !== 'TENTATIVE') {
           return false;
         }
-      } else {
-        if (row.status !== 'IN_HOUSE' || !isSameHotelDay(row.checkedInAt, todayIso)) {
-          return false;
-        }
+      } else if (row.status !== 'IN_HOUSE') {
+        return false;
       }
 
       if (roomNeedle) {
@@ -144,9 +135,7 @@ export function CheckInListView() {
       }
 
       if (guestNeedle) {
-        const guestHaystack = normalizeFilterText(
-          `${row.guestName ?? ''} ${row.slot.guests.map((g) => g.guest.fullName).join(' ')}`,
-        );
+        const guestHaystack = normalizeFilterText(row.guestName ?? '');
         if (!guestHaystack.includes(guestNeedle)) return false;
       }
 
@@ -159,7 +148,7 @@ export function CheckInListView() {
 
       return true;
     });
-  }, [allRows, applied, todayIso]);
+  }, [allRows, applied]);
 
   const rowById = React.useMemo(
     () => new Map(filteredRows.map((r) => [r.reservationRoomId, r])),
@@ -420,7 +409,7 @@ export function CheckInListView() {
         align: 'right',
         cell: (row) => (
           <span className="font-[var(--font-mono)] text-xs whitespace-nowrap tabular-nums">
-            {formatVnd(row.nightlyRateVnd)}
+            {row.nightlyRateVnd != null ? formatVnd(row.nightlyRateVnd) : '—'}
           </span>
         ),
       },
@@ -509,7 +498,7 @@ export function CheckInListView() {
                   <span>{t('checkIn.confirmDetailLink')}</span>
                 </Link>
               </Button>
-            ) : row.status === 'IN_HOUSE' && isSameHotelDay(row.checkedInAt, todayIso) ? (
+            ) : row.status === 'IN_HOUSE' ? (
               <Button
                 type="button"
                 size="xs"
@@ -537,7 +526,7 @@ export function CheckInListView() {
         ),
       },
     ],
-    [checkInMutation.isPending, locale, requestSingleCheckIn, t, tDetail, todayIso],
+    [checkInMutation.isPending, locale, requestSingleCheckIn, t, tDetail],
   );
 
   return (
@@ -704,7 +693,7 @@ export function CheckInListView() {
           selectable={applied.mode === 'pending'}
           selectedRowIds={activeSelectedIds}
           onSelectedRowIdsChange={setSelectedIds}
-          loading={feedQuery.isLoading || catalogQuery.isLoading}
+          loading={feedQuery.isLoading}
           data={filteredRows}
           columns={columns}
           getRowId={(row) => row.reservationRoomId}

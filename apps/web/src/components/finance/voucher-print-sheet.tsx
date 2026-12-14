@@ -3,7 +3,8 @@
 import * as React from 'react';
 import { useTranslations } from 'next-intl';
 import type { CatalogResponse, PaymentVoucher } from '@tpn/contracts';
-import { Badge, formatDisplayDate, formatDisplayDateTime, formatVnd } from '@tpn/ui';
+import { Badge, Spinner, formatDisplayDate, formatDisplayDateTime, formatVnd } from '@tpn/ui';
+import { paymentVouchersApi, useVoucherPrintHtml } from '@/lib/api';
 import { PrintPreviewDialog } from './print-preview-dialog';
 
 export interface VoucherPrintDialogProps {
@@ -21,6 +22,12 @@ export function VoucherPrintDialog({
 }: VoucherPrintDialogProps) {
   const t = useTranslations('finance.print');
   const tCommon = useTranslations('finance.common');
+  const tRoot = useTranslations('common');
+
+  const htmlQuery = useVoucherPrintHtml(voucher?.id ?? '', {
+    enabled: open && Boolean(voucher?.id),
+  });
+  const serverHtmlUrl = voucher ? paymentVouchersApi.printHtmlUrl(voucher.id) : null;
 
   const methodName = voucher
     ? catalog.paymentMethods.find((m) => m.id === voucher.paymentMethodId)?.name ?? '—'
@@ -37,10 +44,26 @@ export function VoucherPrintDialog({
       onOpenChange={onOpenChange}
       title={t('voucherTitle', { code: voucher?.code ?? '—' })}
       description={t('voucherPreviewDesc')}
+      serverHtml={htmlQuery.data ?? null}
+      serverHtmlUrl={serverHtmlUrl}
+      iframeTestId="voucher-print-iframe"
       testId="voucher-print-dialog"
     >
-      {!voucher ? null : (
+      {htmlQuery.isLoading ? (
+        <div className="flex min-h-[240px] flex-col items-center justify-center gap-2">
+          <Spinner size="md" />
+          <span className="text-xs text-slate-500">{tRoot('loading')}</span>
+        </div>
+      ) : !voucher ? null : (
         <div className="space-y-5 text-[13px] leading-relaxed" data-testid="voucher-print-sheet">
+          {htmlQuery.isError ? (
+            <div
+              data-print-hidden="true"
+              className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+            >
+              {t('serverFallbackNotice')}
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-800 pb-4">
             <div>
               <h2 className="text-base font-bold uppercase tracking-wide text-slate-900">

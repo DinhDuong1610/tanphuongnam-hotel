@@ -41,6 +41,7 @@ import {
   type DepositSearchQueryInput,
   type FinanceCancelInput,
   type GuestSearchData,
+  type InvoicePrintQueryOptions,
   type InvoiceSearchData,
   type InvoiceSearchQueryInput,
   type MoveRoomInput,
@@ -50,7 +51,9 @@ import {
   type RefundDepositInput,
   type ReservationSearchData,
   type ReservationSearchQueryInput,
-  type StayItemsResponse,
+  type StayBulkData,
+  type StayListData,
+  type StayListQueryInput,
   type StaySelectionInput,
   type UpdatePaymentVoucherInput,
   type UpdateReservationHeaderInput,
@@ -71,6 +74,7 @@ import {
   pricingApi,
   reservationsApi,
   roomClassesApi,
+  staysApi,
 } from './endpoints';
 import { useMswReady } from './msw-context';
 import { queryKeys } from './query-keys';
@@ -563,7 +567,7 @@ export function useRevertCheckInRoom(reservationId?: string) {
 export function useBulkCheckIns(reservationId?: string) {
   const queryClient = useQueryClient();
 
-  return useMutation<StayItemsResponse, Error, StaySelectionInput>({
+  return useMutation<StayBulkData, Error, StaySelectionInput>({
     mutationFn: (input) => reservationsApi.bulkCheckIns(input),
     onSuccess: () => {
       invalidateReservationScopes(queryClient, reservationId, true);
@@ -574,7 +578,7 @@ export function useBulkCheckIns(reservationId?: string) {
 export function useBulkCheckOuts(reservationId?: string) {
   const queryClient = useQueryClient();
 
-  return useMutation<StayItemsResponse, Error, StaySelectionInput>({
+  return useMutation<StayBulkData, Error, StaySelectionInput>({
     mutationFn: (input) => reservationsApi.bulkCheckOuts(input),
     onSuccess: () => {
       invalidateReservationScopes(queryClient, reservationId, true);
@@ -585,7 +589,7 @@ export function useBulkCheckOuts(reservationId?: string) {
 export function useBulkRestoreCheckIns(reservationId?: string) {
   const queryClient = useQueryClient();
 
-  return useMutation<StayItemsResponse, Error, StaySelectionInput>({
+  return useMutation<StayBulkData, Error, StaySelectionInput>({
     mutationFn: (input) => reservationsApi.bulkRestoreCheckIns(input),
     onSuccess: () => {
       invalidateReservationScopes(queryClient, reservationId, true);
@@ -593,35 +597,16 @@ export function useBulkRestoreCheckIns(reservationId?: string) {
   });
 }
 
-export interface StayRoomsFeedData {
-  search: ReservationSearchData;
-  reservationsById: Record<string, Reservation>;
-}
-
 export function useStayRoomsFeed(
-  mode: 'check-in' | 'check-out',
-  params: ReservationSearchQueryInput,
+  params: StayListQueryInput,
   options?: { enabled?: boolean },
 ) {
   const mswReady = useMswReady();
-  const queryClient = useQueryClient();
 
-  return useQuery<StayRoomsFeedData>({
-    queryKey: queryKeys.staysFeed(mode, params as Record<string, unknown>),
-    queryFn: async ({ signal }) => {
-      const search = await reservationsApi.search(params, signal);
-      const uniqueIds = Array.from(new Set(search.items.map((row) => row.reservationId)));
-      const details = await Promise.all(
-        uniqueIds.map((id) => reservationsApi.get(id, signal)),
-      );
-      const reservationsById: Record<string, Reservation> = {};
-      for (const res of details) {
-        reservationsById[res.id] = res;
-        queryClient.setQueryData(queryKeys.reservationDetail(res.id), res);
-      }
-      return { search, reservationsById };
-    },
-    enabled: mswReady && (options?.enabled ?? true),
+  return useQuery<StayListData>({
+    queryKey: queryKeys.staysFeed(params as Record<string, unknown>),
+    queryFn: ({ signal }) => staysApi.list(params, signal),
+    enabled: mswReady && Boolean(params.date) && (options?.enabled ?? true),
     staleTime: 10_000,
   });
 }
@@ -713,14 +698,62 @@ export function useInvoices(
   });
 }
 
-export function useInvoicePrint(id: string, options?: { enabled?: boolean }) {
+export function useInvoice(id: string, options?: { enabled?: boolean }) {
   const mswReady = useMswReady();
 
   return useQuery<Invoice>({
-    queryKey: queryKeys.invoicePrint(id),
-    queryFn: ({ signal }) => invoicesApi.print(id, signal),
+    queryKey: queryKeys.invoiceDetail(id),
+    queryFn: ({ signal }) => invoicesApi.get(id, signal),
     enabled: mswReady && Boolean(id) && (options?.enabled ?? true),
     staleTime: 30_000,
+  });
+}
+
+export function useInvoicePrintHtml(
+  id: string,
+  printOptions: InvoicePrintQueryOptions = {},
+  options?: { enabled?: boolean },
+) {
+  const mswReady = useMswReady();
+
+  return useQuery<string>({
+    queryKey: queryKeys.invoicePrintHtml(id, printOptions as Record<string, unknown>),
+    queryFn: ({ signal }) => invoicesApi.fetchPrintHtml(id, printOptions, signal),
+    enabled: mswReady && Boolean(id) && (options?.enabled ?? true),
+    staleTime: 10_000,
+  });
+}
+
+export function useDepositPrintHtml(id: string, options?: { enabled?: boolean }) {
+  const mswReady = useMswReady();
+
+  return useQuery<string>({
+    queryKey: queryKeys.depositPrintHtml(id),
+    queryFn: ({ signal }) => depositsApi.fetchPrintHtml(id, signal),
+    enabled: mswReady && Boolean(id) && (options?.enabled ?? true),
+    staleTime: 10_000,
+  });
+}
+
+export function useVoucherPrintHtml(id: string, options?: { enabled?: boolean }) {
+  const mswReady = useMswReady();
+
+  return useQuery<string>({
+    queryKey: queryKeys.voucherPrintHtml(id),
+    queryFn: ({ signal }) => paymentVouchersApi.fetchPrintHtml(id, signal),
+    enabled: mswReady && Boolean(id) && (options?.enabled ?? true),
+    staleTime: 10_000,
+  });
+}
+
+export function useRegistrationCardHtml(rid: string, options?: { enabled?: boolean }) {
+  const mswReady = useMswReady();
+
+  return useQuery<string>({
+    queryKey: queryKeys.registrationCardHtml(rid),
+    queryFn: ({ signal }) => reservationsApi.fetchRegistrationCardHtml(rid, signal),
+    enabled: mswReady && Boolean(rid) && (options?.enabled ?? true),
+    staleTime: 10_000,
   });
 }
 
