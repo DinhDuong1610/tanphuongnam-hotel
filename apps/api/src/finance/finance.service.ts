@@ -566,7 +566,7 @@ export class FinanceService {
       { isolationLevel: "RepeatableRead" },
     );
   }
-  async print(id: string) {
+  async invoiceById(id: string) {
     const row = await this.db.invoice.findUnique({
       where: { id },
       include: invoiceInclude,

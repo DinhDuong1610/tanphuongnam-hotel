@@ -178,6 +178,16 @@ export class FinanceController {
   ) {
     return this.service.invoices(q);
   }
+  @Get("invoices/:id")
+  @idDocs()
+  @ApiOperation({
+    summary:
+      "Read one invoice as JSON, including financial details and actor names",
+  })
+  @ApiOkResponse({ schema: schema(Invoice) })
+  invoiceById(@Param("id", pipe(Uuid)) id: string) {
+    return this.service.invoiceById(id);
+  }
   @Post("payment-transfers")
   @ApiBody({ schema: schema(CreatePaymentTransfer) })
   @ApiCreatedResponse({ schema: schema(PaymentTransfer) })
