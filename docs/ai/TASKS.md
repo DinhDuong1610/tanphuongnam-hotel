@@ -31,7 +31,7 @@
 | BE-11 | Codex | DONE — cô lập DB test, giờ lưu DB lệch 7h, đếm phòng trống (điều kiện tag m1); 236 unit + 145 e2e |
 | PM-03 | Claude-PM | DONE — M1 ĐẠT, main `516a761`, tag m1; mặc định tạm DECISIONS #28–32 |
 | BE-08 | Codex | IN_PROGRESS — housekeeping API + mẫu in |
-| FE-07 | Gemini | REVIEW — Thanh toán, cọc, phiếu chi, bản in |
+| FE-07 | Gemini | DONE — Thanh toán, cọc, phiếu chi, bản in; 70 test + 16 e2e (2 test hỏng do ngày cứng, sửa ở FE-06b) |
 | FE-06b | Gemini | IN_PROGRESS — sửa ngày/số người/hạng; dùng GET /stays + contracts stay.ts |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |

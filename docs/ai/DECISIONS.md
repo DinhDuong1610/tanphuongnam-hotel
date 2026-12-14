@@ -46,3 +46,7 @@
 30. "Phòng trống" **không** tính phòng khóa/sửa chữa/không kinh doanh (đã làm ở BE-11, DECISIONS #27).
 31. Đặt phòng mới mặc định "Chờ xác nhận" (TENTATIVE), giữ như web cũ; cờ "Đã xác nhận" trên form để đổi.
 32. Giờ nhận phòng 14:00, trả phòng 12:00 (quá 12:00 → trả phòng muộn).
+
+## 2026-12-14 — FE-07
+33. Cho phép **thanh toán một phần** (SRS F13: "cho phép nhiều lần thanh toán"); bỏ chặn `errorUnderpaid` ở màn thanh toán — phần còn lại tiếp tục nằm trong folio.
+34. Bản in FE-07 render phía client từ JSON; khi BE-08 có HTML in phía server, FE chuyển sang dùng (task nhỏ sau BE-08).
