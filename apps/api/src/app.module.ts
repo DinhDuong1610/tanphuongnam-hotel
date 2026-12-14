@@ -1,3 +1,7 @@
+import { FinanceController } from "./finance/finance.controller";
+import { FinanceService } from "./finance/finance.service";
+import { ReservationController } from "./reservations/reservation.controller";
+import { ReservationService } from "./reservations/reservation.service";
 import { Inject } from "@nestjs/common";
 import {
   Controller,
@@ -22,6 +26,10 @@ import { CatalogController } from "./catalog/catalog.controller";
 import { CatalogService } from "./catalog/catalog.service";
 import { PricingController } from "./pricing/pricing.controller";
 import { PricingService } from "./pricing/pricing.service";
+import { BoardController } from "./board/board.controller";
+import { BoardService } from "./board/board.service";
+import { GuestController } from "./guests/guest.controller";
+import { GuestService } from "./guests/guest.service";
 
 @Controller("health")
 class HealthController {
@@ -63,12 +71,20 @@ class HealthController {
     HealthController,
     CatalogController,
     PricingController,
+    BoardController,
+    ReservationController,
+    FinanceController,
+    GuestController,
   ],
   providers: [
     AuthService,
     CodeSequenceService,
     CatalogService,
     PricingService,
+    BoardService,
+    ReservationService,
+    FinanceService,
+    GuestService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
   ],

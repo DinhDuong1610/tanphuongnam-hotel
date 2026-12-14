@@ -45,3 +45,27 @@
 - **Khi có báo cáo:** chạy skill `review-task` cho từng task. BE-04 cần Postgres; FE-03 cần `NEXT_PUBLIC_API_MOCKING=enabled` khi tự dựng app để xem.
 - **Việc tiếp theo:** BE-05 (Reservation API — dùng `PricingService.calculate`, xem README BE-03), FE-04 (form đặt lẻ), FE-05 (đoàn + Giá phòng). PM-03 ráp FE↔BE thật, e2e "đặt phòng".
 - **Lưu ý môi trường:** Chrome extension không kết nối được (OAuth lệch tài khoản) → dùng Playwright script `.agents/tools/m0-screenshots.mjs` để chụp nghiệm thu. Worktree `../tanphuongnam-wt/BE-03` còn sót (xóa bị chặn bởi chính sách) — có thể xóa tay bằng `git worktree remove ../tanphuongnam-wt/BE-03 --force`.
+
+## 2026-12-13 (giờ ~4.0) — BE-04 + FE-03 accepted, M0 đã release
+- **BE-04 ACCEPT** (board API): tự chạy 142 unit + 65 e2e (TZ Honolulu) xanh; commit thay Codex `7b0d60f`, merge `efcc6f8`, push. | **FE-03 ACCEPT** (Tiền sảnh): 29 test + 5 e2e + build xanh, ảnh trong `.agents/outbox/FE-03/`; merge `89b3b09`, push.
+- **M0 đã merge `main` + tag `m0`**, biên bản `docs/reports/M0/README.md`. Develop xanh 6/6 task turbo.
+- Ảnh FE-03 trong outbox bị Lead xóa nhầm rồi chụp lại từ e2e (`apps/web/test-results/screenshots`).
+- **Đang chạy:** BE-05 (Reservation API, Codex) + FE-04 (form đặt lẻ, Gemini).
+- **Quy ước mới của khách/Lead:** review giao subagent để tiết kiệm context; task file ngắn, chi tiết link SRS/design; gộp verify một lần; chỉ xem ảnh khi cần đánh giá UI.
+- **CI:** GitHub Actions chưa từng tạo run (0 run, repo private) dù workflow active; cần khách kiểm tra Settings → Billing/Actions. Cục bộ turbo vẫn xanh; đã sửa báo cáo M0 thành "đạt một phần".
+
+## 2026-12-13 (giờ ~6.1) — BE-05 + FE-04 accepted
+- **BE-05 ACCEPT**: 160 unit + 79 e2e độc lập xanh (TZ Honolulu); commit giúp Codex `b938a85`, merge `b4b0909`. **FE-04 ACCEPT**: 39 test + e2e 6/6 (lần đầu fail 1 test do cold-compile networkidle, rerun xanh); merge `648441c`. Ảnh FE-04 trong `.agents/outbox/FE-04/`.
+- **Lưu ý:** subagent review bị hủy do API hết credit → Lead tự review bằng grep chọn lọc; `npm test` full-suite có thể fail `@tpn/ui` do tranh CPU khi e2e chạy song song — chạy riêng lại xanh.
+- **Đang chạy:** BE-06 (check-in/out, restore, move, đổi giá từ X — Codex), verify đang chạy. Codex hỏi enum hk: **không có OCCUPIED trong contracts/SRS** — dùng IN_HOUSE (reservation) + DIRTY (buồng), đã xác nhận đúng SRS BR-07; sẽ ghi DECISIONS.md khi accept.
+- **Tiếp theo:** FE-05 (form đoàn + gán phòng + search + availability + Giá phòng, Gemini) sau khi BE-06 xong; sau đó BE-07 (tài chính).
+
+## 2026-12-13 (giờ ~7.8) — FE-05 accepted, PM-03 ráp FE↔BE thật
+- **FE-05 ACCEPT** (subagent review): 48 test + 10 e2e, vi/en 756 key khớp; merge `2242466`. Follow-up ghi DECISIONS #21.
+- **BE-07** vòng 1 đạt (198 unit + 113 e2e), commit trên nhánh `c72cbf7`, **chưa merge**; Codex đang làm vòng follow-up (tên người tạo/hủy trong contract finance, một nguồn số dư, page response sạch, amountVnd cọc, offset chuyển thanh toán). Sau merge: `npm run db:migrate -w @tpn/api` (có migration finance).
+- **PM-03 dò ráp nối** (web build production + API thật, không MSW): 7/7 luồng M1 qua. Lỗi tìm ra:
+  1. Service worker bị CSP của chính nó chặn request sang origin API → login hỏng ở bản production. **Đã sửa** `db66f28` (SW bỏ qua request khác origin), chạy lại 7/7 qua với SW bật.
+  2. **Thiếu `GET /guests?q`** ở BE (contract + FE có, không task BE nào nhận) → ô tìm hồ sơ khách cũ 404. Giao Codex sau BE-07.
+  3. Mã đoàn đầu tiên sau reset là B000002 (seed tiêu 1 số?) — kiểm tra sau.
+- **Lưu ý môi trường:** Next 16 chỉ cho 1 `next dev` mỗi thư mục → chạy web thật song song thì dùng `next build` + `next start -p <port>` với `NEXT_PUBLIC_API_BASE_URL`; API: `API_PORT`, `WEB_ORIGIN`. Script dò M1 (Playwright) ở scratchpad phiên này, nên chuyển vào `.agents/tools/m1-flows.cjs` (đã chép). DB dev đã bị `db:reset` trong lúc dò (mật khẩu `minh` hiện là `NewPass@2026`).
+- **Còn lại cho nghiệm thu M1:** thêm `GET /guests`, chụp ảnh chính thức vào `docs/reports/M1/`, viết README, merge develop→main, tag `m1`.

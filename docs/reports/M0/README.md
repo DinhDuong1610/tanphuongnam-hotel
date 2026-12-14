@@ -9,7 +9,7 @@
 | Tiêu chí | Kết quả | Bằng chứng |
 |---|---|---|
 | Monorepo (npm workspaces + Turborepo) | ✅ Đạt | `apps/web`, `apps/api`, `packages/contracts`, `packages/ui` |
-| CI xanh | ✅ Đạt | GitHub Actions trên main/develop; turbo 6/6 task xanh cục bộ |
+| CI xanh | ⚠️ Một phần | Workflow `.github/workflows/ci.yml` có trên main (state active) nhưng GitHub chưa tạo run nào (0 run — cần kiểm tra phút Actions/billing của repo private); turbo chạy cục bộ 6/6 task xanh |
 | Postgres Docker | ✅ Đạt | `tpn-dev-postgres-1` healthy, cổng host 5544 |
 | Schema + seed đầy đủ (31 bảng, 9 hạng phòng, 44 phòng, giá, user) | ✅ Đạt | BE-01: migration + exclusion constraint + seed, 18 test |
 | Đăng nhập chạy thật | ✅ Đạt | ảnh 01–04, 07–08 (login thật, sai mật khẩu báo lỗi, ép đổi mật khẩu lần đầu, đăng xuất, deep-link redirect) |

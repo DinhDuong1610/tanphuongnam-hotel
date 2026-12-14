@@ -5,6 +5,7 @@ import { ConfigService } from "@nestjs/config";
 import { CodeSequenceService, formatCode } from "../src/code-sequence.service";
 import { PrismaService } from "../src/prisma.module";
 import { BusinessRuleException } from "../src/common/errors";
+import { seed } from "../prisma/seed";
 
 const db = new PrismaService(
   new ConfigService({ DATABASE_URL: process.env.TEST_DATABASE_URL }),
@@ -25,6 +26,13 @@ afterAll(async () => {
 });
 
 describe("code sequences", () => {
+  it("issues the seeded legacy group code without seed consuming or rewinding it", async () => {
+    await db.codeSequence.update({ where: { prefix: "B" }, data: { nextValue: 2n } });
+    await seed(db);
+    expect(await service.next("B")).toBe("B000002");
+    await seed(db);
+    expect(await service.next("B")).toBe("B000003");
+  });
   it("formats all five prefixes with six digits", () => {
     expect(formatCode("W", 32128n)).toBe("W032128");
     expect(formatCode("B", 2n)).toBe("B000002");

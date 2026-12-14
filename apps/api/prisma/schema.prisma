@@ -584,6 +584,7 @@ model Deposit {
   createdBy                      String?          @map("created_by") @db.Uuid
   createdByUser                  User?            @relation("Deposit_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
   invoiceDepositDepositIdRecords InvoiceDeposit[] @relation("InvoiceDeposit_depositId")
+  cancelReason                   String?          @map("cancel_reason")
 
   @@index([receivedAt])
   @@index([reservationId])
@@ -636,25 +637,28 @@ model Invoice {
 }
 
 model InvoiceLine {
-  id                String          @id @default(uuid()) @db.Uuid
-  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
-  legacyCode        String?         @unique @map("legacy_code")
+  id                String           @id @default(uuid()) @db.Uuid
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  legacyCode        String?          @unique @map("legacy_code")
   description       String
-  amountVnd         BigInt          @map("amount_vnd")
-  invoiceId         String          @map("invoice_id") @db.Uuid
-  invoice           Invoice         @relation("InvoiceLine_invoiceId", fields: [invoiceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  reservationRoomId String          @map("reservation_room_id") @db.Uuid
-  reservationRoom   ReservationRoom @relation("InvoiceLine_reservationRoomId", fields: [reservationRoomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  roomNightId       String?         @map("room_night_id") @db.Uuid
-  roomNight         RoomNight?      @relation("InvoiceLine_roomNightId", fields: [roomNightId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  createdBy         String?         @map("created_by") @db.Uuid
-  createdByUser     User?           @relation("InvoiceLine_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  amountVnd         BigInt           @map("amount_vnd")
+  invoiceId         String           @map("invoice_id") @db.Uuid
+  invoice           Invoice          @relation("InvoiceLine_invoiceId", fields: [invoiceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reservationRoomId String           @map("reservation_room_id") @db.Uuid
+  reservationRoom   ReservationRoom  @relation("InvoiceLine_reservationRoomId", fields: [reservationRoomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  roomNightId       String?          @map("room_night_id") @db.Uuid
+  roomNight         RoomNight?       @relation("InvoiceLine_roomNightId", fields: [roomNightId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy         String?          @map("created_by") @db.Uuid
+  createdByUser     User?            @relation("InvoiceLine_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  paymentTransferId String?          @map("payment_transfer_id") @db.Uuid
+  paymentTransfer   PaymentTransfer? @relation(fields: [paymentTransferId], references: [id], onDelete: Restrict)
 
   @@index([invoiceId])
   @@index([reservationRoomId])
   @@index([roomNightId])
   @@index([createdBy])
+  @@index([paymentTransferId])
   @@map("invoice_line")
 }
 
@@ -704,6 +708,7 @@ model InvoiceDeposit {
 }
 
 model PaymentTransfer {
+  invoiceLines          InvoiceLine[]
   id                    String          @id @default(uuid()) @db.Uuid
   createdAt             DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -719,6 +724,7 @@ model PaymentTransfer {
   cancelledByUser       User?           @relation("PaymentTransfer_cancelledBy", fields: [cancelledBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
   createdBy             String?         @map("created_by") @db.Uuid
   createdByUser         User?           @relation("PaymentTransfer_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  cancelReason          String?         @map("cancel_reason")
 
   @@index([fromReservationRoomId])
   @@index([toReservationId])
@@ -747,6 +753,11 @@ model PaymentVoucher {
   deletedByUser   User?         @relation("PaymentVoucher_deletedBy", fields: [deletedBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
   createdBy       String?       @map("created_by") @db.Uuid
   createdByUser   User?         @relation("PaymentVoucher_createdBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  cancelReason    String?       @map("cancel_reason")
+
+  cancelledAt     DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy     String?   @map("cancelled_by") @db.Uuid
+  cancelledByUser User?     @relation("PaymentVoucher_cancelledBy", fields: [cancelledBy], references: [id], onDelete: Restrict)
 
   @@index([accountingDate])
   @@index([paymentMethodId])
@@ -757,6 +768,7 @@ model PaymentVoucher {
 }
 
 model User {
+  cancelledVouchers                     PaymentVoucher[]       @relation("PaymentVoucher_cancelledBy")
   id                                    String                 @id @default(uuid()) @db.Uuid
   createdAt                             DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                             DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)

@@ -18,7 +18,18 @@
 | FE-01 | Gemini | DONE (giờ ~0.9) — @tpn/ui, /dev/ui, Vitest+Playwright |
 | FE-02 | Gemini | DONE (giờ ~2.6) — shell, login, i18n, PWA, MSW, 14 test + 4 e2e |
 | BE-03 | Codex | DONE (giờ ~3.0) — catalog, room-classes + sửa giá, pricing quote, 98 unit + 45 e2e |
-| BE-04 | Codex | IN_PROGRESS (giao giờ ~3.1) — board API |
-| FE-03 | Gemini | IN_PROGRESS (giao giờ ~3.1) — Tiền sảnh (lưới Gantt) |
-| PM-02 | Claude-PM | TODO — nghiệm thu M0 (chạy web + API thật, chụp ảnh) |
+| BE-04 | Codex | DONE (giờ ~3.5) — board API, 142 unit + 65 e2e, 44×31 dưới 120ms |
+| FE-03 | Gemini | DONE (giờ ~3.7) — Tiền sảnh Gantt, 29 test + 5 e2e, ảnh outbox/FE-03 |
+| BE-05 | Codex | DONE (giờ ~5.1) — Reservation workflow API, 160 unit + 79 e2e |
+| FE-04 | Gemini | DONE (giờ ~5.6) — Form đặt phòng lẻ, 39 test + 6 e2e |
+| BE-06 | Codex | DONE (giờ ~6.3) — Check-in/out, move, đổi giá từ ngày X; 175 unit + 94 e2e |
+| FE-05 | Gemini | DONE (giờ ~7.2) — Form đoàn, gán phòng, tìm kiếm, phòng trống, Giá phòng; 48 test + 10 e2e |
+| BE-07 | Codex | DONE (giờ ~8.2) — Tài chính + contracts finance.ts; 202 unit + 117 e2e |
+| BE-05b | Codex | DONE (giờ ~8.9) — GET /guests?q (thiếu khi chia task); 228 unit + 138 e2e; B000002 là mốc legacy (đúng) |
+| FE-06 | Gemini | DONE (giờ ~8.7) — Check-in/out, chuyển phòng, đổi giá; 57 test + 13 e2e |
+| FE-07 | Gemini | IN_PROGRESS (giao giờ ~8.7) — Thanh toán, cọc, phiếu chi, bản in |
+| BE-06b | Codex | DONE — contracts stay.ts + GET /stays (bỏ N+1); 234 unit + 143 e2e |
+| BE-11 | Codex | DONE — cô lập DB test, giờ lưu DB lệch 7h, đếm phòng trống (điều kiện tag m1); 236 unit + 145 e2e |
+| PM-03 | Claude-PM | ĐẠT CÓ ĐIỀU KIỆN — docs/reports/M1; chờ BE-11 + trả lời khách trước khi tag m1 |
+| PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |

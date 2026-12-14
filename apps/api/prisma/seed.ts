@@ -231,6 +231,8 @@ export async function seed(db: PrismaClient): Promise<void> {
   }
   for (const [prefix, nextValue] of [
     ["W", 32128n],
+    // Intentional legacy continuation: docs/legacy/modules/reservation.md shows
+    // B000002. nextValue is the next issued code; seeding never consumes it.
     ["B", 2n],
     ["P", 22554n],
     ["C", 1n],

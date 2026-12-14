@@ -149,6 +149,34 @@ BE-02 is complete; no schema or shared contract changes are required. Shared
 `docs/ai/HANDOFF.md` and `TASKS.md` are outside this task's allowed write paths;
 the Lead should sync their status from the final BE-02 outbox report.
 
+## BE-04 board handoff
+
+- `GET /api/v1/frontdesk/board?from=YYYY-MM-DD&days=14|21|31` requires
+  the session cookie. Unknown query keys and impossible calendar dates return
+  `400 VALIDATION_ERROR`. Swagger includes query, response and cookie security.
+- Window and today's counters use `Asia/Ho_Chi_Minh`, independently of server TZ.
+  Windows are start-inclusive/end-exclusive. Day-use bars keep their actual
+  timestamps and occupy their arrival day; the client clips bars for display.
+- Counters count assigned, non-cancelled bars overlapping today's calendar window,
+  including departure-day bars until their departure instant. Unassigned bars do
+  not count as occupied rooms. LOCK counts housekeeping blocks independently;
+  EMPTY may therefore include a locked room. Counters remain for today even when
+  the visible window excludes today.
+- Only ACTIVE reservation-wide deposits (`reservationRoomId = null`) or deposits
+  on the particular room affect its display status. A missing actual checkout
+  timestamp falls back to CHECKED_OUT. Missing representative names use company,
+  booker, then reservation code. Only full names are selected from guest records.
+- Prisma batches room/stay relations; there are no queries inside the row loop.
+  The response is parsed with `BoardResponse`, using shared timestamp serializers;
+  this contract has no money fields requiring VND serialization.
+- Build the shared dependency first in a fresh worktree:
+  `npm run build -w @tpn/contracts`. Then run API lint/typecheck/test/e2e.
+  PowerShell timezone regression: `$env:TZ='Pacific/Honolulu'; npm test -w @tpn/api`.
+  Tests reset only `TEST_DATABASE_URL` (`tpn_test`) through the existing globalSetup.
+- BE-04 is implemented; no remaining backend work or contract changes. Lead should
+  update `docs/ai/HANDOFF.md` and `docs/ai/TASKS.md` from the main-repo BE-04 report:
+  the task explicitly excludes writes to `docs/`.
+
 ## BE-01 handoff (historical)
 
 Schema, migrations, catalog/bootstrap seed and PostgreSQL integrity tests are
@@ -161,3 +189,180 @@ In the restricted Windows runner, Prisma cache commands may need
 `$env:APPDATA="$env:TEMP/tpn-be01-appdata"`; npm may need
 `$env:npm_config_cache="$env:TEMP/tpn-be01-npm"`. These are runner-specific
 workarounds and are not required on an ordinary developer machine.
+
+## BE-05 reservation handoff
+
+All reservation routes are under `/api/v1`, require the session cookie, and are
+included in Swagger. Mutations returning a reservation use `Reservation`; room
+PATCH/cancel/no-show/revert return `ReservationRoom`. POST state/assignment
+operations return 200; creation returns 201.
+
+- `POST /reservations/individual`, `POST /reservations/group`: W/B codes from
+  `CodeSequenceService`; each group's quantity is expanded into exactly that
+  many room slots. A group's slots start unassigned. Pricing is snapshotted with
+  `PricingService.calculate`; rooms on the same group line share one quote.
+  Immediate individual check-in requires a room and a representative guest.
+- `GET/PATCH /reservations/:id`; `PATCH /reservation-rooms/:rid`: the latter
+  supports distinct group-room dates, occupancy, pricing and guest links using
+  the existing shared contract. PATCH only changes explicitly supplied keys:
+  `ZodPatchValidationPipe` prevents Zod 4 partial-schema defaults from resetting
+  omitted header flags, currency, discounts and fixed-price fields.
+- `POST /reservations/:id/rooms/:rid/assign`, `.../auto-assign`: same-class,
+  bookable inventory only; existing tentative/confirmed slots are assigned.
+  Auto-assignment is atomic: insufficient inventory returns 422 without partial
+  assignment. Assigned room changes record a keep-price `room_move`; in-house
+  moves belong to the later stay API. Parent row locks serialize all edits to
+  the same reservation, inventory locks serialize competing assignment, and
+  PostgreSQL exclusion constraints remain the authority for 409 ROOM_OVERLAP.
+- `POST /reservations/:id/confirm`: only tentative children become confirmed.
+  A confirmed header cannot be unset with PATCH. Room no-show requires CONFIRMED;
+  revert restores CONFIRMED and rechecks inventory plus the DB overlap guard.
+- Room and whole-reservation cancellation accept `{ reason? }` and retain child
+  rows, nights, cancellation actor and timestamp. In-house/checked-out rooms
+  cannot be cancelled. Whole cancellation includes no-show children; repeat
+  cancellation preserves the original cancellation metadata.
+- `GET /reservations`: F5 filters, case-insensitive text matching, repeated
+  `state` parameters (single `state=ASSIGNED` also works), stable newest-created
+  ordering, pagination over room rows. A guest filter applies to the matching
+  room. Date filter end dates are inclusive in the hotel's timezone.
+- `GET /availability?from=YYYY-MM-DD&to=YYYY-MM-DD[&roomClassId=UUID]`:
+  checks the complete hotel-calendar interval `[from 00:00, to 00:00)`; `to` must
+  be later than `from`. A stay departing during the arrival day still blocks
+  this complete-day interval until its actual departure; exact timestamp room
+  assignment can allow the later, back-to-back stay. CLEAN/DIRTY/CLEANING rooms
+  are bookable; OUT_OF_ORDER/REPAIR/LOCKED are excluded from free inventory.
+  Total counts all rooms including blocked/virtual inventory (this is inventory,
+  not the occupancy report). Rates are current rack VND values.
+
+Editing metadata, occupancy, guests or discounts does not refresh room-night
+prices. A date-only change preserves overlapping nights and extends with the
+original first-night rate/source. Explicit class/price-type/fixed-price/rate
+changes reprice with the calculator; financial invoices block date/rate/discount
+edits. Unbilled nights outside an edited interval may be removed, while financial
+records are never deleted. Existing guest IDs reuse the profile without changing
+its global identity fields; adult/child belongs to the reservation guest link.
+
+Room totals use persisted nights and bigint half-up discounts. Deposits shown
+on a room are ACTIVE deposits explicitly allocated to that room, converted
+using their stored exchange rate; reservation-wide deposits set search's
+`hasDeposit` but are not duplicated into every room's balance. Paid amounts are
+PAID invoice-line amounts for that room; the detailed settlement/transfer folio
+belongs to the later finance API.
+
+Regression commands (PowerShell, separate `tpn_test` database only):
+
+```powershell
+npm run build -w @tpn/contracts
+$env:TZ='Pacific/Honolulu'
+npm run lint -w @tpn/api
+npm run typecheck -w @tpn/api
+npm test -w @tpn/api -- --reporter=verbose
+npm run e2e -w @tpn/api -- --reporter=verbose
+```
+
+The reservation HTTP suite seeds 1,000 reservations with 3,000 room nights and
+measures pages of 1/50/500 rows, counting actual Prisma SQL query events to detect
+N+1. It also measures authenticated HTTP plus response parsing for a 50-row page.
+Fixtures and test-only sequence values are restored after the suite; production
+code never rewinds sequences. Lead should sync BE-05 status into
+`docs/ai/HANDOFF.md` and `TASKS.md` from the final outbox report because `docs/`
+is explicitly outside this task's write scope.
+
+## BE-06 handoff: stay operations
+
+- `POST /reservation-rooms/:rid/check-in`: assigned CONFIRMED rooms only. Stores
+  actual server time, validates a representative and F12 fields for every guest.
+  Virtual rooms skip residence fields (BR-08), but still need a representative.
+  Validation errors are 422 with `details.reservationRoomId` and `details.fields`
+  containing paths and messages, never document values. `checkInNow` creation
+  uses the same transaction and validation, implicitly confirming the new room.
+- `POST .../check-out`: checks the same persisted room balance used by reads;
+  positive debt is blocked by default. `ALLOW_CHECKOUT_WITH_DEBT=true` permits it;
+  SRS F7's debt-payment-method/company-pays-room exceptions also permit it.
+  Checkout records actual time and marks the vacated room DIRTY. Board late
+  checkout remains derived against 12:00 on the scheduled hotel departure date.
+- `POST .../restore-check-in` (alias `.../revert-check-out`) restores CHECKED_OUT
+  to IN_HOUSE, clears checkedOutAt and retains checkedInAt. `.../revert-check-in`
+  undoes IN_HOUSE to CONFIRMED, clears actual times and marks the used room DIRTY.
+  Both undo operations are limited to the same Asia/Ho_Chi_Minh calendar day as
+  the original operation. Reoccupied/blocked rooms cannot be restored.
+- `POST /check-ins`, `/check-outs`, `/restore-check-ins`: body is either
+  `{ reservationRoomIds: [UUID, ...] }` (up to 100 IDs) or `{ reservationId: UUID }`.
+  Returns `{ items: ReservationRoom[] }`. All selected rooms must qualify;
+  otherwise the entire transaction rolls back. Parents/inventory lock in stable
+  order. Group selection includes every room, so a partial arriving/departing
+  group should use an explicit ID list.
+- `POST .../move`: `{ roomId, reason, allowDifferentClass?: false }`. Allows
+  assigned tentative/confirmed/in-house stays, requires bookable vacant target,
+  records actor/time/reason/from/to with keepPrice=true, updates room and class,
+  and marks the old room DIRTY. Existing night IDs, prices and sources stay intact.
+  Different-class moves need explicit opt-in and a nonblank reason. Change rates
+  separately using the price-from-date operation.
+- `PATCH /reservation-rooms/:rid` accepts `priceFromDate: YYYY-MM-DD` with existing
+  pricing fields. That date must be a persisted stay night. Only nights on/after
+  X are recalculated using current rack or fixed input; earlier snapshots are not
+  written. Manual input uses `fixedPrice=true`; rack uses `fixedPrice=false`.
+  In-house repricing requires X. Date/class/global-discount changes cannot be
+  combined with X. Billed target nights or unallocated invoice lines prevent
+  repricing; previously billed nights before X remain untouched.
+
+The DB and shared contracts have no OCCUPIED housekeeping enum. Within this task's
+scope, occupancy is IN_HOUSE and used-room housekeeping becomes DIRTY on check-in,
+restore, checkout and move-away. Physical occupancy checks include overdue guests
+even when planned dates do not overlap. Exclusion constraints still guard planned
+time conflicts. Lead must resolve the task acceptance text mentioning OCCUPIED
+against the established shared enum before requiring a literal OCCUPIED response.
+
+Room credit now subtracts refunds and amounts already applied to PAID invoices
+from ACTIVE allocated deposits, avoiding counting applied credit twice alongside
+settled invoice lines. Reservation-wide deposits still need allocation to a room;
+they are not duplicated across a group. Financial transfers/full folio allocation
+remain part of the finance task.
+
+The commands above now include `tests/stays.test.ts` in both test and e2e. The
+suite uses real PostgreSQL fixtures, resets test-only financial tables with
+TRUNCATE (the DELETE protection triggers stay enabled), then removes its own
+reservation/inventory fixtures. Cleanup verifies both the URL and current database
+are `tpn_test`; test files run serially as configured. No schema,
+contracts, web or shared docs were changed. Lead should sync BE-06's status and
+handoff into `docs/ai/TASKS.md` and `HANDOFF.md` from the final outbox report.
+
+### Guest profile search (BE-05b)
+
+`GET /api/v1/guests?q=nguyen%20van` requires the session cookie. The query is
+trimmed and requires at least two characters (otherwise 400). Names use literal
+substring matching, ignoring Vietnamese diacritics/case, including Đ and Unicode
+decomposed accents. Phone numbers and ID numbers use exact/prefix matching (ID
+case is ignored). Results parse `GuestSearchResponse`, contain at most 20 profiles
+and sort by `updated_at DESC, id DESC`. Responses use `Cache-Control: no-store`.
+Request logs already omit query strings; no search values are logged by this route.
+
+Apply `npm run db:migrate -w @tpn/api` before starting the API. The migration adds
+the standard PostgreSQL `unaccent` extension, immutable NFC/unaccent/lower folding
+and a GIN array index of distinct name bigrams. Unlike trigrams, bigrams narrow
+two-character substring queries. A literal LIKE recheck verifies the whole query
+after the indexed bigram filter. Phone and lowercased ID prefix searches use
+`text_pattern_ops` B-tree indexes. All index expressions update automatically when
+profiles change; no application-maintained normalized column can become stale.
+The unaccent dictionary must remain fixed; reindex the name index if its rules
+are changed. Migration runners need permission to install this trusted extension.
+
+`isAdult` belongs to the reservation-guest link rather than the profile in the
+current schema. Search returns its value from the latest updated link, defaulting
+to true for profiles with no stay. Date-only fields stay ISO dates in any timezone.
+
+`B000002` after reset is intentional legacy initialization, not a skipped code:
+seed explicitly sets B's next value to 2 (legacy reference:
+`docs/legacy/modules/reservation.md`, reservation code row). The sequence service
+returns that value before incrementing. Re-seeding does not consume or rewind it;
+regression tests verify B000002 then B000003 across seed runs. No counter reset or
+data migration is needed.
+
+Run lint/typecheck/test/e2e with `TZ=Pacific/Honolulu` (PowerShell:
+`$env:TZ='Pacific/Honolulu'`). On a clean checkout first run
+`npm run build -w @tpn/contracts`. `tests/guests.test.ts` is included in e2e and
+checks real authenticated requests, Swagger and `EXPLAIN ANALYZE` with 50,000
+temporary guests, including a two-character search. The load fixture is rolled
+back in the separate test database. Shared docs remain Lead-owned; sync BE-05b's
+completed status, migration command and these assumptions into TASKS/HANDOFF
+using the final outbox report.

@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import enMessages from '@/i18n/messages/en.json';
+import viMessages from '@/i18n/messages/vi.json';
+import {
+  ApiClientError,
+  MoveRoomRequestSchema,
+  StayRoomUpdateSchema,
+  StaySelectionSchema,
+  formatApiErrorMessage,
+  mapApiErrorToI18nKey,
+  parseCheckOutDebtDetails,
+  type KnownApiErrorKey,
+} from '@/lib/api';
+
+describe('Stay schemas and ApiError i18n mapping (FE-06)', () => {
+  it('validates mirrored BE-06 StaySelection, MoveRoomRequest, and StayRoomUpdate schemas', () => {
+    expect(
+      StaySelectionSchema.safeParse({
+        reservationRoomIds: ['00000000-0101-4000-8000-000000000004'],
+      }).success,
+    ).toBe(true);
+    expect(
+      StaySelectionSchema.safeParse({
+        reservationId: '00000000-0201-4000-8000-000000000004',
+        reservationRoomIds: ['00000000-0101-4000-8000-000000000004'],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      MoveRoomRequestSchema.parse({
+        roomId: '00000000-0002-4000-8000-000000000001',
+        reason: 'Guest requested quiet room',
+      }),
+    ).toMatchObject({ allowDifferentClass: false });
+    expect(
+      MoveRoomRequestSchema.safeParse({
+        roomId: '00000000-0002-4000-8000-000000000001',
+        reason: '   ',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      StayRoomUpdateSchema.safeParse({
+        priceFromDate: '2026-12-14',
+        fixedPrice: true,
+        priceVnd: 1_500_000,
+      }).success,
+    ).toBe(true);
+    expect(
+      StayRoomUpdateSchema.safeParse({
+        priceFromDate: '2026-02-30',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('maps ApiError codes to vi and en i18n messages accurately', () => {
+    const tVi = (key: KnownApiErrorKey) => viMessages.apiErrors[key];
+    const tEn = (key: KnownApiErrorKey) => enMessages.apiErrors[key];
+
+    const overlapErr = new ApiClientError(409, {
+      code: 'ROOM_OVERLAP',
+      message: 'Raw server message',
+    });
+    expect(formatApiErrorMessage(overlapErr, tVi, { locale: 'vi' })).toBe(
+      viMessages.apiErrors.ROOM_OVERLAP,
+    );
+    expect(formatApiErrorMessage(overlapErr, tEn, { locale: 'en' })).toBe(
+      enMessages.apiErrors.ROOM_OVERLAP,
+    );
+
+    const occupiedMoveErr = new ApiClientError(409, {
+      code: 'CONFLICT',
+      message: 'Dữ liệu đã tồn tại.',
+    });
+    expect(
+      formatApiErrorMessage(occupiedMoveErr, tVi, { context: 'move', locale: 'vi' }),
+    ).toBe(viMessages.apiErrors.MOVE_CONFLICT);
+    expect(
+      formatApiErrorMessage(occupiedMoveErr, tEn, { context: 'move', locale: 'en' }),
+    ).toBe(enMessages.apiErrors.MOVE_CONFLICT);
+
+    const ruleErr = new ApiClientError(422, {
+      code: 'BUSINESS_RULE',
+      message: 'Phải thanh toán hết số dư trước khi trả phòng.',
+    });
+    expect(formatApiErrorMessage(ruleErr, tVi, { context: 'stay', locale: 'vi' })).toBe(
+      'Phải thanh toán hết số dư trước khi trả phòng.',
+    );
+    expect(formatApiErrorMessage(ruleErr, tEn, { context: 'stay', locale: 'en' })).toBe(
+      enMessages.apiErrors.BUSINESS_RULE,
+    );
+
+    expect(mapApiErrorToI18nKey(undefined, 429)).toBe('RATE_LIMITED');
+    expect(mapApiErrorToI18nKey('UNKNOWN_CODE', 503)).toBe('SERVICE_UNAVAILABLE');
+  });
+
+  it('parses checkout remaining balance details safely', () => {
+    expect(
+      parseCheckOutDebtDetails({
+        reservationRoomId: '00000000-0101-4000-8000-000000000018',
+        remainingVnd: 34_650_000,
+      }),
+    ).toEqual({
+      reservationRoomId: '00000000-0101-4000-8000-000000000018',
+      remainingVnd: 34_650_000,
+    });
+    expect(parseCheckOutDebtDetails({ foo: 'bar' })).toBeNull();
+  });
+});
