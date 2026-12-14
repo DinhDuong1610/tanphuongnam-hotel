@@ -39,3 +39,10 @@
 25. Mọi kết nối DB (Prisma + raw pg) ép `TimeZone=UTC`: adapter-pg 7.10.1 gửi Date không kèm offset, phiên +07 làm cột timestamptz lệch 7h dù API đọc ra vẫn "đúng". Import dữ liệu cũ (GĐ2) phải đi qua adapter đã sửa hoặc literal timestamptz có offset. Chi tiết `apps/api/docs/BE-11.md`.
 26. Test API: mỗi lần chạy Vitest dùng schema riêng `t_<pid>_<uuid>` (tạo + migrate + seed, drop khi xong) → nhiều worktree/agent chạy test song song an toàn.
 27. Bộ đếm Tiền sảnh là phân hoạch 44 phòng: LOCK (LOCKED/OUT_OF_ORDER/REPAIR) ưu tiên, rồi trạng thái lượt ở hôm nay, còn lại EMPTY — tổng luôn = số phòng.
+
+## 2026-12-14 — Mặc định tạm cho câu hỏi nghiệm thu M1 (khách cho phép Lead tự chốt, chờ khách xác nhận)
+28. Sửa đặt phòng **có** đổi ngày đến/đi, số người, suất ăn sáng, hạng phòng (giống web cũ; API đã hỗ trợ) — giao FE ở M2.
+29. Giá USD hạng phòng: giữ $0 trong seed cho đến khi khách gửi bảng giá; hạng "Doom" coi là hạng của phòng ảo 9000/9001.
+30. "Phòng trống" **không** tính phòng khóa/sửa chữa/không kinh doanh (đã làm ở BE-11, DECISIONS #27).
+31. Đặt phòng mới mặc định "Chờ xác nhận" (TENTATIVE), giữ như web cũ; cờ "Đã xác nhận" trên form để đổi.
+32. Giờ nhận phòng 14:00, trả phòng 12:00 (quá 12:00 → trả phòng muộn).
