@@ -95,7 +95,7 @@ test.describe('App shell, auth gate, i18n, and PWA (MSW enabled)', () => {
     await page.getByRole('menuitem', { name: 'Đặt cọc' }).click();
     await expect(page).toHaveURL(/\/deposits$/);
     await expect(page.getByRole('heading', { name: 'Đặt cọc' })).toBeVisible();
-    await expect(page.getByText('Đang phát triển').first()).toBeVisible();
+    await expect(page.getByTestId('deposits-collect-btn')).toBeVisible();
 
     // Navigate direct link Báo cáo
     await page.getByRole('link', { name: 'Báo cáo' }).click();

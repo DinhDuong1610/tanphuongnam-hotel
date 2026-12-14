@@ -1,11 +1,12 @@
 import { isApiClientError } from './client';
 
-export type ApiErrorContext = 'general' | 'move' | 'stay' | 'reprice';
+export type ApiErrorContext = 'general' | 'move' | 'stay' | 'reprice' | 'finance' | 'invoice';
 
 export type KnownApiErrorKey =
   | 'ROOM_OVERLAP'
   | 'CONFLICT'
   | 'MOVE_CONFLICT'
+  | 'INVOICE_CONFLICT'
   | 'BUSINESS_RULE'
   | 'VALIDATION_ERROR'
   | 'UNAUTHENTICATED'
@@ -45,14 +46,17 @@ export function mapApiErrorToI18nKey(
   status?: number,
   context: ApiErrorContext = 'general',
 ): KnownApiErrorKey {
-  if (code === 'CONFLICT' && context === 'move') {
+  if ((code === 'CONFLICT' || status === 409) && context === 'move') {
     return 'MOVE_CONFLICT';
+  }
+  if ((code === 'CONFLICT' || status === 409) && context === 'invoice') {
+    return 'INVOICE_CONFLICT';
   }
   if (code && KNOWN_CODES.has(code as KnownApiErrorKey)) {
     return code as KnownApiErrorKey;
   }
   if (status === 409) {
-    return context === 'move' ? 'MOVE_CONFLICT' : 'CONFLICT';
+    return 'CONFLICT';
   }
   if (status === 422) return 'BUSINESS_RULE';
   if (status === 400) return 'VALIDATION_ERROR';

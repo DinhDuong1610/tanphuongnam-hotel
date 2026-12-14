@@ -11,18 +11,39 @@ import {
   Contact,
   CreateCompanyRequest,
   CreateContactRequest,
+  CreateDeposit,
   CreateGroupReservationRequest,
   CreateIndividualReservationRequest,
+  CreateInvoice,
+  CreatePaymentTransfer,
+  CreatePaymentVoucher,
+  DebtQuery,
+  DebtResponse,
+  Deposit,
+  DepositSearchQuery,
+  DepositSearchResponse,
+  FinanceCancel,
+  Folio,
+  FolioQuery,
   GuestSearchResponse,
+  Invoice,
+  InvoiceSearchQuery,
+  InvoiceSearchResponse,
   IsoDate,
   LoginRequest,
+  PaymentTransfer,
+  PaymentVoucher,
+  PaymentVoucherSearchQuery,
+  PaymentVoucherSearchResponse,
   PriceQuoteResponse,
+  RefundDeposit,
   Reservation,
   ReservationRoom,
   ReservationSearchQuery,
   ReservationSearchResponse,
   RoomClass,
   SessionResponse,
+  UpdatePaymentVoucher,
   UpdateRoomClassPriceRequest,
   Uuid,
   Vnd,
@@ -491,6 +512,229 @@ export const reservationsApi = {
       body: input,
       bodySchema: MoveRoomRequestSchema,
       responseSchema: ReservationRoom,
+    });
+  },
+};
+
+export type DepositSearchQueryInput = z.input<typeof DepositSearchQuery>;
+export type DepositSearchData = z.infer<typeof DepositSearchResponse>;
+export type CreateDepositInput = z.input<typeof CreateDeposit>;
+export type RefundDepositInput = z.input<typeof RefundDeposit>;
+export type InvoiceSearchQueryInput = z.input<typeof InvoiceSearchQuery>;
+export type InvoiceSearchData = z.infer<typeof InvoiceSearchResponse>;
+export type CreateInvoiceInput = z.input<typeof CreateInvoice>;
+export type CreatePaymentTransferInput = z.input<typeof CreatePaymentTransfer>;
+export type PaymentVoucherSearchQueryInput = z.input<typeof PaymentVoucherSearchQuery>;
+export type PaymentVoucherSearchData = z.infer<typeof PaymentVoucherSearchResponse>;
+export type CreatePaymentVoucherInput = z.input<typeof CreatePaymentVoucher>;
+export type UpdatePaymentVoucherInput = z.input<typeof UpdatePaymentVoucher>;
+export type FinanceCancelInput = z.input<typeof FinanceCancel>;
+export type DebtQueryInput = z.input<typeof DebtQuery>;
+export type DebtData = z.infer<typeof DebtResponse>;
+
+function buildQuerySearchParams(validated: Record<string, unknown>): URLSearchParams {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(validated)) {
+    if (value === undefined || value === null) continue;
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed.length > 0) {
+        search.set(key, trimmed);
+      }
+      continue;
+    }
+    search.set(key, String(value));
+  }
+  return search;
+}
+
+export const folioApi = {
+  get(reservationId: string, reservationRoomId?: string, signal?: AbortSignal): Promise<Folio> {
+    const validId = Uuid.parse(reservationId);
+    const validatedQuery = FolioQuery.parse(reservationRoomId ? { reservationRoomId } : {});
+    const search = buildQuerySearchParams(validatedQuery);
+    const suffix = search.toString() ? `?${search.toString()}` : '';
+    return apiRequest(`/reservations/${validId}/folio${suffix}`, {
+      method: 'GET',
+      responseSchema: Folio,
+      signal,
+    });
+  },
+};
+
+export const depositsApi = {
+  list(params: DepositSearchQueryInput = {}, signal?: AbortSignal): Promise<DepositSearchData> {
+    const validated = DepositSearchQuery.parse(params);
+    const search = buildQuerySearchParams(validated);
+    return apiRequest(`/deposits?${search.toString()}`, {
+      method: 'GET',
+      responseSchema: DepositSearchResponse,
+      signal,
+    });
+  },
+
+  create(input: CreateDepositInput): Promise<Deposit> {
+    return apiRequest('/deposits', {
+      method: 'POST',
+      body: input,
+      bodySchema: CreateDeposit,
+      responseSchema: Deposit,
+    });
+  },
+
+  refund(id: string, input: RefundDepositInput): Promise<Deposit> {
+    const validId = Uuid.parse(id);
+    return apiRequest(`/deposits/${validId}/refund`, {
+      method: 'POST',
+      body: input,
+      bodySchema: RefundDeposit,
+      responseSchema: Deposit,
+    });
+  },
+
+  cancel(id: string, input: FinanceCancelInput): Promise<Deposit> {
+    const validId = Uuid.parse(id);
+    return apiRequest(`/deposits/${validId}/cancel`, {
+      method: 'POST',
+      body: input,
+      bodySchema: FinanceCancel,
+      responseSchema: Deposit,
+    });
+  },
+};
+
+export const invoicesApi = {
+  list(params: InvoiceSearchQueryInput = {}, signal?: AbortSignal): Promise<InvoiceSearchData> {
+    const validated = InvoiceSearchQuery.parse(params);
+    const search = buildQuerySearchParams(validated);
+    return apiRequest(`/invoices?${search.toString()}`, {
+      method: 'GET',
+      responseSchema: InvoiceSearchResponse,
+      signal,
+    });
+  },
+
+  create(input: CreateInvoiceInput): Promise<Invoice> {
+    return apiRequest('/invoices', {
+      method: 'POST',
+      body: input,
+      bodySchema: CreateInvoice,
+      responseSchema: Invoice,
+    });
+  },
+
+  cancel(id: string, input: FinanceCancelInput): Promise<Invoice> {
+    const validId = Uuid.parse(id);
+    return apiRequest(`/invoices/${validId}/cancel`, {
+      method: 'POST',
+      body: input,
+      bodySchema: FinanceCancel,
+      responseSchema: Invoice,
+    });
+  },
+
+  print(id: string, signal?: AbortSignal): Promise<Invoice> {
+    const validId = Uuid.parse(id);
+    return apiRequest(`/invoices/${validId}/print`, {
+      method: 'GET',
+      responseSchema: Invoice,
+      signal,
+    });
+  },
+};
+
+export const paymentTransfersApi = {
+  create(input: CreatePaymentTransferInput): Promise<PaymentTransfer> {
+    return apiRequest('/payment-transfers', {
+      method: 'POST',
+      body: input,
+      bodySchema: CreatePaymentTransfer,
+      responseSchema: PaymentTransfer,
+    });
+  },
+
+  cancel(id: string, input: FinanceCancelInput): Promise<PaymentTransfer> {
+    const validId = Uuid.parse(id);
+    return apiRequest(`/payment-transfers/${validId}/cancel`, {
+      method: 'POST',
+      body: input,
+      bodySchema: FinanceCancel,
+      responseSchema: PaymentTransfer,
+    });
+  },
+};
+
+export const paymentVouchersApi = {
+  list(
+    params: PaymentVoucherSearchQueryInput = {},
+    signal?: AbortSignal,
+  ): Promise<PaymentVoucherSearchData> {
+    const validated = PaymentVoucherSearchQuery.parse(params);
+    const search = buildQuerySearchParams(validated);
+    return apiRequest(`/payment-vouchers?${search.toString()}`, {
+      method: 'GET',
+      responseSchema: PaymentVoucherSearchResponse,
+      signal,
+    });
+  },
+
+  get(id: string, signal?: AbortSignal): Promise<PaymentVoucher> {
+    const validId = Uuid.parse(id);
+    return apiRequest(`/payment-vouchers/${validId}`, {
+      method: 'GET',
+      responseSchema: PaymentVoucher,
+      signal,
+    });
+  },
+
+  create(input: CreatePaymentVoucherInput): Promise<PaymentVoucher> {
+    return apiRequest('/payment-vouchers', {
+      method: 'POST',
+      body: input,
+      bodySchema: CreatePaymentVoucher,
+      responseSchema: PaymentVoucher,
+    });
+  },
+
+  update(id: string, input: UpdatePaymentVoucherInput): Promise<PaymentVoucher> {
+    const validId = Uuid.parse(id);
+    return apiRequest(`/payment-vouchers/${validId}`, {
+      method: 'PATCH',
+      body: input,
+      responseSchema: PaymentVoucher,
+    });
+  },
+
+  remove(id: string, input: FinanceCancelInput): Promise<PaymentVoucher> {
+    const validId = Uuid.parse(id);
+    return apiRequest(`/payment-vouchers/${validId}`, {
+      method: 'DELETE',
+      body: input,
+      bodySchema: FinanceCancel,
+      responseSchema: PaymentVoucher,
+    });
+  },
+
+  cancel(id: string, input: FinanceCancelInput): Promise<PaymentVoucher> {
+    const validId = Uuid.parse(id);
+    return apiRequest(`/payment-vouchers/${validId}/cancel`, {
+      method: 'POST',
+      body: input,
+      bodySchema: FinanceCancel,
+      responseSchema: PaymentVoucher,
+    });
+  },
+};
+
+export const debtsApi = {
+  list(params: DebtQueryInput = {}, signal?: AbortSignal): Promise<DebtData> {
+    const validated = DebtQuery.parse(params);
+    const search = buildQuerySearchParams(validated);
+    const suffix = search.toString() ? `?${search.toString()}` : '';
+    return apiRequest(`/debts${suffix}`, {
+      method: 'GET',
+      responseSchema: DebtResponse,
+      signal,
     });
   },
 };

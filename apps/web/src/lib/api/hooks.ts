@@ -13,7 +13,12 @@ import type {
   Company,
   CreateGroupReservationRequest,
   CreateIndividualReservationRequest,
+  Deposit,
+  Folio,
+  Invoice,
   LoginRequest,
+  PaymentTransfer,
+  PaymentVoucher,
   Reservation,
   ReservationRoom,
   RoomClass,
@@ -26,13 +31,28 @@ import {
   type ContactData,
   type CreateCompanyInput,
   type CreateContactInput,
+  type CreateDepositInput,
+  type CreateInvoiceInput,
+  type CreatePaymentTransferInput,
+  type CreatePaymentVoucherInput,
+  type DebtData,
+  type DebtQueryInput,
+  type DepositSearchData,
+  type DepositSearchQueryInput,
+  type FinanceCancelInput,
   type GuestSearchData,
+  type InvoiceSearchData,
+  type InvoiceSearchQueryInput,
   type MoveRoomInput,
+  type PaymentVoucherSearchData,
+  type PaymentVoucherSearchQueryInput,
   type PriceQuoteData,
+  type RefundDepositInput,
   type ReservationSearchData,
   type ReservationSearchQueryInput,
   type StayItemsResponse,
   type StaySelectionInput,
+  type UpdatePaymentVoucherInput,
   type UpdateReservationHeaderInput,
   type UpdateReservationRoomInput,
   type UpdateRoomClassPriceInput,
@@ -41,7 +61,13 @@ import {
   boardApi,
   catalogApi,
   companiesApi,
+  debtsApi,
+  depositsApi,
+  folioApi,
   guestsApi,
+  invoicesApi,
+  paymentTransfersApi,
+  paymentVouchersApi,
   pricingApi,
   reservationsApi,
   roomClassesApi,
@@ -83,9 +109,30 @@ function invalidateReservationScopes(
   void queryClient.invalidateQueries({ queryKey: ['stays'] });
   void queryClient.invalidateQueries({ queryKey: ['frontdesk', 'board'] });
   void queryClient.invalidateQueries({ queryKey: ['availability'] });
+  void queryClient.invalidateQueries({ queryKey: ['finance'] });
   if (includeCatalog) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.catalog });
   }
+}
+
+function invalidateFinanceScopes(
+  queryClient: QueryClient,
+  reservationIds?: readonly (string | null | undefined)[],
+) {
+  void queryClient.invalidateQueries({ queryKey: ['finance'] });
+  const uniqueResIds = Array.from(
+    new Set((reservationIds ?? []).filter((id): id is string => Boolean(id))),
+  );
+  if (uniqueResIds.length > 0) {
+    for (const id of uniqueResIds) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.reservationDetail(id) });
+    }
+  } else {
+    void queryClient.invalidateQueries({ queryKey: ['reservations', 'detail'] });
+  }
+  void queryClient.invalidateQueries({ queryKey: ['reservations', 'search'] });
+  void queryClient.invalidateQueries({ queryKey: ['stays'] });
+  void queryClient.invalidateQueries({ queryKey: ['frontdesk', 'board'] });
 }
 
 export function useMe(options?: { enabled?: boolean }) {
@@ -587,5 +634,227 @@ export function useMoveRoom(reservationId: string) {
     onSuccess: () => {
       invalidateReservationScopes(queryClient, reservationId, true);
     },
+  });
+}
+
+export function useFolio(
+  reservationId: string,
+  reservationRoomId?: string,
+  options?: { enabled?: boolean },
+) {
+  const mswReady = useMswReady();
+
+  return useQuery<Folio>({
+    queryKey: queryKeys.folio(reservationId, reservationRoomId),
+    queryFn: ({ signal }) => folioApi.get(reservationId, reservationRoomId, signal),
+    enabled: mswReady && Boolean(reservationId) && (options?.enabled ?? true),
+    staleTime: 5_000,
+  });
+}
+
+export function useDeposits(
+  params: DepositSearchQueryInput = {},
+  options?: { enabled?: boolean },
+) {
+  const mswReady = useMswReady();
+
+  return useQuery<DepositSearchData>({
+    queryKey: queryKeys.deposits(params as Record<string, unknown>),
+    queryFn: ({ signal }) => depositsApi.list(params, signal),
+    enabled: mswReady && (options?.enabled ?? true),
+    staleTime: 10_000,
+  });
+}
+
+export function useCreateDeposit() {
+  const queryClient = useQueryClient();
+
+  return useMutation<Deposit, Error, CreateDepositInput>({
+    mutationFn: (input) => depositsApi.create(input),
+    onSuccess: (created) => {
+      invalidateFinanceScopes(queryClient, [created.reservationId]);
+    },
+  });
+}
+
+export function useRefundDeposit() {
+  const queryClient = useQueryClient();
+
+  return useMutation<Deposit, Error, { id: string; input: RefundDepositInput }>({
+    mutationFn: ({ id, input }) => depositsApi.refund(id, input),
+    onSuccess: (updated) => {
+      invalidateFinanceScopes(queryClient, [updated.reservationId]);
+    },
+  });
+}
+
+export function useCancelDeposit() {
+  const queryClient = useQueryClient();
+
+  return useMutation<Deposit, Error, { id: string; input: FinanceCancelInput }>({
+    mutationFn: ({ id, input }) => depositsApi.cancel(id, input),
+    onSuccess: (updated) => {
+      invalidateFinanceScopes(queryClient, [updated.reservationId]);
+    },
+  });
+}
+
+export function useInvoices(
+  params: InvoiceSearchQueryInput = {},
+  options?: { enabled?: boolean },
+) {
+  const mswReady = useMswReady();
+
+  return useQuery<InvoiceSearchData>({
+    queryKey: queryKeys.invoices(params as Record<string, unknown>),
+    queryFn: ({ signal }) => invoicesApi.list(params, signal),
+    enabled: mswReady && (options?.enabled ?? true),
+    staleTime: 10_000,
+  });
+}
+
+export function useInvoicePrint(id: string, options?: { enabled?: boolean }) {
+  const mswReady = useMswReady();
+
+  return useQuery<Invoice>({
+    queryKey: queryKeys.invoicePrint(id),
+    queryFn: ({ signal }) => invoicesApi.print(id, signal),
+    enabled: mswReady && Boolean(id) && (options?.enabled ?? true),
+    staleTime: 30_000,
+  });
+}
+
+export function useCreateInvoice() {
+  const queryClient = useQueryClient();
+
+  return useMutation<Invoice, Error, CreateInvoiceInput>({
+    mutationFn: (input) => invoicesApi.create(input),
+    onSuccess: (created) => {
+      invalidateFinanceScopes(queryClient, [created.reservationId]);
+    },
+  });
+}
+
+export function useCancelInvoice() {
+  const queryClient = useQueryClient();
+
+  return useMutation<Invoice, Error, { id: string; input: FinanceCancelInput }>({
+    mutationFn: ({ id, input }) => invoicesApi.cancel(id, input),
+    onSuccess: (updated) => {
+      invalidateFinanceScopes(queryClient, [updated.reservationId]);
+    },
+  });
+}
+
+export function useCreatePaymentTransfer() {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    PaymentTransfer,
+    Error,
+    { input: CreatePaymentTransferInput; sourceReservationId?: string }
+  >({
+    mutationFn: ({ input }) => paymentTransfersApi.create(input),
+    onSuccess: (created, vars) => {
+      invalidateFinanceScopes(queryClient, [vars.sourceReservationId, created.toReservationId]);
+    },
+  });
+}
+
+export function useCancelPaymentTransfer() {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    PaymentTransfer,
+    Error,
+    { id: string; input: FinanceCancelInput; sourceReservationId?: string }
+  >({
+    mutationFn: ({ id, input }) => paymentTransfersApi.cancel(id, input),
+    onSuccess: (updated, vars) => {
+      invalidateFinanceScopes(queryClient, [vars.sourceReservationId, updated.toReservationId]);
+    },
+  });
+}
+
+export function usePaymentVouchers(
+  params: PaymentVoucherSearchQueryInput = {},
+  options?: { enabled?: boolean },
+) {
+  const mswReady = useMswReady();
+
+  return useQuery<PaymentVoucherSearchData>({
+    queryKey: queryKeys.vouchers(params as Record<string, unknown>),
+    queryFn: ({ signal }) => paymentVouchersApi.list(params, signal),
+    enabled: mswReady && (options?.enabled ?? true),
+    staleTime: 10_000,
+  });
+}
+
+export function usePaymentVoucher(id: string, options?: { enabled?: boolean }) {
+  const mswReady = useMswReady();
+
+  return useQuery<PaymentVoucher>({
+    queryKey: queryKeys.voucherDetail(id),
+    queryFn: ({ signal }) => paymentVouchersApi.get(id, signal),
+    enabled: mswReady && Boolean(id) && (options?.enabled ?? true),
+    staleTime: 10_000,
+  });
+}
+
+export function useCreatePaymentVoucher() {
+  const queryClient = useQueryClient();
+
+  return useMutation<PaymentVoucher, Error, CreatePaymentVoucherInput>({
+    mutationFn: (input) => paymentVouchersApi.create(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['finance', 'vouchers'] });
+    },
+  });
+}
+
+export function useUpdatePaymentVoucher() {
+  const queryClient = useQueryClient();
+
+  return useMutation<PaymentVoucher, Error, { id: string; input: UpdatePaymentVoucherInput }>({
+    mutationFn: ({ id, input }) => paymentVouchersApi.update(id, input),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.voucherDetail(updated.id), updated);
+      void queryClient.invalidateQueries({ queryKey: ['finance', 'vouchers'] });
+    },
+  });
+}
+
+export function useDeletePaymentVoucher() {
+  const queryClient = useQueryClient();
+
+  return useMutation<PaymentVoucher, Error, { id: string; input: FinanceCancelInput }>({
+    mutationFn: ({ id, input }) => paymentVouchersApi.remove(id, input),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.voucherDetail(updated.id), updated);
+      void queryClient.invalidateQueries({ queryKey: ['finance', 'vouchers'] });
+    },
+  });
+}
+
+export function useCancelPaymentVoucher() {
+  const queryClient = useQueryClient();
+
+  return useMutation<PaymentVoucher, Error, { id: string; input: FinanceCancelInput }>({
+    mutationFn: ({ id, input }) => paymentVouchersApi.cancel(id, input),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.voucherDetail(updated.id), updated);
+      void queryClient.invalidateQueries({ queryKey: ['finance', 'vouchers'] });
+    },
+  });
+}
+
+export function useDebts(params: DebtQueryInput = {}, options?: { enabled?: boolean }) {
+  const mswReady = useMswReady();
+
+  return useQuery<DebtData>({
+    queryKey: queryKeys.debts(params.companyId),
+    queryFn: ({ signal }) => debtsApi.list(params, signal),
+    enabled: mswReady && (options?.enabled ?? true),
+    staleTime: 15_000,
   });
 }

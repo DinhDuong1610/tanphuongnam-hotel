@@ -146,9 +146,13 @@ describe('FrontdeskBoard component', () => {
       expect(within(actionBar).getByTestId('action-updateRate')).toBeEnabled();
     });
 
-    for (const key of ['checkOut', 'cancelRoom', 'cancelGroup', 'payment']) {
+    for (const key of ['checkOut', 'cancelRoom', 'cancelGroup']) {
       expect(within(actionBar).getByTestId(`action-${key}`)).toBeDisabled();
     }
+    expect(within(actionBar).getByTestId('action-payment')).toHaveAttribute(
+      'href',
+      '/payments/00000000-0201-4000-8000-000000000005',
+    );
 
     // Trigger check-in from action bar on W032104 (missing F12) -> shows inline error banner + link
     await user.click(within(actionBar).getByTestId('action-checkIn'));
