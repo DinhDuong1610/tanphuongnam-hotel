@@ -39,6 +39,8 @@ import {
   Ban,
   BedDouble,
   CheckCircle2,
+  Coins,
+  CreditCard,
   DoorOpen,
   FileText,
   RefreshCw,
@@ -341,6 +343,28 @@ export function ReservationDetailView({
                 {t('actions.cancelGroup')}
               </Button>
             ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              asChild
+              data-testid="detail-payment-button"
+            >
+              <Link href={`/payments/${reservation.id}`}>
+                <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('actions.payment')}</span>
+              </Link>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              asChild
+              data-testid="detail-deposits-button"
+            >
+              <Link href={`/deposits?reservationId=${reservation.id}`}>
+                <Coins className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('actions.deposits')}</span>
+              </Link>
+            </Button>
             <Button variant="outline" size="sm" asChild leftIcon={<Search className="h-3.5 w-3.5" />}>
               <Link href="/reservations">{t('backToSearch')}</Link>
             </Button>
@@ -489,6 +513,20 @@ export function ReservationDetailView({
                     <span className="font-[var(--font-mono)] text-[var(--color-brand-700)] tabular-nums">
                       {formatVnd(totals.remainingVnd)} ₫
                     </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    <Button asChild size="sm" variant="primary" className="flex-1">
+                      <Link href={`/payments/${reservation.id}`}>
+                        <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{t('actions.payment')}</span>
+                      </Link>
+                    </Button>
+                    <Button asChild size="sm" variant="outline" className="flex-1">
+                      <Link href={`/payments/${reservation.id}?tab=deposits`}>
+                        <Coins className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{t('actions.deposits')}</span>
+                      </Link>
+                    </Button>
                   </div>
                 </CardContent>
               </Card>

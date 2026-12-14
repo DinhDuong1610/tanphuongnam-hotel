@@ -29,4 +29,12 @@ export const queryKeys = {
   reservationDetail: (id: string) => ['reservations', 'detail', id] as const,
   staysFeed: (mode: 'check-in' | 'check-out', params: Record<string, unknown>) =>
     ['stays', mode, params] as const,
+  folio: (reservationId: string, reservationRoomId?: string) =>
+    ['finance', 'folio', reservationId, reservationRoomId ?? null] as const,
+  deposits: (params: Record<string, unknown>) => ['finance', 'deposits', params] as const,
+  invoices: (params: Record<string, unknown>) => ['finance', 'invoices', params] as const,
+  invoicePrint: (id: string) => ['finance', 'invoices', 'print', id] as const,
+  vouchers: (params: Record<string, unknown>) => ['finance', 'vouchers', params] as const,
+  voucherDetail: (id: string) => ['finance', 'vouchers', 'detail', id] as const,
+  debts: (companyId?: string) => ['finance', 'debts', companyId ?? null] as const,
 } as const;

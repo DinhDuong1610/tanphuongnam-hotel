@@ -19,3 +19,63 @@ body {
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
+
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body[data-tpn-print-active="true"] > *:not([data-radix-portal]) {
+    display: none !important;
+  }
+
+  body[data-tpn-print-active="true"] [data-radix-portal] > *:not([data-tpn-print-dialog]) {
+    display: none !important;
+  }
+
+  body[data-tpn-print-active="true"] [data-tpn-print-dialog] {
+    position: static !important;
+    inset: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  body[data-tpn-print-active="true"] [data-tpn-print-dialog] > button {
+    display: none !important;
+  }
+
+  body[data-tpn-print-active="true"] [data-tpn-print-body] {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  body[data-tpn-print-active="true"] [data-print-hidden="true"] {
+    display: none !important;
+  }
+
+  .tpn-print-sheet {
+    width: 100% !important;
+    max-width: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}
