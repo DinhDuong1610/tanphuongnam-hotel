@@ -37,5 +37,6 @@
 | FE-09 | Gemini | IN_PROGRESS — Trang báo cáo + in A4 (M3) |
 | BE-09 | Codex | DONE — 9 báo cáo JSON/xlsx/pdf, merge `46e1951` (271+176 test) |
 | BE-09b | Codex | DONE — khách quá hạn trả phòng trong báo cáo + board, hoàn cọc USD (272+177 test) |
+| BE-10 | Codex | IN_PROGRESS — Khai báo lưu trú API (M3) |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |

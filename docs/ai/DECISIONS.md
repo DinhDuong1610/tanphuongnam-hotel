@@ -60,3 +60,6 @@
 38. Công suất/phòng khóa lấy theo **trạng thái hiện tại** của phòng (chưa lưu lịch sử khóa) — báo cáo kỳ quá khứ có thể lệch nếu phòng đã đổi trạng thái.
 39. Doanh thu ngày hiện chỉ gồm tiền phòng (chưa có module dịch vụ).
 40. Công nợ: số dư dương thuộc công ty của booking; thanh toán "nợ" thuộc công ty trên hóa đơn — `[cần xác nhận]` với khách.
+
+## 2026-12-14 — BE-10
+41. Khai báo lưu trú: khi khách chưa gửi mẫu, file xuất tạm là **Excel 2 sheet** ("Người Việt Nam", "Người nước ngoài"), cột theo thứ tự trường F12 `[cần xác nhận]` — đổi sang mẫu chính thức khi khách gửi.
