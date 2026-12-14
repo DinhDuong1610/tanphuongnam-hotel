@@ -34,3 +34,8 @@
 22. Route màn thanh toán chốt là **`/payments/:reservationId`** (FE-07 dùng; folio lấy từ `GET /reservations/:id/folio`).
 23. Payload lưu trú của BE-06 (`stay.schemas.ts`: StaySelection, MoveRoomRequest, priceFromDate) sẽ được Lead đưa vào `packages/contracts` (task CT-01) — FE/BE bỏ bản mirror sau đó.
 24. Cần endpoint danh sách check-in/check-out phía BE (`GET /stays?mode=arrivals|departures&date=` trả số dư + hk) để bỏ N+1 trong `useStayRoomsFeed` (FE-06 hiện gọi search + chi tiết từng booking). Giao cùng CT-01.
+
+## 2026-12-14 — BE-11
+25. Mọi kết nối DB (Prisma + raw pg) ép `TimeZone=UTC`: adapter-pg 7.10.1 gửi Date không kèm offset, phiên +07 làm cột timestamptz lệch 7h dù API đọc ra vẫn "đúng". Import dữ liệu cũ (GĐ2) phải đi qua adapter đã sửa hoặc literal timestamptz có offset. Chi tiết `apps/api/docs/BE-11.md`.
+26. Test API: mỗi lần chạy Vitest dùng schema riêng `t_<pid>_<uuid>` (tạo + migrate + seed, drop khi xong) → nhiều worktree/agent chạy test song song an toàn.
+27. Bộ đếm Tiền sảnh là phân hoạch 44 phòng: LOCK (LOCKED/OUT_OF_ORDER/REPAIR) ưu tiên, rồi trạng thái lượt ở hôm nay, còn lại EMPTY — tổng luôn = số phòng.

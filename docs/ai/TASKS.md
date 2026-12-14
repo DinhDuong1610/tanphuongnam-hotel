@@ -29,7 +29,7 @@
 | FE-06 | Gemini | DONE (giờ ~8.7) — Check-in/out, chuyển phòng, đổi giá; 57 test + 13 e2e |
 | FE-07 | Gemini | IN_PROGRESS (giao giờ ~8.7) — Thanh toán, cọc, phiếu chi, bản in |
 | BE-06b | Codex | DONE — contracts stay.ts + GET /stays (bỏ N+1); 234 unit + 143 e2e |
-| BE-11 | Codex | IN_PROGRESS — cô lập DB test, giờ lưu DB lệch 7h, đếm phòng trống (điều kiện tag m1) |
+| BE-11 | Codex | DONE — cô lập DB test, giờ lưu DB lệch 7h, đếm phòng trống (điều kiện tag m1); 236 unit + 145 e2e |
 | PM-03 | Claude-PM | ĐẠT CÓ ĐIỀU KIỆN — docs/reports/M1; chờ BE-11 + trả lời khách trước khi tag m1 |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |
