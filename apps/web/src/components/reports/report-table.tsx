@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useTranslations } from 'next-intl';
 import { EmptyState, cn } from '@tpn/ui';
 import { FileSpreadsheet } from 'lucide-react';
 
@@ -38,6 +39,8 @@ export function ReportTable<T>({
   testId,
   maxHeightClassName = 'max-h-[62vh]',
 }: ReportTableProps<T>) {
+  const t = useTranslations('reports.detail');
+
   if (rows.length === 0) {
     return (
       <div
@@ -46,7 +49,7 @@ export function ReportTable<T>({
       >
         <EmptyState
           icon={<FileSpreadsheet className="h-6 w-6 text-[var(--color-text-muted)]" />}
-          title={emptyTitle ?? 'Không có dữ liệu'}
+          title={emptyTitle ?? t('emptyFallbackTitle')}
           description={emptyDescription}
         />
       </div>

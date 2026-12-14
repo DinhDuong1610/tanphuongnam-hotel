@@ -69,9 +69,9 @@ export function ReportFiltersBar({
     () =>
       MONTH_NUMBERS.map((m) => ({
         value: m,
-        label: locale === 'en' ? `Month ${m}` : `Tháng ${Number(m)}`,
+        label: t('monthOption', { month: Number(m) }),
       })),
-    [locale],
+    [t],
   );
 
   const yearOptions = React.useMemo<SelectOption[]>(() => {
@@ -224,6 +224,7 @@ export function ReportFiltersBar({
                   <Input
                     id="report-filter-name"
                     data-testid="report-filter-name"
+                    maxLength={200}
                     value={draft.name}
                     placeholder={t('guestNamePlaceholder')}
                     onChange={(e) => onDraftChange({ name: e.target.value })}
@@ -233,6 +234,7 @@ export function ReportFiltersBar({
                   <Input
                     id="report-filter-room"
                     data-testid="report-filter-room"
+                    maxLength={30}
                     value={draft.room}
                     placeholder={t('roomPlaceholder')}
                     onChange={(e) => onDraftChange({ room: e.target.value })}

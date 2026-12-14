@@ -283,6 +283,11 @@ export function buildStayErrorModel(params: {
   };
 }
 
+export const STICKY_ACTION_HEADER_CLASS =
+  'sticky -right-px z-[21] px-2 bg-[var(--color-surface-muted)] shadow-[inset_1px_0_0_var(--color-border),inset_0_-1px_0_var(--color-border)]';
+export const STICKY_ACTION_CELL_CLASS =
+  'sticky -right-px z-10 px-2 bg-[var(--color-surface)] [tr:hover_&]:bg-[var(--color-surface-hover)] [tr[data-selected=true]_&]:bg-[var(--color-brand-50)] shadow-[inset_1px_0_0_var(--color-border)]';
+
 export function normalizeFilterText(text: string): string {
   return text
     .normalize('NFD')

@@ -3,13 +3,20 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Toaster, TooltipProvider } from '@tpn/ui';
+import { CreateIndividualReservationRequest } from '@tpn/contracts';
+import { Toaster, TooltipProvider, addDaysIso, todayHotelIso } from '@tpn/ui';
 import { CheckInListView } from '@/components/stays/checkin-list-view';
 import { CheckOutListView } from '@/components/stays/checkout-list-view';
 import { LocaleProvider } from '@/i18n/locale-provider';
 import { createAppQueryClient } from '@/lib/api';
 import { server } from '@/mocks/node';
-import { resetMockState } from '@/mocks/state';
+import {
+  computeMockAvailability,
+  createMockIndividualReservation,
+  createMockInvoice,
+  getMockCatalogSnapshot,
+  resetMockState,
+} from '@/mocks/state';
 
 function wrapStayView(ui: React.ReactNode) {
   const queryClient = createAppQueryClient();
@@ -217,5 +224,98 @@ describe('CheckInListView & CheckOutListView (FE-06)', () => {
     } finally {
       server.events.removeListener('request:start', listener);
     }
+  }, 15_000);
+
+  it('warns on negative folio balance ("Khách đã trả thừa X — cần hoàn lại") on /check-out while allowing check-out', async () => {
+    const user = userEvent.setup();
+    const today = todayHotelIso();
+    const tomorrow = addDaysIso(today, 1);
+    const cat = getMockCatalogSnapshot();
+    const cashMethodId = cat.paymentMethods.find((m) => !m.isDebt)!.id;
+    const stdPriceId = cat.priceTypes.find((p) => !p.isFoc)!.id;
+    const avail = computeMockAvailability(today, tomorrow);
+    const freeIds = new Set(avail.freeRooms.map((r) => r.roomId));
+    const freeRoom = cat.rooms.find((r) => !r.isVirtual && freeIds.has(r.id))!;
+
+    const overpaidRes = createMockIndividualReservation(
+      CreateIndividualReservationRequest.parse({
+        bookerName: 'Khach Tra Thua',
+        paymentMethodId: cashMethodId,
+        currency: 'VND',
+        exchangeRate: 1,
+        confirmed: true,
+        checkInNow: true,
+        room: {
+          roomClassId: freeRoom.roomClassId,
+          roomId: freeRoom.id,
+          priceTypeId: stdPriceId,
+          arrivalAt: `${today}T14:00:00+07:00`,
+          departureAt: `${tomorrow}T12:00:00+07:00`,
+          fixedPrice: true,
+          priceVnd: 500_000,
+          guests: [
+            {
+              isRepresentative: true,
+              guest: {
+                fullName: 'Khach Tra Thua',
+                gender: 'MALE',
+                isAdult: true,
+                dob: '1991-02-02',
+                nationalityIso3: 'VNM',
+                idType: 'CCCD',
+                idNumber: '048091009992',
+                addressLine: '2 Le Loi',
+                ward: 'Hai Chau 1',
+                province: 'Da Nang',
+              },
+            },
+          ],
+        },
+      }),
+      'Minh',
+    );
+    const overpaidRoomId = overpaidRes.rooms[0]!.id;
+
+    createMockInvoice({
+      reservationId: overpaidRes.id,
+      wholeGroup: true,
+      lines: [],
+      transferIds: [],
+      payments: [
+        {
+          currencyCode: 'VND',
+          amount: 550_000,
+          amountUsd: '0.00',
+          exchangeRate: 1,
+          paymentMethodId: cashMethodId,
+        },
+      ],
+      deposits: [],
+      totalVnd: 500_000,
+      receiptType: 'NORMAL',
+      printFlags: {
+        combineRooms: false,
+        groupByPrice: false,
+        hidePrice: false,
+        multipleCurrencies: false,
+        wholeGroup: false,
+      },
+    });
+
+    wrapStayView(<CheckOutListView />);
+
+    const warningBanner = await screen.findByTestId('checkout-overpayment-warning');
+    expect(warningBanner).toHaveTextContent('Khách đã trả thừa 50.000 ₫ — cần hoàn lại');
+    expect(screen.getByTestId(`checkout-overpaid-hint-${overpaidRoomId}`)).toHaveTextContent(
+      'Hoàn khách 50.000 ₫',
+    );
+
+    // Check-out stays allowed and shows completed refund reminder
+    await user.click(screen.getByTestId(`checkout-row-btn-${overpaidRoomId}`));
+    const completedWarning = await screen.findByTestId('checkout-overpaid-completed-warning');
+    expect(completedWarning).toHaveTextContent('Khách đã trả thừa 50.000 ₫ — cần hoàn lại');
+    await waitFor(() => {
+      expect(screen.queryByTestId(`checkout-row-btn-${overpaidRoomId}`)).not.toBeInTheDocument();
+    });
   }, 15_000);
 });
