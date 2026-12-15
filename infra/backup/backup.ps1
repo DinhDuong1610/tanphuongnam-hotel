@@ -10,11 +10,13 @@ $container = if ($env:POSTGRES_CONTAINER) { $env:POSTGRES_CONTAINER } else { 'tp
 $user = if ($env:POSTGRES_USER) { $env:POSTGRES_USER } else { 'tpn' }
 $database = if ($env:POSTGRES_DB) { $env:POSTGRES_DB } else { 'tpn' }
 $remote = '/tmp/tpn-backup-' + [Guid]::NewGuid().ToString('N')
-$previousDatabase = $env:PGDATABASE
+$savedEnv = Save-PgEnv
+$direct = Test-PgDirectMode
+$passFile = $null
 try {
-    if ($env:DATABASE_URL) {
-        $env:PGDATABASE = $env:DATABASE_URL
-        Invoke-PgTool (Get-PgTool 'pg_dump') @('--dbname', $env:DATABASE_URL, '--no-password', '--format=custom', '--no-owner', '--no-acl', '--file', $tempDump)
+    if ($direct) {
+        $passFile = Set-PgEnvFromUrl
+        Invoke-PgTool (Get-PgTool 'pg_dump') @('--no-password', '--format=custom', '--no-owner', '--no-acl', '--file', $tempDump)
     } else {
         Invoke-PgTool 'docker' @('exec', $container, 'pg_dump', '--no-password', '-U', $user, '-d', $database, '--format=custom', '--no-owner', '--no-acl', '--file', $remote)
         Invoke-PgTool 'docker' @('cp', "${container}:$remote", $tempDump)
@@ -24,8 +26,8 @@ try {
     Get-ChildItem -LiteralPath $directory -Filter 'tpn_*.dump.gz' -File | Where-Object { $_.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddDays(-$RetentionDays) } | ForEach-Object { Remove-Item -LiteralPath $_.FullName }
     Write-Output "Backup created: $archive"
 } finally {
-    $env:PGDATABASE = $previousDatabase
+    Restore-PgEnv $savedEnv $passFile
     if (Test-Path -LiteralPath $tempDump) { Remove-Item -LiteralPath $tempDump }
     if (Test-Path -LiteralPath "$archive.partial") { Remove-Item -LiteralPath "$archive.partial" }
-    if (-not $env:DATABASE_URL) { & docker exec $container rm -f -- $remote }
+    if (-not $direct) { & docker exec $container rm -f -- $remote }
 }
