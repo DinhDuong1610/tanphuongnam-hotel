@@ -67,6 +67,7 @@ import {
   formatApiErrorMessage,
 } from '@/lib/api';
 import { getRoomStatusBadgeVariant } from '@/components/reservations/reservation-detail-helpers';
+import { features } from '@/lib/features';
 import { CollectDepositDialog, RefundDepositDialog } from './deposit-dialogs';
 import { DepositPrintDialog } from './deposit-print-sheet';
 import { FinanceCancelDialog } from './finance-cancel-dialog';
@@ -227,6 +228,7 @@ function PaymentFolioWorkspace({
   const tErrors = useTranslations('apiErrors');
   const { locale } = useAppLocale();
   const reservationId = reservation.id;
+  const showInvoices = features.invoices;
 
   const createInvoice = useCreateInvoice();
   const cancelInvoice = useCancelInvoice();
@@ -676,11 +678,11 @@ function PaymentFolioWorkspace({
         payments: activePayments,
         deposits: validAppliedDeposits,
         totalVnd: invoiceTotalVnd,
-        receiptType,
+        receiptType: showInvoices ? receiptType : 'NORMAL',
         customerName: customerName.trim() || undefined,
         companyId: companyId || undefined,
-        taxCode: taxCode.trim() || undefined,
-        address: address.trim() || undefined,
+        taxCode: showInvoices ? taxCode.trim() || undefined : undefined,
+        address: showInvoices ? address.trim() || undefined : undefined,
         printFlags,
       });
 
@@ -694,7 +696,9 @@ function PaymentFolioWorkspace({
       );
 
       toast({
-        title: t('createInvoiceSuccess', { code: created.code }),
+        title: showInvoices
+          ? t('createInvoiceSuccess', { code: created.code })
+          : t('createPaymentSuccess', { code: created.code }),
         variant: 'success',
       });
     } catch (err) {
@@ -719,8 +723,10 @@ function PaymentFolioWorkspace({
         title={t('pageTitle', { code: reservation.code })}
         description={
           reservation.groupName
-            ? `${reservation.groupName} · ${t('pageDescription')}`
-            : t('pageDescription')
+            ? `${reservation.groupName} · ${showInvoices ? t('pageDescription') : t('pageDescriptionPaymentOnly')}`
+            : showInvoices
+              ? t('pageDescription')
+              : t('pageDescriptionPaymentOnly')
         }
         breadcrumbs={[
           { label: tRoot('home'), href: '/frontdesk' },
@@ -824,23 +830,31 @@ function PaymentFolioWorkspace({
             <div className="flex items-center gap-2 font-semibold">
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
-                {t('createdBannerText', {
-                  code: lastCreatedInvoice.code,
-                  total: formatVnd(lastCreatedInvoice.totalVnd),
-                  paid: formatVnd(lastCreatedInvoice.paidVnd),
-                })}
+                {showInvoices
+                  ? t('createdBannerText', {
+                      code: lastCreatedInvoice.code,
+                      total: formatVnd(lastCreatedInvoice.totalVnd),
+                      paid: formatVnd(lastCreatedInvoice.paidVnd),
+                    })
+                  : t('createdPaymentBannerText', {
+                      code: lastCreatedInvoice.code,
+                      total: formatVnd(lastCreatedInvoice.totalVnd),
+                      paid: formatVnd(lastCreatedInvoice.paidVnd),
+                    })}
               </span>
             </div>
-            <Button
-              type="button"
-              size="xs"
-              variant="primary"
-              onClick={() => setPrintInvoiceTarget(lastCreatedInvoice)}
-              leftIcon={<Printer className="h-3.5 w-3.5" aria-hidden="true" />}
-              data-testid="print-last-invoice-btn"
-            >
-              {t('printInvoiceBtn')}
-            </Button>
+            {showInvoices ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="primary"
+                onClick={() => setPrintInvoiceTarget(lastCreatedInvoice)}
+                leftIcon={<Printer className="h-3.5 w-3.5" aria-hidden="true" />}
+                data-testid="print-last-invoice-btn"
+              >
+                {t('printInvoiceBtn')}
+              </Button>
+            ) : null}
           </div>
         ) : null}
 
@@ -849,21 +863,32 @@ function PaymentFolioWorkspace({
           <div className="space-y-4">
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-[var(--text-md)]">{t('billingHeaderTitle')}</CardTitle>
-                <CardDescription>{t('billingHeaderDesc')}</CardDescription>
+                <CardTitle className="text-[var(--text-md)]">
+                  {showInvoices ? t('billingHeaderTitle') : t('payerHeaderTitle')}
+                </CardTitle>
+                <CardDescription>
+                  {showInvoices ? t('billingHeaderDesc') : t('payerHeaderDesc')}
+                </CardDescription>
               </CardHeader>
-              <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <FormField label={t('receiptTypeLabel')} htmlFor="inv-receipt-type">
-                  <Select
-                    id="inv-receipt-type"
-                    value={receiptType}
-                    onValueChange={(v) => setReceiptType((v as 'NORMAL' | 'VAT') ?? 'NORMAL')}
-                    options={[
-                      { value: 'NORMAL', label: t('receiptNormal') },
-                      { value: 'VAT', label: t('receiptVat') },
-                    ]}
-                  />
-                </FormField>
+              <CardContent
+                className={cn(
+                  'grid grid-cols-1 gap-3 sm:grid-cols-2',
+                  showInvoices && 'lg:grid-cols-3',
+                )}
+              >
+                {showInvoices ? (
+                  <FormField label={t('receiptTypeLabel')} htmlFor="inv-receipt-type">
+                    <Select
+                      id="inv-receipt-type"
+                      value={receiptType}
+                      onValueChange={(v) => setReceiptType((v as 'NORMAL' | 'VAT') ?? 'NORMAL')}
+                      options={[
+                        { value: 'NORMAL', label: t('receiptNormal') },
+                        { value: 'VAT', label: t('receiptVat') },
+                      ]}
+                    />
+                  </FormField>
+                ) : null}
 
                 <FormField label={t('customerNameLabel')} htmlFor="inv-customer-name">
                   <Input
@@ -883,7 +908,7 @@ function PaymentFolioWorkspace({
                       const nextId = !val || val === '__NONE__' ? '' : val;
                       setCompanyId(nextId);
                       const comp = nextId ? companyMap.get(nextId) : undefined;
-                      if (comp) {
+                      if (comp && showInvoices) {
                         setTaxCode(comp.taxCode ?? '');
                         setAddress(comp.address ?? '');
                       }
@@ -898,29 +923,33 @@ function PaymentFolioWorkspace({
                   />
                 </FormField>
 
-                <FormField label={t('taxCodeLabel')} htmlFor="inv-tax-code">
-                  <Input
-                    id="inv-tax-code"
-                    data-testid="invoice-tax-code"
-                    value={taxCode}
-                    onChange={(e) => setTaxCode(e.target.value)}
-                    placeholder={t('taxCodePlaceholder')}
-                  />
-                </FormField>
+                {showInvoices ? (
+                  <>
+                    <FormField label={t('taxCodeLabel')} htmlFor="inv-tax-code">
+                      <Input
+                        id="inv-tax-code"
+                        data-testid="invoice-tax-code"
+                        value={taxCode}
+                        onChange={(e) => setTaxCode(e.target.value)}
+                        placeholder={t('taxCodePlaceholder')}
+                      />
+                    </FormField>
 
-                <FormField
-                  label={t('addressLabel')}
-                  htmlFor="inv-address"
-                  className="sm:col-span-2"
-                >
-                  <Input
-                    id="inv-address"
-                    data-testid="invoice-address"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder={t('addressPlaceholder')}
-                  />
-                </FormField>
+                    <FormField
+                      label={t('addressLabel')}
+                      htmlFor="inv-address"
+                      className="sm:col-span-2"
+                    >
+                      <Input
+                        id="inv-address"
+                        data-testid="invoice-address"
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                        placeholder={t('addressPlaceholder')}
+                      />
+                    </FormField>
+                  </>
+                ) : null}
               </CardContent>
             </Card>
 
@@ -958,7 +987,9 @@ function PaymentFolioWorkspace({
                         <CardTitle className="text-[var(--text-md)]">
                           {t('chargesTitle')}
                         </CardTitle>
-                        <CardDescription>{t('chargesDesc')}</CardDescription>
+                        <CardDescription>
+                          {showInvoices ? t('chargesDesc') : t('chargesPaymentDesc')}
+                        </CardDescription>
                       </div>
 
                       <label className="inline-flex cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--color-brand-200)] bg-[var(--color-brand-50)] px-3 py-1.5 text-xs font-semibold text-[var(--color-brand-800)]">
@@ -968,7 +999,9 @@ function PaymentFolioWorkspace({
                           onCheckedChange={(v) => toggleWholeGroup(Boolean(v))}
                           data-testid="folio-whole-group-checkbox"
                         />
-                        <span>{t('wholeGroupOption')}</span>
+                        <span>
+                          {showInvoices ? t('wholeGroupOption') : t('wholeGroupPaymentOption')}
+                        </span>
                       </label>
                     </div>
                   </CardHeader>
@@ -1008,9 +1041,15 @@ function PaymentFolioWorkspace({
                           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface-muted)] px-3.5 py-2.5">
                             <div className="flex flex-wrap items-center gap-2">
                               <Checkbox
-                                aria-label={t('selectRoomAria', {
-                                  room: room.roomNumber ?? slot.roomClassCode,
-                                })}
+                                aria-label={
+                                  showInvoices
+                                    ? t('selectRoomAria', {
+                                        room: room.roomNumber ?? slot.roomClassCode,
+                                      })
+                                    : t('selectRoomPaymentAria', {
+                                        room: room.roomNumber ?? slot.roomClassCode,
+                                      })
+                                }
                                 checked={
                                   allRoomSelected
                                     ? true
@@ -1153,11 +1192,15 @@ function PaymentFolioWorkspace({
                                         <td className="px-3 py-2 text-center">
                                           {line.invoiced ? (
                                             <Badge variant="info" size="sm">
-                                              {t('nightInvoicedBadge')}
+                                              {showInvoices
+                                                ? t('nightInvoicedBadge')
+                                                : t('nightPaidBadge')}
                                             </Badge>
                                           ) : (
                                             <Badge variant="warning" size="sm">
-                                              {t('nightUnbilledBadge')}
+                                              {showInvoices
+                                                ? t('nightUnbilledBadge')
+                                                : t('nightUnpaidBadge')}
                                             </Badge>
                                           )}
                                         </td>
@@ -1228,7 +1271,9 @@ function PaymentFolioWorkspace({
                                     <div className="flex items-center gap-2">
                                       <Badge variant={getTransferStatusBadgeVariant(tr.status)} size="sm">
                                         {isPaid
-                                          ? tTr('statusSettled')
+                                          ? showInvoices
+                                            ? tTr('statusSettled')
+                                            : t('nightPaidBadge')
                                           : tTr(`status.${tr.status}`)}
                                       </Badge>
                                       {isActive && !isPaid ? (
@@ -1512,14 +1557,16 @@ function PaymentFolioWorkspace({
                 </Card>
               </TabsContent>
 
-              {/* Tab 3: Paid History (Invoices) */}
+              {/* Tab 3: Paid History (Invoices / Payments) */}
               <TabsContent value="invoices" className="space-y-4">
                 <Card>
                   <CardHeader className="pb-2">
                     <CardTitle className="text-[var(--text-md)]">
-                      {t('invoicesTabTitle')}
+                      {showInvoices ? t('invoicesTabTitle') : t('paymentsTabTitle')}
                     </CardTitle>
-                    <CardDescription>{t('invoicesTabDesc')}</CardDescription>
+                    <CardDescription>
+                      {showInvoices ? t('invoicesTabDesc') : t('paymentsTabDesc')}
+                    </CardDescription>
                   </CardHeader>
                   <CardContent>
                     {invoicesList.length === 0 ? (
@@ -1531,9 +1578,13 @@ function PaymentFolioWorkspace({
                         <table className="w-full border-collapse text-left text-xs">
                           <thead>
                             <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-muted)] text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-secondary)]">
-                              <th className="px-3 py-2">{tInv('colCode')}</th>
+                              <th className="px-3 py-2">
+                                {showInvoices ? tInv('colCode') : t('paymentColCode')}
+                              </th>
                               <th className="px-3 py-2">{tInv('colPaidAt')}</th>
-                              <th className="px-3 py-2">{tInv('colType')}</th>
+                              {showInvoices ? (
+                                <th className="px-3 py-2">{tInv('colType')}</th>
+                              ) : null}
                               <th className="px-3 py-2 text-right">{tInv('colTotal')}</th>
                               <th className="px-3 py-2 text-right">{tInv('colPaid')}</th>
                               <th className="px-3 py-2 text-right">{tInv('colRemaining')}</th>
@@ -1551,11 +1602,13 @@ function PaymentFolioWorkspace({
                                 <td className="px-3 py-2 font-[var(--font-mono)] whitespace-nowrap">
                                   {formatDisplayDateTime(inv.paidAt)}
                                 </td>
-                                <td className="px-3 py-2">
-                                  <Badge variant="outline" size="sm">
-                                    {inv.receiptType}
-                                  </Badge>
-                                </td>
+                                {showInvoices ? (
+                                  <td className="px-3 py-2">
+                                    <Badge variant="outline" size="sm">
+                                      {inv.receiptType}
+                                    </Badge>
+                                  </td>
+                                ) : null}
                                 <td className="px-3 py-2 text-right font-[var(--font-mono)] tabular-nums">
                                   {formatVnd(inv.totalVnd)} ₫
                                 </td>
@@ -1589,16 +1642,18 @@ function PaymentFolioWorkspace({
                                 </td>
                                 <td className="px-3 py-2 text-right whitespace-nowrap">
                                   <div className="flex items-center justify-end gap-1">
-                                    <Button
-                                      type="button"
-                                      size="xs"
-                                      variant="outline"
-                                      onClick={() => setPrintInvoiceTarget(inv)}
-                                      leftIcon={<Printer className="h-3 w-3" aria-hidden="true" />}
-                                      data-testid={`print-invoice-${inv.code}`}
-                                    >
-                                      {tCommon('print')}
-                                    </Button>
+                                    {showInvoices ? (
+                                      <Button
+                                        type="button"
+                                        size="xs"
+                                        variant="outline"
+                                        onClick={() => setPrintInvoiceTarget(inv)}
+                                        leftIcon={<Printer className="h-3 w-3" aria-hidden="true" />}
+                                        data-testid={`print-invoice-${inv.code}`}
+                                      >
+                                        {tCommon('print')}
+                                      </Button>
+                                    ) : null}
                                     {inv.status === 'PAID' ? (
                                       <Button
                                         type="button"
@@ -1612,7 +1667,7 @@ function PaymentFolioWorkspace({
                                         leftIcon={<Ban className="h-3 w-3" aria-hidden="true" />}
                                         data-testid={`cancel-invoice-${inv.code}`}
                                       >
-                                        {tInv('cancelBtn')}
+                                        {showInvoices ? tInv('cancelBtn') : t('cancelPaymentBtn')}
                                       </Button>
                                     ) : null}
                                   </div>
@@ -1705,7 +1760,9 @@ function PaymentFolioWorkspace({
             <Card>
               <form onSubmit={(e) => void handleSubmitInvoice(e)}>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-[var(--text-md)]">{t('checkoutPanelTitle')}</CardTitle>
+                  <CardTitle className="text-[var(--text-md)]">
+                    {showInvoices ? t('checkoutPanelTitle') : t('checkoutPaymentPanelTitle')}
+                  </CardTitle>
                   <CardDescription>
                     {t('selectedSummaryDesc', {
                       nights: effectiveSelectedNightIds.size,
@@ -1750,7 +1807,7 @@ function PaymentFolioWorkspace({
                       <>
                         <div className="flex items-center justify-between">
                           <span className="text-[var(--color-text-muted)]">
-                            {t('invoiceSubtotalLabel')}
+                            {showInvoices ? t('invoiceSubtotalLabel') : t('paymentSubtotalLabel')}
                           </span>
                           <span
                             data-testid="invoice-subtotal-due"
@@ -1783,7 +1840,9 @@ function PaymentFolioWorkspace({
                       </>
                     ) : null}
                     <div className="flex items-center justify-between border-t border-[var(--color-border)] pt-1.5 text-sm font-bold">
-                      <span>{t('invoiceTotalDueLabel')}</span>
+                      <span>
+                        {showInvoices ? t('invoiceTotalDueLabel') : t('paymentTotalDueLabel')}
+                      </span>
                       <span
                         data-testid="invoice-total-due"
                         className="font-[var(--font-mono)] text-[var(--color-brand-700)] tabular-nums"
@@ -1794,49 +1853,51 @@ function PaymentFolioWorkspace({
                   </div>
 
                   {/* Print flag defaults for this invoice */}
-                  <div className="space-y-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] p-2.5 text-xs">
-                    <div className="font-semibold text-[var(--color-text-secondary)]">
-                      {tPrint('optionsLabel')}
+                  {showInvoices ? (
+                    <div className="space-y-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] p-2.5 text-xs">
+                      <div className="font-semibold text-[var(--color-text-secondary)]">
+                        {tPrint('optionsLabel')}
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5">
+                          <Checkbox
+                            checked={printFlags.hidePrice}
+                            onCheckedChange={(v) =>
+                              setPrintFlags((p) => ({ ...p, hidePrice: Boolean(v) }))
+                            }
+                          />
+                          <span>{tPrint('flagHidePrice')}</span>
+                        </label>
+                        <label className="inline-flex cursor-pointer items-center gap-1.5">
+                          <Checkbox
+                            checked={printFlags.groupByPrice}
+                            onCheckedChange={(v) =>
+                              setPrintFlags((p) => ({ ...p, groupByPrice: Boolean(v) }))
+                            }
+                          />
+                          <span>{tPrint('flagGroupByPrice')}</span>
+                        </label>
+                        <label className="inline-flex cursor-pointer items-center gap-1.5">
+                          <Checkbox
+                            checked={printFlags.multipleCurrencies}
+                            onCheckedChange={(v) =>
+                              setPrintFlags((p) => ({ ...p, multipleCurrencies: Boolean(v) }))
+                            }
+                          />
+                          <span>{tPrint('flagMultiCurrency')}</span>
+                        </label>
+                        <label className="inline-flex cursor-pointer items-center gap-1.5">
+                          <Checkbox
+                            checked={printFlags.combineRooms}
+                            onCheckedChange={(v) =>
+                              setPrintFlags((p) => ({ ...p, combineRooms: Boolean(v) }))
+                            }
+                          />
+                          <span>{tPrint('flagCombineRooms')}</span>
+                        </label>
+                      </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <label className="inline-flex cursor-pointer items-center gap-1.5">
-                        <Checkbox
-                          checked={printFlags.hidePrice}
-                          onCheckedChange={(v) =>
-                            setPrintFlags((p) => ({ ...p, hidePrice: Boolean(v) }))
-                          }
-                        />
-                        <span>{tPrint('flagHidePrice')}</span>
-                      </label>
-                      <label className="inline-flex cursor-pointer items-center gap-1.5">
-                        <Checkbox
-                          checked={printFlags.groupByPrice}
-                          onCheckedChange={(v) =>
-                            setPrintFlags((p) => ({ ...p, groupByPrice: Boolean(v) }))
-                          }
-                        />
-                        <span>{tPrint('flagGroupByPrice')}</span>
-                      </label>
-                      <label className="inline-flex cursor-pointer items-center gap-1.5">
-                        <Checkbox
-                          checked={printFlags.multipleCurrencies}
-                          onCheckedChange={(v) =>
-                            setPrintFlags((p) => ({ ...p, multipleCurrencies: Boolean(v) }))
-                          }
-                        />
-                        <span>{tPrint('flagMultiCurrency')}</span>
-                      </label>
-                      <label className="inline-flex cursor-pointer items-center gap-1.5">
-                        <Checkbox
-                          checked={printFlags.combineRooms}
-                          onCheckedChange={(v) =>
-                            setPrintFlags((p) => ({ ...p, combineRooms: Boolean(v) }))
-                          }
-                        />
-                        <span>{tPrint('flagCombineRooms')}</span>
-                      </label>
-                    </div>
-                  </div>
+                  ) : null}
 
                   {/* Split Payment Rows */}
                   <div className="space-y-2.5">
@@ -2065,7 +2126,13 @@ function PaymentFolioWorkspace({
                     disabled={!hasSelection || depositExceedsSelected}
                     data-testid="submit-invoice-btn"
                   >
-                    {createInvoice.isPending ? t('submittingInvoice') : t('submitInvoiceBtn')}
+                    {showInvoices
+                      ? createInvoice.isPending
+                        ? t('submittingInvoice')
+                        : t('submitInvoiceBtn')
+                      : createInvoice.isPending
+                        ? t('submittingPayment')
+                        : t('submitPaymentBtn')}
                   </Button>
                 </CardContent>
               </form>
@@ -2157,8 +2224,12 @@ function PaymentFolioWorkspace({
       <FinanceCancelDialog
         open={Boolean(cancelInvoiceTarget)}
         onOpenChange={(open) => !open && setCancelInvoiceTarget(null)}
-        title={tInv('cancelTitle', { code: cancelInvoiceTarget?.code ?? '' })}
-        description={tInv('cancelDesc')}
+        title={
+          showInvoices
+            ? tInv('cancelTitle', { code: cancelInvoiceTarget?.code ?? '' })
+            : t('cancelPaymentTitle', { code: cancelInvoiceTarget?.code ?? '' })
+        }
+        description={showInvoices ? tInv('cancelDesc') : t('cancelPaymentDesc')}
         loading={cancelInvoice.isPending}
         errorMessage={cancelInvoiceError}
         testId="cancel-invoice-dialog"
@@ -2170,7 +2241,12 @@ function PaymentFolioWorkspace({
               id: cancelInvoiceTarget.id,
               input: { reason },
             });
-            toast({ title: tInv('cancelSuccess', { code: updated.code }), variant: 'success' });
+            toast({
+              title: showInvoices
+                ? tInv('cancelSuccess', { code: updated.code })
+                : t('cancelPaymentSuccess', { code: updated.code }),
+              variant: 'success',
+            });
             setCancelInvoiceTarget(null);
           } catch (err) {
             setCancelInvoiceError(
@@ -2181,14 +2257,16 @@ function PaymentFolioWorkspace({
       />
 
       {/* Print Previews */}
-      <InvoicePrintDialog
-        open={Boolean(printInvoiceTarget)}
-        onOpenChange={(open) => !open && setPrintInvoiceTarget(null)}
-        invoiceId={printInvoiceTarget?.id ?? null}
-        fallbackInvoice={printInvoiceTarget}
-        catalog={catalog}
-        reservation={reservation}
-      />
+      {showInvoices ? (
+        <InvoicePrintDialog
+          open={Boolean(printInvoiceTarget)}
+          onOpenChange={(open) => !open && setPrintInvoiceTarget(null)}
+          invoiceId={printInvoiceTarget?.id ?? null}
+          fallbackInvoice={printInvoiceTarget}
+          catalog={catalog}
+          reservation={reservation}
+        />
+      ) : null}
 
       <DepositPrintDialog
         open={Boolean(printDepositTarget)}

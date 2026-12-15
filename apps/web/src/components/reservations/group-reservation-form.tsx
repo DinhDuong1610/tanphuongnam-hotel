@@ -43,6 +43,7 @@ import {
   useCatalog,
   useCreateGroupReservation,
 } from '@/lib/api';
+import { features } from '@/lib/features';
 import { GroupInfoTab } from './group-info-tab';
 import { GroupRoomsTab } from './group-rooms-tab';
 import {
@@ -533,18 +534,20 @@ export function GroupReservationForm({
                     )}
                   />
 
-                  <Controller
-                    control={control}
-                    name="hidePriceOnInvoice"
-                    render={({ field }) => (
-                      <Checkbox
-                        id="grp-flag-hide-price"
-                        label={t('flags.hidePriceOnInvoice')}
-                        checked={field.value}
-                        onCheckedChange={(checked) => field.onChange(checked === true)}
-                      />
-                    )}
-                  />
+                  {features.invoices ? (
+                    <Controller
+                      control={control}
+                      name="hidePriceOnInvoice"
+                      render={({ field }) => (
+                        <Checkbox
+                          id="grp-flag-hide-price"
+                          label={t('flags.hidePriceOnInvoice')}
+                          checked={field.value}
+                          onCheckedChange={(checked) => field.onChange(checked === true)}
+                        />
+                      )}
+                    />
+                  ) : null}
 
                   <Controller
                     control={control}

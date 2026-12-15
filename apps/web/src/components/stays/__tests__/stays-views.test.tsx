@@ -55,6 +55,8 @@ describe('CheckInListView & CheckOutListView (FE-06)', () => {
     await user.click(screen.getByTestId('bulk-checkin-submit'));
 
     const banner = await screen.findByTestId('checkin-error-banner');
+    expect(banner).toHaveTextContent('Thiếu thông tin khách bắt buộc:');
+    expect(banner).not.toHaveTextContent(/khai báo lưu trú|F12/i);
     expect(banner).toHaveTextContent('205');
     expect(banner).toHaveTextContent('W032104');
     expect(banner).toHaveTextContent('Số CCCD/Hộ chiếu');

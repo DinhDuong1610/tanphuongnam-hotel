@@ -689,7 +689,7 @@ function validateStayGuestsF12(room: ReservationRoom): void {
       if (val === null || val === undefined || (typeof val === 'string' && !val.trim())) {
         missing.push({
           path: ['guests', index, 'guest', field],
-          message: 'Trường bắt buộc để khai báo lưu trú.',
+          message: 'Trường thông tin khách bắt buộc.',
         });
       }
     }
