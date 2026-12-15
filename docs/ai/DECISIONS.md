@@ -75,3 +75,5 @@
 
 ## 2026-12-15 — PM-05 (nghiệm thu M3)
 47. Từ 15/12 Codex hết credit: task backend do Claude (subagent) làm trong worktree như Codex; quy trình review/verify giữ nguyên.
+48. BE-13: chấp nhận 7 cảnh báo `npm audit` mức high phía API (không có đường gọi, giải trình trong `apps/api/docs/BE-13.md`); gói web `@hookform/resolvers` xử lý ở M4. DB đo hiệu năng `tpn_perf` sẽ xóa (tạo lại bằng `npm run seed:volume`). Báo cáo stay-list ~1,6 s/20k booking — tối ưu sau nếu khách thấy chậm.
+49. Follow-up BE-13 (task backend kế tiếp): backup script không truyền `DATABASE_URL` qua argv (dùng biến PG*/PGPASSFILE); runbook deploy ghi chú index `perf_guest_recent` khóa ghi bảng guest vài giây khi migrate.
