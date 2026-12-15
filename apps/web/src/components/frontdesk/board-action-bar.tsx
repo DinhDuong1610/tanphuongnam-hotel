@@ -61,14 +61,13 @@ export interface BoardActionBarProps {
 }
 
 interface DisabledActionConfig {
-  key: 'cancelRoom' | 'cancelGroup' | 'payment';
+  key: 'cancelRoom' | 'cancelGroup';
   icon: React.ReactNode;
 }
 
 const DISABLED_ACTIONS: readonly DisabledActionConfig[] = [
   { key: 'cancelRoom', icon: <Ban className="h-3.5 w-3.5" aria-hidden="true" /> },
   { key: 'cancelGroup', icon: <Ban className="h-3.5 w-3.5" aria-hidden="true" /> },
-  { key: 'payment', icon: <CreditCard className="h-3.5 w-3.5" aria-hidden="true" /> },
 ];
 
 export function BoardActionBar({
@@ -287,6 +286,26 @@ export function BoardActionBar({
             >
               {t('updateRate')}
             </Button>
+
+            {!isLock ? (
+              <Button asChild variant="secondary" size="sm" data-testid="action-payment">
+                <Link href={`/payments/${selectedSegment.reservationId}`}>
+                  <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t('payment')}</span>
+                </Link>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled
+                data-testid="action-payment"
+                leftIcon={<CreditCard className="h-3.5 w-3.5" aria-hidden="true" />}
+              >
+                {t('payment')}
+              </Button>
+            )}
 
             {DISABLED_ACTIONS.map((action) => (
               <Tooltip key={action.key}>

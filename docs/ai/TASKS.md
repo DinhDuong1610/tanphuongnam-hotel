@@ -27,9 +27,20 @@
 | BE-07 | Codex | DONE (giờ ~8.2) — Tài chính + contracts finance.ts; 202 unit + 117 e2e |
 | BE-05b | Codex | DONE (giờ ~8.9) — GET /guests?q (thiếu khi chia task); 228 unit + 138 e2e; B000002 là mốc legacy (đúng) |
 | FE-06 | Gemini | DONE (giờ ~8.7) — Check-in/out, chuyển phòng, đổi giá; 57 test + 13 e2e |
-| FE-07 | Gemini | IN_PROGRESS (giao giờ ~8.7) — Thanh toán, cọc, phiếu chi, bản in |
 | BE-06b | Codex | DONE — contracts stay.ts + GET /stays (bỏ N+1); 234 unit + 143 e2e |
 | BE-11 | Codex | DONE — cô lập DB test, giờ lưu DB lệch 7h, đếm phòng trống (điều kiện tag m1); 236 unit + 145 e2e |
-| PM-03 | Claude-PM | ĐẠT CÓ ĐIỀU KIỆN — docs/reports/M1; chờ BE-11 + trả lời khách trước khi tag m1 |
+| PM-03 | Claude-PM | DONE — M1 ĐẠT, main `516a761`, tag m1; mặc định tạm DECISIONS #28–32 |
+| BE-08 | Codex | DONE — housekeeping API + mẫu in; 255 unit + 160 e2e; thêm GET /invoices/:id |
+| FE-07 | Gemini | DONE — Thanh toán, cọc, phiếu chi, bản in; 70 test + 16 e2e (2 test hỏng do ngày cứng, sửa ở FE-06b) |
+| FE-06b | Gemini | DONE — sửa ngày/số người/hạng; dùng GET /stays + contracts stay.ts; 75 test + 17 e2e |
+| FE-08 | Gemini | DONE — Buồng phòng + follow-up FE-06b (80 test + 18 e2e) |
+| FE-09 | Gemini | DONE — 9 trang báo cáo, Excel/PDF/In A4 (85 test + 19 e2e) |
+| PM-04 | Claude-PM | DONE — M2 ĐẠT CÓ ĐIỀU KIỆN (13 đạt, 1 có điều kiện, 5 lỗi nhỏ), `docs/reports/M2/` |
+| FE-11 | Gemini | DONE — sửa lỗi M2, 2 vòng review (88 test + 21 e2e) |
+| BE-09 | Codex | DONE — 9 báo cáo JSON/xlsx/pdf, merge `46e1951` (271+176 test) |
+| BE-09b | Codex | DONE — khách quá hạn trả phòng trong báo cáo + board, hoàn cọc USD (272+177 test) |
+| BE-10 | Codex | DONE — Khai báo lưu trú API, 2 vòng review (286+191 test) |
+| BE-12 | Codex | DONE — tín dụng khách trả thừa + bản in ẩn dòng trống, 2 vòng review (296+196 test) |
+| FE-10 | Gemini | IN_PROGRESS — Màn hình khai báo lưu trú (M3) |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |

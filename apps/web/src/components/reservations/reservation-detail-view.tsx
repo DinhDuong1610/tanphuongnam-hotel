@@ -3,6 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import type { ReservationRoom } from '@tpn/contracts';
 import {
   Badge,
   Button,
@@ -39,8 +40,12 @@ import {
   Ban,
   BedDouble,
   CheckCircle2,
+  Coins,
+  CreditCard,
   DoorOpen,
   FileText,
+  Pencil,
+  Printer,
   RefreshCw,
   Save,
   Search,
@@ -55,6 +60,8 @@ import {
   useUpdateReservationHeader,
   useUpdateReservationRoom,
 } from '@/lib/api';
+import { EditRoomDialog } from './edit-room-dialog';
+import { RegistrationCardPrintDialog } from './registration-card-print-dialog';
 import { toRoomGuestInputs } from './group-reservation-schema';
 import { GuestsEditor } from './guests-editor';
 import {
@@ -122,6 +129,8 @@ export function ReservationDetailView({
 
   const [cancelDialogOpen, setCancelDialogOpen] = React.useState(false);
   const [cancelReason, setCancelReason] = React.useState('');
+  const [editRoomSlot, setEditRoomSlot] = React.useState<ReservationRoom | null>(null);
+  const [regCardSlot, setRegCardSlot] = React.useState<ReservationRoom | null>(null);
 
   const reservation = reservationQuery.data;
 
@@ -341,6 +350,28 @@ export function ReservationDetailView({
                 {t('actions.cancelGroup')}
               </Button>
             ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              asChild
+              data-testid="detail-payment-button"
+            >
+              <Link href={`/payments/${reservation.id}`}>
+                <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('actions.payment')}</span>
+              </Link>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              asChild
+              data-testid="detail-deposits-button"
+            >
+              <Link href={`/deposits?reservationId=${reservation.id}`}>
+                <Coins className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('actions.deposits')}</span>
+              </Link>
+            </Button>
             <Button variant="outline" size="sm" asChild leftIcon={<Search className="h-3.5 w-3.5" />}>
               <Link href="/reservations">{t('backToSearch')}</Link>
             </Button>
@@ -490,6 +521,20 @@ export function ReservationDetailView({
                       {formatVnd(totals.remainingVnd)} ₫
                     </span>
                   </div>
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    <Button asChild size="sm" variant="primary" className="flex-1">
+                      <Link href={`/payments/${reservation.id}`}>
+                        <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{t('actions.payment')}</span>
+                      </Link>
+                    </Button>
+                    <Button asChild size="sm" variant="outline" className="flex-1">
+                      <Link href={`/payments/${reservation.id}?tab=deposits`}>
+                        <Coins className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{t('actions.deposits')}</span>
+                      </Link>
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             </div>
@@ -508,6 +553,7 @@ export function ReservationDetailView({
                         <th scope="col" className="px-3 py-2">{t('assign.statusCol')}</th>
                         <th scope="col" className="px-3 py-2 text-right">{t('header.totalVnd')}</th>
                         <th scope="col" className="px-3 py-2 text-right">{t('header.remainingVnd')}</th>
+                        <th scope="col" className="px-3 py-2 text-right">{t('assign.actionCol')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -544,6 +590,39 @@ export function ReservationDetailView({
                           </td>
                           <td className="px-3 py-2 text-right font-[var(--font-mono)] font-semibold tabular-nums">
                             {formatVnd(rm.remainingVnd)} ₫
+                          </td>
+                          <td className="px-3 py-2 text-right whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {rm.status === 'TENTATIVE' ||
+                              rm.status === 'CONFIRMED' ||
+                              rm.status === 'IN_HOUSE' ? (
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="outline"
+                                  onClick={() => setEditRoomSlot(rm)}
+                                  leftIcon={<Pencil className="h-3 w-3" aria-hidden="true" />}
+                                  data-testid={`overview-edit-room-${idx}`}
+                                >
+                                  {t('actions.editRoom')}
+                                </Button>
+                              ) : null}
+                              {rm.status !== 'CANCELLED' && rm.status !== 'NO_SHOW' ? (
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="outline"
+                                  onClick={() => setRegCardSlot(rm)}
+                                  leftIcon={<Printer className="h-3 w-3" aria-hidden="true" />}
+                                  data-testid={`overview-registration-card-${idx}`}
+                                >
+                                  {t('actions.registrationCard')}
+                                </Button>
+                              ) : null}
+                              {rm.status === 'CANCELLED' || rm.status === 'NO_SHOW' ? (
+                                <span className="text-xs text-[var(--color-text-muted)]">—</span>
+                              ) : null}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -626,6 +705,21 @@ export function ReservationDetailView({
           </TabsContent>
         </Tabs>
       </div>
+
+      <EditRoomDialog
+        open={Boolean(editRoomSlot)}
+        onOpenChange={(open) => !open && setEditRoomSlot(null)}
+        reservationId={reservation.id}
+        slot={editRoomSlot}
+        catalog={catalog}
+      />
+
+      <RegistrationCardPrintDialog
+        open={Boolean(regCardSlot)}
+        onOpenChange={(open) => !open && setRegCardSlot(null)}
+        reservationCode={reservation.code}
+        slot={regCardSlot}
+      />
 
       {/* Cancel reservation dialog */}
       <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>

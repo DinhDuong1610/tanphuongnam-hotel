@@ -46,3 +46,26 @@
 30. "Phòng trống" **không** tính phòng khóa/sửa chữa/không kinh doanh (đã làm ở BE-11, DECISIONS #27).
 31. Đặt phòng mới mặc định "Chờ xác nhận" (TENTATIVE), giữ như web cũ; cờ "Đã xác nhận" trên form để đổi.
 32. Giờ nhận phòng 14:00, trả phòng 12:00 (quá 12:00 → trả phòng muộn).
+
+## 2026-12-14 — FE-07
+33. Cho phép **thanh toán một phần** (SRS F13: "cho phép nhiều lần thanh toán"); bỏ chặn `errorUnderpaid` ở màn thanh toán — phần còn lại tiếp tục nằm trong folio.
+34. Bản in FE-07 render phía client từ JSON; khi BE-08 có HTML in phía server, FE chuyển sang dùng (task nhỏ sau BE-08).
+
+## 2026-12-14 — BE-08 / FE-06b
+35. Bản in là HTML do server render (`GET /invoices/:id/print`, `/deposits/:id/print`, `/payment-vouchers/:id/print`, `/reservation-rooms/:rid/registration-card`); dữ liệu hóa đơn JSON lấy từ `GET /invoices/:id`. Web lấy HTML bằng fetch có cookie và hiển thị trong iframe → **web và API phải cùng site** khi triển khai (cùng domain gốc, cookie `SameSite=Lax`), xem design §deploy.
+36. Chưa có API thêm phòng vào đoàn đã tạo — ghi nhận, làm nếu khách cần.
+
+## 2026-12-14 — BE-09
+37. Báo cáo PDF render bằng Playwright/Chromium trong API (mỗi request mở/đóng một browser). Khi viết Dockerfile production (M4) phải cài `npx playwright install --with-deps chromium`; thiếu Chromium thì API trả 503.
+38. Công suất/phòng khóa lấy theo **trạng thái hiện tại** của phòng (chưa lưu lịch sử khóa) — báo cáo kỳ quá khứ có thể lệch nếu phòng đã đổi trạng thái.
+39. Doanh thu ngày hiện chỉ gồm tiền phòng (chưa có module dịch vụ).
+40. Công nợ: số dư dương thuộc công ty của booking; thanh toán "nợ" thuộc công ty trên hóa đơn — `[cần xác nhận]` với khách.
+
+## 2026-12-14 — BE-10
+41. Khai báo lưu trú: khi khách chưa gửi mẫu, file xuất tạm là **Excel 2 sheet** ("Người Việt Nam", "Người nước ngoài"), cột theo thứ tự trường F12 `[cần xác nhận]` — đổi sang mẫu chính thức khi khách gửi.
+
+## 2026-12-14 — PM-04 (nghiệm thu M2)
+42. Check-in **vẫn chặn** khi hồ sơ khách (phòng thật) thiếu trường khai báo lưu trú F12 — để dữ liệu khai báo công an luôn đủ; chặt hơn F7 nên `[cần xác nhận]` với khách.
+43. Khách trả thừa: cho phép trả phòng nhưng cảnh báo rõ số tiền cần hoàn (FE-11).
+44. Bản in chưa có điện thoại/MST khách sạn — chờ khách cung cấp; tạm ẩn dòng trống (Codex, sau BE-10).
+45. Khách trả thừa ở hóa đơn trước = **tín dụng của đặt phòng**, tự trừ vào hóa đơn kế tiếp (API chấp nhận thanh toán + tín dụng ≥ tổng HĐ); hủy hóa đơn trả lại tín dụng. Còn dư khi trả phòng → cảnh báo hoàn khách (DECISIONS #43).

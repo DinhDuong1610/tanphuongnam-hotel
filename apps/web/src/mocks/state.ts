@@ -1,6 +1,7 @@
 import {
   AvailabilityResponse,
   CatalogResponse,
+  CleanFloorResponse,
   Company,
   Contact,
   CreateCompanyRequest,
@@ -8,9 +9,28 @@ import {
   CreateGroupReservationRequest,
   CreateIndividualReservationRequest,
   type CurrentUser,
+  type CreateDeposit,
+  type CreateInvoice,
+  type CreatePaymentTransfer,
+  type CreatePaymentVoucher,
+  type DebtResponse,
+  Deposit,
+  type DepositSearchQuery,
+  DepositSearchResponse,
+  Folio,
   Guest,
+  HousekeepingBoardQuery,
+  HousekeepingBoardResponse,
   type HousekeepingStatus,
+  Invoice,
+  type InvoiceSearchQuery,
+  InvoiceSearchResponse,
+  PaymentTransfer,
+  PaymentVoucher,
+  type PaymentVoucherSearchQuery,
+  PaymentVoucherSearchResponse,
   PriceQuoteResponse,
+  type RefundDeposit,
   Reservation,
   type ReservationRoom,
   ReservationSearchQuery,
@@ -18,12 +38,26 @@ import {
   Room,
   RoomClass,
   type RoomNight,
+  SetHkStatusRequest,
+  StayListQuery,
+  StayListResponse,
+  type StayRow,
+  type UpdatePaymentVoucher,
   UpdateRoomClassPriceRequest,
 } from '@tpn/contracts';
 import { addDaysIso, todayHotelIso, toHotelDayjs } from '@tpn/ui';
 import type { z } from 'zod';
+import {
+  allocateNightAmounts,
+  computeRoomNightEffectiveAmounts,
+  convertUsdToVndBigInt,
+  formatUsdCents,
+  moneyInputToVndBigInt,
+  usdCentsBigInt,
+} from '@/components/finance/finance-helpers';
 import { buildSeedSegments } from './data/board';
 import { MOCK_STAFF_USERS, mockCatalog } from './data/catalog';
+import { buildSeedFinanceData } from './data/finance';
 import { MOCK_GUESTS } from './data/guests';
 import { buildSeedReservations } from './data/reservations';
 
@@ -139,13 +173,29 @@ let usersState = buildInitialUsers();
 let activeUsername: string | null = null;
 let roomClassesState: RoomClass[] = cloneInitialRoomClasses();
 let roomsState: Room[] = cloneInitialRooms();
+let roomHkMetaState = new Map<string, { hkUpdatedAt: string | null; hkUpdatedBy: string | null }>();
 let companiesState: Company[] = cloneInitialCompanies();
 let guestsState: Guest[] = cloneInitialGuests();
 let reservationsState: Reservation[] = buildSeedReservations(todayHotelIso());
+let seedFinanceInitial = buildSeedFinanceData(reservationsState, todayHotelIso());
+let depositsState: Deposit[] = seedFinanceInitial.deposits.map((d) => ({ ...d }));
+let invoicesState: Invoice[] = seedFinanceInitial.invoices.map((i) => ({
+  ...i,
+  lines: i.lines.map((l) => ({ ...l })),
+  payments: i.payments.map((p) => ({ ...p })),
+  deposits: i.deposits.map((d) => ({ ...d })),
+  printFlags: { ...i.printFlags },
+}));
+let transfersState: PaymentTransfer[] = seedFinanceInitial.transfers.map((t) => ({ ...t }));
+let vouchersState: PaymentVoucher[] = seedFinanceInitial.vouchers.map((v) => ({ ...v }));
+let creditAppliedByInvoiceId = new Map<string, bigint>();
 let mutatedReservationIds = new Set<string>();
 let mockEntityCounter = 1;
 let nextIndividualCodeSeq = 32200;
 let nextGroupCodeSeq = 44;
+let nextDepositCodeSeq = 1100;
+let nextInvoiceCodeSeq = 22600;
+let nextVoucherCodeSeq = 2670;
 
 function nextMockUuid(group: number): string {
   mockEntityCounter += 1;
@@ -228,13 +278,30 @@ export function resetMockState(options?: { authenticatedAs?: string | null }): v
   activeUsername = options?.authenticatedAs ?? null;
   roomClassesState = cloneInitialRoomClasses();
   roomsState = cloneInitialRooms();
+  roomHkMetaState = new Map();
   companiesState = cloneInitialCompanies();
   guestsState = cloneInitialGuests();
-  reservationsState = buildSeedReservations(todayHotelIso());
+  const today = todayHotelIso();
+  reservationsState = buildSeedReservations(today);
+  seedFinanceInitial = buildSeedFinanceData(reservationsState, today);
+  depositsState = seedFinanceInitial.deposits.map((d) => ({ ...d }));
+  invoicesState = seedFinanceInitial.invoices.map((i) => ({
+    ...i,
+    lines: i.lines.map((l) => ({ ...l })),
+    payments: i.payments.map((p) => ({ ...p })),
+    deposits: i.deposits.map((d) => ({ ...d })),
+    printFlags: { ...i.printFlags },
+  }));
+  transfersState = seedFinanceInitial.transfers.map((t) => ({ ...t }));
+  vouchersState = seedFinanceInitial.vouchers.map((v) => ({ ...v }));
+  creditAppliedByInvoiceId = new Map<string, bigint>();
   mutatedReservationIds = new Set<string>();
   mockEntityCounter = 1;
   nextIndividualCodeSeq = 32200;
   nextGroupCodeSeq = 44;
+  nextDepositCodeSeq = 1100;
+  nextInvoiceCodeSeq = 22600;
+  nextVoucherCodeSeq = 2670;
   writeBrowserSessionCookie(activeUsername);
   clearBrowserPwChanged();
 }
@@ -1109,6 +1176,94 @@ export function searchMockReservations(
   });
 }
 
+export function listMockStays(
+  query: z.infer<typeof StayListQuery>,
+): z.infer<typeof StayListResponse> {
+  const companyMap = getCompanyNameMap();
+  const roomById = new Map(roomsState.map((r) => [r.id, r]));
+  const needle = query.q ? normalizeSearchText(query.q) : '';
+  const items: StayRow[] = [];
+
+  for (const res of reservationsState) {
+    if (query.reservationId && res.id !== query.reservationId) continue;
+    const companyName = res.companyId ? (companyMap.get(res.companyId) ?? null) : null;
+    const matchedRooms = res.rooms.filter((room) => {
+      if (query.roomId && room.roomId !== query.roomId) return false;
+      if (query.mode === 'arrivals') {
+        if (room.status !== 'TENTATIVE' && room.status !== 'CONFIRMED') return false;
+        const arrivalDay =
+          toHotelDayjs(room.arrivalAt)?.format('YYYY-MM-DD') ?? room.arrivalAt.slice(0, 10);
+        if (arrivalDay !== query.date) return false;
+      } else if (query.mode === 'departures') {
+        if (room.status !== 'IN_HOUSE') return false;
+        const depDay =
+          toHotelDayjs(room.departureAt)?.format('YYYY-MM-DD') ?? room.departureAt.slice(0, 10);
+        if (depDay !== query.date) return false;
+      } else if (room.status !== 'IN_HOUSE') {
+        return false;
+      }
+
+      if (needle) {
+        const guestNames = room.guests.map((g) => g.guest.fullName).join(' ');
+        const haystack = normalizeSearchText(
+          `${res.code} ${res.groupName ?? ''} ${companyName ?? ''} ${room.roomNumber ?? ''} ${guestNames}`,
+        );
+        if (!haystack.includes(needle)) return false;
+      }
+      return true;
+    });
+
+    if (matchedRooms.length === 0) continue;
+    const folio = computeMockFolio(res.id);
+    const folioByRid = new Map(folio.rooms.map((fr) => [fr.reservationRoomId, fr]));
+
+    for (const room of matchedRooms) {
+      const physicalRoom = room.roomId ? roomById.get(room.roomId) : undefined;
+      const repGuest =
+        room.guests.find((g) => g.isRepresentative)?.guest.fullName ??
+        room.guests[0]?.guest.fullName ??
+        null;
+      const fin = folioByRid.get(room.id);
+      const totalVnd = fin ? fin.totalVnd - fin.discountVnd : room.totalVnd;
+      const depositVnd = fin ? fin.depositVnd : room.depositVnd;
+      const paidVnd = fin ? fin.paidVnd : room.paidVnd;
+      const remainingVnd = fin ? fin.remainingVnd : room.remainingVnd;
+
+      items.push({
+        reservationId: res.id,
+        code: res.code,
+        kind: res.kind,
+        groupName: res.groupName,
+        reservationRoomId: room.id,
+        status: room.status,
+        roomId: room.roomId,
+        roomNumber: room.roomNumber,
+        roomClassCode: room.roomClassCode,
+        hkStatus: physicalRoom?.hkStatus ?? null,
+        arrivalAt: room.arrivalAt,
+        departureAt: room.departureAt,
+        nights: room.nights,
+        guestName: repGuest,
+        companyName,
+        currency: res.currency,
+        totalVnd,
+        depositVnd,
+        paidVnd,
+        remainingVnd,
+        note: res.note,
+      });
+    }
+  }
+
+  items.sort((a, b) => {
+    const tDiff = Date.parse(a.arrivalAt) - Date.parse(b.arrivalAt);
+    if (tDiff !== 0) return tDiff;
+    return a.reservationRoomId.localeCompare(b.reservationRoomId);
+  });
+
+  return StayListResponse.parse({ items });
+}
+
 export function updateMockReservationHeader(
   id: string,
   patch: Partial<Reservation>,
@@ -1351,6 +1506,48 @@ export function updateMockReservationRoom(
 
   const nextArrivalAt = patch.arrivalAt ?? slot.arrivalAt;
   const nextDepartureAt = patch.departureAt ?? slot.departureAt;
+  const nextArrivalMs = Date.parse(nextArrivalAt);
+  const nextDepartureMs = Date.parse(nextDepartureAt);
+  if (!Number.isFinite(nextArrivalMs) || !Number.isFinite(nextDepartureMs) || nextDepartureMs <= nextArrivalMs) {
+    throw new MockHttpError(
+      422,
+      'BUSINESS_RULE',
+      'Ngày giờ trả phòng phải sau ngày giờ nhận phòng.',
+    );
+  }
+
+  if (slot.roomId && slot.status !== 'IN_HOUSE') {
+    const assignedRoom = roomsState.find((r) => r.id === slot.roomId);
+    if (
+      !assignedRoom ||
+      assignedRoom.roomClassId !== nextClassId ||
+      UNBOOKABLE_HK_STATUSES.has(assignedRoom.hkStatus)
+    ) {
+      throw new MockHttpError(
+        422,
+        'BUSINESS_RULE',
+        'Phòng không cùng hạng hoặc không được kinh doanh.',
+      );
+    }
+    const datesChangedForOverlap =
+      nextArrivalMs !== Date.parse(slot.arrivalAt) ||
+      nextDepartureMs !== Date.parse(slot.departureAt);
+    if (datesChangedForOverlap) {
+      const conflict = getAllActiveRoomIntervals(slot.id).find(
+        (interval) =>
+          interval.roomId === slot.roomId &&
+          intervalsOverlap(nextArrivalMs, nextDepartureMs, interval.arrivalMs, interval.departureMs),
+      );
+      if (conflict) {
+        throw new MockHttpError(
+          409,
+          'ROOM_OVERLAP',
+          `Phòng ${slot.roomNumber ?? assignedRoom.number} bị trùng lịch với đặt phòng ${conflict.code}.`,
+        );
+      }
+    }
+  }
+
   const arrivalDate = toHotelDayjs(nextArrivalAt)?.format('YYYY-MM-DD') ?? nextArrivalAt.slice(0, 10);
   const departureDate =
     toHotelDayjs(nextDepartureAt)?.format('YYYY-MM-DD') ?? nextDepartureAt.slice(0, 10);
@@ -1373,12 +1570,36 @@ export function updateMockReservationRoom(
   let nextNights = slot.roomNights;
   const repricing =
     patch.priceFromDate !== undefined ||
-    patch.priceTypeId !== undefined ||
-    patch.fixedPrice !== undefined ||
-    patch.priceVnd !== undefined ||
-    patch.priceUsd !== undefined ||
-    patch.roomClassId !== undefined;
-  const datesChanged = nextArrivalAt !== slot.arrivalAt || nextDepartureAt !== slot.departureAt;
+    (patch.roomClassId !== undefined && patch.roomClassId !== slot.roomClassId) ||
+    (patch.priceTypeId !== undefined && patch.priceTypeId !== slot.priceTypeId) ||
+    (patch.fixedPrice !== undefined && patch.fixedPrice !== slot.fixedPrice) ||
+    patch.priceVnd != null ||
+    patch.priceUsd != null;
+  const datesChanged =
+    nextArrivalMs !== Date.parse(slot.arrivalAt) ||
+    nextDepartureMs !== Date.parse(slot.departureAt);
+
+  if (
+    datesChanged ||
+    repricing ||
+    patch.priceFromDate !== undefined ||
+    patch.discountPercent !== undefined ||
+    patch.discountAmountVnd !== undefined
+  ) {
+    const hasPaidInvoice = invoicesState.some(
+      (inv) =>
+        inv.status === 'PAID' &&
+        inv.lines.some((line) => {
+          if (line.reservationRoomId !== slot.id) return false;
+          if (!patch.priceFromDate || !line.roomNightId) return true;
+          const nightDate = slot.roomNights.find((n) => n.id === line.roomNightId)?.stayDate;
+          return !nightDate || nightDate >= patch.priceFromDate;
+        }),
+    );
+    if (hasPaidInvoice) {
+      throw new MockHttpError(422, 'BUSINESS_RULE', 'Phòng đã lập hóa đơn không thể đổi giá/ngày.');
+    }
+  }
 
   if (patch.priceFromDate) {
     if (
@@ -1464,8 +1685,9 @@ export function updateMockReservationRoom(
   const nextRooms = [...res.rooms];
   nextRooms[roomIdx] = updatedSlot;
   reservationsState[resIdx] = { ...res, rooms: nextRooms };
-  mutatedReservationIds.add(res.id);
-  return { ...updatedSlot };
+  syncReservationBalances(res.id);
+  const synced = reservationsState[resIdx]!.rooms[roomIdx]!;
+  return { ...synced };
 }
 
 export function roomActionMock(
@@ -1498,8 +1720,9 @@ export function roomActionMock(
   const nextRooms = [...res.rooms];
   nextRooms[roomIdx] = updatedSlot;
   reservationsState[resIdx] = { ...res, rooms: nextRooms };
-  mutatedReservationIds.add(res.id);
-  return { ...updatedSlot };
+  syncReservationBalances(res.id);
+  const synced = reservationsState[resIdx]!.rooms[roomIdx]!;
+  return { ...synced };
 }
 
 function applyStayMock(res: Reservation, slot: ReservationRoom, action: StayAction): ReservationRoom {
@@ -1593,8 +1816,9 @@ export function stayMockRoom(rid: string, action: StayAction): ReservationRoom {
   const nextRooms = [...res.rooms];
   nextRooms[roomIdx] = updatedSlot;
   reservationsState[resIdx] = { ...res, rooms: nextRooms };
-  mutatedReservationIds.add(res.id);
-  return { ...updatedSlot };
+  syncReservationBalances(res.id);
+  const synced = reservationsState[resIdx]!.rooms[roomIdx]!;
+  return { ...synced };
 }
 
 export function bulkStayMock(
@@ -1695,6 +1919,1419 @@ export function moveMockRoom(
   const nextRooms = [...res.rooms];
   nextRooms[roomIdx] = updatedSlot;
   reservationsState[resIdx] = { ...res, rooms: nextRooms };
-  mutatedReservationIds.add(res.id);
-  return { ...updatedSlot };
+  syncReservationBalances(res.id);
+  const synced = reservationsState[resIdx]!.rooms[roomIdx]!;
+  return { ...synced };
+}
+
+/* ---------- Finance state & helpers (FE-07 / BE-07 parity) ---------- */
+
+function mockActor(actor?: { id: string; fullName: string } | null) {
+  if (actor) return actor;
+  const active = getActiveMockUser();
+  if (active) return { id: active.id, fullName: active.fullName };
+  const minh = MOCK_STAFF_USERS.find((u) => u.username === 'minh') ?? MOCK_STAFF_USERS[0]!;
+  return { id: minh.id, fullName: minh.fullName };
+}
+
+function nowMockIso(): string {
+  return `${todayHotelIso()}T12:00:00+07:00`;
+}
+
+function availableDepositVndBigInt(d: Deposit): bigint {
+  if (d.status === 'CANCELLED') return BigInt(0);
+  const netVnd =
+    d.currencyCode === 'USD'
+      ? convertUsdToVndBigInt(
+          formatUsdCents(usdCentsBigInt(d.amountUsd) - usdCentsBigInt(d.refundAmountUsd)),
+          d.exchangeRate,
+        )
+      : BigInt(d.amount - d.refundAmount);
+
+  let applied = BigInt(0);
+  for (const inv of invoicesState) {
+    if (inv.status !== 'PAID') continue;
+    for (const item of inv.deposits) {
+      if (item.depositId === d.id) {
+        applied += BigInt(item.appliedVnd);
+      }
+    }
+  }
+  return netVnd - applied;
+}
+
+function hydrateDeposit(d: Deposit): Deposit {
+  return Deposit.parse({
+    ...d,
+    amountVnd: Number(
+      moneyInputToVndBigInt({
+        currencyCode: d.currencyCode,
+        amount: d.amount,
+        amountUsd: d.amountUsd,
+        exchangeRate: d.exchangeRate,
+      }),
+    ),
+    availableVnd: Number(availableDepositVndBigInt(d)),
+  });
+}
+
+function validateMockDateRange(from?: string, to?: string): void {
+  if (from && to && from > to) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Khoảng ngày không hợp lệ.');
+  }
+}
+
+/**
+ * Signed difference between what a PAID invoice settled (`payments + appliedDeposits`)
+ * and its gross lines: positive when overpaid (credit created), negative when prior credit
+ * or transfer offset consumed less cash than lines.
+ */
+function getInvoiceExtraPaidBigInt(inv: Invoice): bigint {
+  const lineTotal = inv.lines.reduce((acc, l) => acc + BigInt(l.amountVnd), BigInt(0));
+  const applied = inv.deposits.reduce((acc, d) => acc + BigInt(d.appliedVnd), BigInt(0));
+  const payments = inv.payments.reduce((acc, p) => acc + BigInt(p.amountVnd), BigInt(0));
+  const creditApplied = creditAppliedByInvoiceId.get(inv.id) ?? BigInt(0);
+  if (inv.payments.length === 0 && inv.deposits.length === 0 && creditApplied === BigInt(0)) {
+    return BigInt(0);
+  }
+  return payments + applied - lineTotal;
+}
+
+/** Computes available reservation credit from prior overpaid invoices (DECISIONS #45). */
+function computeAvailableCreditBigInt(paidInvoicesForRes: readonly Invoice[]): bigint {
+  const netBalance = paidInvoicesForRes.reduce(
+    (acc, inv) => acc + getInvoiceExtraPaidBigInt(inv),
+    BigInt(0),
+  );
+  return netBalance > BigInt(0) ? netBalance : BigInt(0);
+}
+
+export function computeMockFolio(reservationId: string, roomFilter?: string): Folio {
+  const res = reservationsState.find((r) => r.id === reservationId);
+  if (!res) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy đặt phòng.');
+  }
+  if (roomFilter && !res.rooms.some((r) => r.id === roomFilter)) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy phòng trong đặt phòng.');
+  }
+
+  const paidInvoices = invoicesState.filter(
+    (inv) => inv.reservationId === reservationId && inv.status === 'PAID',
+  );
+  const relTransfers = transfersState.filter(
+    (t) =>
+      t.toReservationId === reservationId ||
+      res.rooms.some((rm) => rm.id === t.fromReservationRoomId),
+  );
+  const activeTransfers = relTransfers.filter((t) => t.status === 'ACTIVE');
+  const resDeposits = depositsState
+    .filter((d) => d.reservationId === reservationId)
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map(hydrateDeposit);
+
+  const lines: Folio['lines'] = [];
+  const rooms: Folio['rooms'] = res.rooms.map((r) => {
+    const isCancelledOrNoShow = r.status === 'CANCELLED' || r.status === 'NO_SHOW';
+    const priceType = mockCatalog.priceTypes.find((pt) => pt.id === r.priceTypeId);
+    const allocated = isCancelledOrNoShow
+      ? []
+      : allocateNightAmounts(
+          r.roomNights,
+          r.discountPercent,
+          r.discountAmountVnd,
+          Boolean(priceType?.isFoc),
+        );
+    const nightDateById = new Map(r.roomNights.map((n) => [n.id, n.stayDate]));
+
+    for (const n of allocated) {
+      const invoiced = paidInvoices.some((inv) =>
+        inv.lines.some(
+          (l) =>
+            !l.paymentTransferId &&
+            l.reservationRoomId === r.id &&
+            (!l.roomNightId || l.roomNightId === n.id),
+        ),
+      );
+      lines.push({
+        reservationRoomId: r.id,
+        roomNightId: n.id,
+        stayDate: nightDateById.get(n.id) ?? todayHotelIso(),
+        priceVnd: n.priceVnd,
+        discountVnd: n.discountVnd,
+        amountVnd: n.amountVnd,
+        invoiced,
+      });
+    }
+
+    let paid = BigInt(0);
+    for (const inv of paidInvoices) {
+      for (const l of inv.lines) {
+        if (!l.paymentTransferId && l.reservationRoomId === r.id) {
+          paid += BigInt(l.amountVnd);
+        }
+      }
+    }
+
+    const out = activeTransfers
+      .filter((t) => t.fromReservationRoomId === r.id)
+      .reduce((acc, t) => acc + BigInt(t.amountVnd), BigInt(0));
+
+    const totalVnd = allocated.reduce((acc, n) => acc + n.priceVnd, 0);
+    const discountVnd = allocated.reduce((acc, n) => acc + n.discountVnd, 0);
+
+    return {
+      reservationRoomId: r.id,
+      roomNumber: r.roomNumber,
+      totalVnd,
+      discountVnd,
+      depositVnd: 0,
+      paidVnd: Number(paid),
+      transfersInVnd: 0,
+      transfersOutVnd: Number(out),
+      remainingVnd: 0,
+    };
+  });
+
+  const activeRooms = rooms.filter((r) => {
+    const slot = res.rooms.find((a) => a.id === r.reservationRoomId)!;
+    return slot.status !== 'CANCELLED' && slot.status !== 'NO_SHOW';
+  });
+  const anchor = activeRooms[0] ?? rooms[0];
+
+  if (anchor) {
+    anchor.transfersInVnd = Number(
+      activeTransfers
+        .filter((t) => t.toReservationId === reservationId)
+        .reduce((acc, t) => acc + BigInt(t.amountVnd), BigInt(0)),
+    );
+
+    let anchorExtraPaid = BigInt(0);
+    for (const inv of paidInvoices) {
+      const transferred = inv.lines
+        .filter((l) => Boolean(l.paymentTransferId))
+        .reduce((acc, l) => acc + BigInt(l.amountVnd), BigInt(0));
+      anchorExtraPaid += transferred + getInvoiceExtraPaidBigInt(inv);
+    }
+    anchor.paidVnd += Number(anchorExtraPaid);
+  }
+
+  for (const d of resDeposits.filter((dep) => dep.reservationRoomId)) {
+    const owner = rooms.find((r) => r.reservationRoomId === d.reservationRoomId);
+    if (owner) owner.depositVnd += d.availableVnd;
+  }
+
+  let groupCredit = resDeposits
+    .filter((dep) => !dep.reservationRoomId)
+    .reduce((acc, dep) => acc + BigInt(dep.availableVnd), BigInt(0));
+
+  for (const r of activeRooms) {
+    const outstanding = BigInt(
+      r.totalVnd -
+        r.discountVnd -
+        r.paidVnd -
+        r.depositVnd +
+        r.transfersInVnd -
+        r.transfersOutVnd,
+    );
+    const assigned =
+      outstanding <= BigInt(0)
+        ? BigInt(0)
+        : outstanding < groupCredit
+          ? outstanding
+          : groupCredit;
+    r.depositVnd += Number(assigned);
+    groupCredit -= assigned;
+  }
+  if (anchor) {
+    anchor.depositVnd += Number(groupCredit);
+  }
+
+  for (const r of rooms) {
+    r.remainingVnd =
+      r.totalVnd -
+      r.discountVnd -
+      r.depositVnd -
+      r.paidVnd +
+      r.transfersInVnd -
+      r.transfersOutVnd;
+  }
+
+  const selected = roomFilter
+    ? rooms.filter((r) => r.reservationRoomId === roomFilter)
+    : rooms;
+  const totals = {
+    totalVnd: 0,
+    discountVnd: 0,
+    depositVnd: 0,
+    paidVnd: 0,
+    transfersInVnd: 0,
+    transfersOutVnd: 0,
+    remainingVnd: 0,
+  };
+  for (const r of selected) {
+    totals.totalVnd += r.totalVnd;
+    totals.discountVnd += r.discountVnd;
+    totals.depositVnd += r.depositVnd;
+    totals.paidVnd += r.paidVnd;
+    totals.transfersInVnd += r.transfersInVnd;
+    totals.transfersOutVnd += r.transfersOutVnd;
+    totals.remainingVnd += r.remainingVnd;
+  }
+
+  return Folio.parse({
+    reservationId,
+    ...totals,
+    rooms: selected,
+    lines: lines.filter((l) => !roomFilter || l.reservationRoomId === roomFilter),
+    deposits: resDeposits.filter(
+      (d) => !roomFilter || d.reservationRoomId === roomFilter || !d.reservationRoomId,
+    ),
+    transfers: relTransfers.filter(
+      (t) =>
+        !roomFilter ||
+        t.fromReservationRoomId === roomFilter ||
+        t.toReservationId === reservationId,
+    ),
+  });
+}
+
+function syncReservationBalances(reservationId: string): void {
+  const resIdx = reservationsState.findIndex((r) => r.id === reservationId);
+  if (resIdx < 0) return;
+  const folio = computeMockFolio(reservationId);
+  const folioByRid = new Map(folio.rooms.map((fr) => [fr.reservationRoomId, fr]));
+  const res = reservationsState[resIdx]!;
+  reservationsState[resIdx] = {
+    ...res,
+    rooms: res.rooms.map((rm) => {
+      const fr = folioByRid.get(rm.id);
+      if (!fr) return rm;
+      return {
+        ...rm,
+        totalVnd: fr.totalVnd - fr.discountVnd,
+        depositVnd: fr.depositVnd,
+        paidVnd: fr.paidVnd,
+        remainingVnd: fr.remainingVnd,
+      };
+    }),
+  };
+  mutatedReservationIds.add(reservationId);
+}
+
+export function searchMockDeposits(
+  query: z.infer<typeof DepositSearchQuery>,
+): z.infer<typeof DepositSearchResponse> {
+  validateMockDateRange(query.createdFrom, query.createdTo);
+  validateMockDateRange(query.receivedFrom, query.receivedTo);
+
+  const resById = new Map(reservationsState.map((r) => [r.id, r]));
+  const filtered = depositsState
+    .map(hydrateDeposit)
+    .filter((d) => {
+      const res = resById.get(d.reservationId);
+      if (query.code && !normalizeSearchText(d.code).includes(normalizeSearchText(query.code))) {
+        return false;
+      }
+      if (query.reservationId && d.reservationId !== query.reservationId) {
+        return false;
+      }
+      if (
+        query.reservationCode &&
+        !normalizeSearchText(res?.code ?? '').includes(normalizeSearchText(query.reservationCode))
+      ) {
+        return false;
+      }
+      if (query.invoiceCode) {
+        const needle = normalizeSearchText(query.invoiceCode);
+        const matchesInv = invoicesState.some(
+          (inv) =>
+            normalizeSearchText(inv.code).includes(needle) &&
+            inv.deposits.some((id) => id.depositId === d.id),
+        );
+        if (!matchesInv) return false;
+      }
+      if (query.status && d.status !== query.status) {
+        return false;
+      } else if (!query.status && query.cancelled !== undefined) {
+        if (query.cancelled && d.status !== 'CANCELLED') return false;
+        if (!query.cancelled && d.status === 'CANCELLED') return false;
+      }
+      if (!dateInFilterRange(d.createdAt, query.createdFrom, query.createdTo)) return false;
+      if (!dateInFilterRange(d.receivedAt, query.receivedFrom, query.receivedTo)) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const tDiff = Date.parse(b.receivedAt) - Date.parse(a.receivedAt);
+      return tDiff !== 0 ? tDiff : a.id.localeCompare(b.id);
+    });
+
+  const total = filtered.length;
+  const start = (query.page - 1) * query.pageSize;
+  const items = filtered.slice(start, start + query.pageSize);
+  return DepositSearchResponse.parse({
+    items,
+    total,
+    page: query.page,
+    pageSize: query.pageSize,
+  });
+}
+
+export function createMockDeposit(input: z.infer<typeof CreateDeposit>): Deposit {
+  const res = reservationsState.find((r) => r.id === input.reservationId);
+  if (!res) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy đặt phòng.');
+  }
+  if (!mockCatalog.paymentMethods.some((m) => m.id === input.paymentMethodId)) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Phương thức thanh toán không tồn tại.');
+  }
+  if (input.reservationRoomId) {
+    const validRoom = res.rooms.find(
+      (rm) =>
+        rm.id === input.reservationRoomId &&
+        rm.status !== 'CANCELLED' &&
+        rm.status !== 'NO_SHOW',
+    );
+    if (!validRoom) {
+      throw new MockHttpError(422, 'BUSINESS_RULE', 'Phòng không thuộc đặt phòng hoặc đã hủy.');
+    }
+  }
+
+  const actor = mockActor();
+  const code = `C${String(nextDepositCodeSeq).padStart(6, '0')}`;
+  nextDepositCodeSeq += 1;
+  const now = nowMockIso();
+  const receivedAt = input.receivedAt ?? now;
+  const amountVnd = Number(
+    moneyInputToVndBigInt({
+      currencyCode: input.currencyCode,
+      amount: input.amount,
+      amountUsd: input.amountUsd,
+      exchangeRate: input.exchangeRate,
+    }),
+  );
+
+  const created = Deposit.parse({
+    id: nextMockUuid(0x0611),
+    code,
+    reservationId: input.reservationId,
+    reservationRoomId: input.reservationRoomId ?? null,
+    amount: input.amount,
+    amountVnd,
+    amountUsd: input.amountUsd,
+    currencyCode: input.currencyCode,
+    exchangeRate: input.exchangeRate,
+    paymentMethodId: input.paymentMethodId,
+    receivedAt,
+    cashierId: actor.id,
+    cashierName: actor.fullName,
+    note: input.note ?? null,
+    status: 'ACTIVE',
+    refundAmount: 0,
+    refundAmountUsd: '0.00',
+    refundedAt: null,
+    refundedBy: null,
+    refundedByName: null,
+    availableVnd: amountVnd,
+    createdAt: now,
+    createdBy: actor.id,
+    createdByName: actor.fullName,
+    cancelReason: null,
+    cancelledAt: null,
+    cancelledBy: null,
+    cancelledByName: null,
+  });
+
+  depositsState = [created, ...depositsState];
+  syncReservationBalances(input.reservationId);
+  return hydrateDeposit(created);
+}
+
+export function refundMockDeposit(id: string, input: z.infer<typeof RefundDeposit>): Deposit {
+  const idx = depositsState.findIndex((d) => d.id === id);
+  if (idx < 0) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy phiếu cọc.');
+  }
+  const row = depositsState[idx]!;
+  const refundAmt =
+    row.currencyCode === 'USD' ? usdCentsBigInt(input.amountUsd) : BigInt(input.amount);
+  const wrongCurrencyField =
+    row.currencyCode === 'USD'
+      ? input.amount !== 0
+      : usdCentsBigInt(input.amountUsd) !== BigInt(0);
+
+  if (refundAmt <= BigInt(0) || wrongCurrencyField) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Số tiền hoàn không hợp lệ.');
+  }
+
+  const nextRefundAmount =
+    row.currencyCode === 'VND' ? row.refundAmount + Number(refundAmt) : row.refundAmount;
+  const nextRefundUsd =
+    row.currencyCode === 'USD'
+      ? formatUsdCents(usdCentsBigInt(row.refundAmountUsd) + refundAmt)
+      : row.refundAmountUsd;
+
+  const updatedDraft: Deposit = {
+    ...row,
+    refundAmount: nextRefundAmount,
+    refundAmountUsd: nextRefundUsd,
+  };
+  const nativeRemaining =
+    row.currencyCode === 'USD'
+      ? usdCentsBigInt(row.amountUsd) - usdCentsBigInt(nextRefundUsd)
+      : BigInt(row.amount - nextRefundAmount);
+  const availAfter = availableDepositVndBigInt(updatedDraft);
+
+  if (row.status === 'CANCELLED' || nativeRemaining < BigInt(0) || availAfter < BigInt(0)) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Không đủ cọc để hoàn.');
+  }
+
+  const actor = mockActor();
+  const nextStatus: Deposit['status'] =
+    nativeRemaining === BigInt(0)
+      ? 'REFUNDED'
+      : availAfter === BigInt(0)
+        ? 'APPLIED'
+        : 'ACTIVE';
+
+  const saved = hydrateDeposit({
+    ...updatedDraft,
+    refundedAt: input.refundedAt ?? nowMockIso(),
+    refundedBy: actor.id,
+    refundedByName: actor.fullName,
+    status: nextStatus,
+  });
+  depositsState[idx] = saved;
+  syncReservationBalances(row.reservationId);
+  return saved;
+}
+
+export function cancelMockDeposit(id: string, reason: string): Deposit {
+  const idx = depositsState.findIndex((d) => d.id === id);
+  if (idx < 0) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy phiếu cọc.');
+  }
+  const row = depositsState[idx]!;
+  if (row.status === 'CANCELLED') {
+    throw new MockHttpError(409, 'CONFLICT', 'Phiếu cọc đã bị hủy trước đó.');
+  }
+  const usedInPaid = invoicesState.some(
+    (inv) => inv.status === 'PAID' && inv.deposits.some((d) => d.depositId === id),
+  );
+  if (usedInPaid) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Hủy hóa đơn sử dụng cọc trước.');
+  }
+
+  const actor = mockActor();
+  const saved = hydrateDeposit({
+    ...row,
+    status: 'CANCELLED',
+    cancelReason: reason,
+    cancelledAt: nowMockIso(),
+    cancelledBy: actor.id,
+    cancelledByName: actor.fullName,
+    availableVnd: 0,
+  });
+  depositsState[idx] = saved;
+  syncReservationBalances(row.reservationId);
+  return saved;
+}
+
+export function createMockInvoice(input: z.infer<typeof CreateInvoice>): Invoice {
+  const res = reservationsState.find((r) => r.id === input.reservationId);
+  if (!res) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy đặt phòng.');
+  }
+  if (input.companyId && !companiesState.some((c) => c.id === input.companyId)) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Công ty không tồn tại.');
+  }
+
+  const folio = computeMockFolio(input.reservationId);
+  const selectedNightIds = new Set<string>();
+
+  for (const selection of input.lines) {
+    const room = folio.rooms.find((r) => r.reservationRoomId === selection.reservationRoomId);
+    if (!room) {
+      throw new MockHttpError(422, 'BUSINESS_RULE', 'Phòng không thuộc đặt phòng.');
+    }
+    const nights = folio.lines.filter((l) => l.reservationRoomId === selection.reservationRoomId);
+    if (!selection.roomNightIds && nights.length > 0 && nights.every((n) => n.invoiced)) {
+      throw new MockHttpError(409, 'CONFLICT', 'Phòng này đã xuất hóa đơn toàn bộ.');
+    }
+    const targetIds =
+      selection.roomNightIds ?? nights.filter((n) => !n.invoiced).map((n) => n.roomNightId);
+    for (const nid of targetIds) {
+      if (selectedNightIds.has(nid)) {
+        throw new MockHttpError(422, 'BUSINESS_RULE', 'Đêm bị chọn hai lần.');
+      }
+      const night = nights.find((n) => n.roomNightId === nid);
+      if (!night) {
+        throw new MockHttpError(422, 'BUSINESS_RULE', 'Đêm không thuộc phòng.');
+      }
+      if (night.invoiced) {
+        throw new MockHttpError(409, 'CONFLICT', 'Đêm đã được xuất hóa đơn.');
+      }
+      selectedNightIds.add(nid);
+    }
+  }
+
+  if (input.wholeGroup) {
+    for (const l of folio.lines.filter((l) => !l.invoiced)) {
+      selectedNightIds.add(l.roomNightId);
+    }
+  }
+
+  const selectedLines = folio.lines.filter((l) => selectedNightIds.has(l.roomNightId));
+  const invalidRoom = selectedLines.some((l) => {
+    const slot = res.rooms.find((r) => r.id === l.reservationRoomId);
+    return !slot || slot.status === 'CANCELLED' || slot.status === 'NO_SHOW';
+  });
+  if (invalidRoom) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Không lập hóa đơn phòng đã hủy.');
+  }
+
+  const paidInvoicesForRes = invoicesState.filter(
+    (inv) => inv.reservationId === input.reservationId && inv.status === 'PAID',
+  );
+  const invoiceLines: Invoice['lines'] = [];
+
+  for (const room of folio.rooms) {
+    const roomLines = folio.lines.filter((l) => l.reservationRoomId === room.reservationRoomId);
+    const effectiveMap = computeRoomNightEffectiveAmounts(room, roomLines, paidInvoicesForRes);
+    for (const n of roomLines) {
+      if (!n.invoiced && selectedNightIds.has(n.roomNightId)) {
+        const eff = effectiveMap.get(n.roomNightId);
+        invoiceLines.push({
+          id: nextMockUuid(0x0625),
+          reservationRoomId: n.reservationRoomId,
+          roomNightId: n.roomNightId,
+          paymentTransferId: null,
+          description: `Room night ${n.stayDate}`,
+          amountVnd: eff?.effectiveAmountVnd ?? n.amountVnd,
+        });
+      }
+    }
+  }
+
+  const transferIds = new Set(input.transferIds);
+  if (transferIds.size !== input.transferIds.length) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Khoản chuyển bị lặp.');
+  }
+  if (input.wholeGroup) {
+    for (const t of folio.transfers.filter(
+      (t) => t.toReservationId === input.reservationId && t.status === 'ACTIVE',
+    )) {
+      const alreadyPaid = paidInvoicesForRes.some((inv) =>
+        inv.lines.some((l) => l.paymentTransferId === t.id),
+      );
+      if (!alreadyPaid) transferIds.add(t.id);
+    }
+  }
+
+  for (const tid of transferIds) {
+    const t = folio.transfers.find(
+      (x) =>
+        x.id === tid &&
+        x.toReservationId === input.reservationId &&
+        x.status === 'ACTIVE',
+    );
+    if (!t) {
+      throw new MockHttpError(422, 'BUSINESS_RULE', 'Khoản chuyển không hợp lệ.');
+    }
+    const alreadyPaid = paidInvoicesForRes.some((inv) =>
+      inv.lines.some((l) => l.paymentTransferId === tid),
+    );
+    if (alreadyPaid) {
+      throw new MockHttpError(409, 'CONFLICT', 'Khoản chuyển đã được thanh toán.');
+    }
+    invoiceLines.push({
+      id: nextMockUuid(0x0626),
+      reservationRoomId: t.fromReservationRoomId,
+      roomNightId: null,
+      paymentTransferId: tid,
+      description: 'Transferred payable',
+      amountVnd: t.amountVnd,
+    });
+  }
+
+  if (invoiceLines.length === 0) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Không có đêm hoặc khoản chuyển cần thanh toán.');
+  }
+
+  const seenDepositIds = new Set<string>();
+  for (const depReq of input.deposits) {
+    if (seenDepositIds.has(depReq.depositId)) {
+      throw new MockHttpError(422, 'BUSINESS_RULE', 'Cọc bị lặp.');
+    }
+    seenDepositIds.add(depReq.depositId);
+    const credit = depositsState.find((d) => d.id === depReq.depositId);
+    if (
+      !credit ||
+      credit.reservationId !== input.reservationId ||
+      credit.status === 'CANCELLED' ||
+      availableDepositVndBigInt(credit) < BigInt(depReq.appliedVnd)
+    ) {
+      throw new MockHttpError(422, 'BUSINESS_RULE', 'Cọc không đủ hoặc không thuộc đặt phòng.');
+    }
+    if (
+      credit.reservationRoomId &&
+      !selectedLines.some((l) => l.reservationRoomId === credit.reservationRoomId)
+    ) {
+      throw new MockHttpError(422, 'BUSINESS_RULE', 'Cọc phòng chỉ áp dụng cho phòng đó.');
+    }
+  }
+
+  const lineSum = invoiceLines.reduce((acc, l) => acc + BigInt(l.amountVnd), BigInt(0));
+  const appliedSum = input.deposits.reduce((acc, d) => acc + BigInt(d.appliedVnd), BigInt(0));
+  const computedTotal = lineSum - appliedSum;
+  if (computedTotal < BigInt(0) || computedTotal !== BigInt(input.totalVnd)) {
+    throw new MockHttpError(
+      422,
+      'BUSINESS_RULE',
+      'Tổng hóa đơn phải bằng tiền dòng trừ cọc, sai lệch 0 đồng.',
+    );
+  }
+
+  const payments: Invoice['payments'] = input.payments.map((p) => {
+    if (!mockCatalog.paymentMethods.some((m) => m.id === p.paymentMethodId)) {
+      throw new MockHttpError(422, 'BUSINESS_RULE', 'Phương thức thanh toán không tồn tại.');
+    }
+    const amtVnd = Number(
+      moneyInputToVndBigInt({
+        currencyCode: p.currencyCode,
+        amount: p.amount,
+        amountUsd: p.amountUsd,
+        exchangeRate: p.exchangeRate,
+      }),
+    );
+    return {
+      id: nextMockUuid(0x0627),
+      amount: p.amount,
+      amountUsd: p.amountUsd,
+      exchangeRate: p.exchangeRate,
+      amountVnd: amtVnd,
+      currencyCode: p.currencyCode,
+      paymentMethodId: p.paymentMethodId,
+    };
+  });
+
+  const paidSum = payments.reduce((acc, p) => acc + BigInt(p.amountVnd), BigInt(0));
+  const availableCredit = computeAvailableCreditBigInt(paidInvoicesForRes);
+  if (paidSum + availableCredit < computedTotal) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Thanh toán chưa đủ tổng hóa đơn.');
+  }
+  const creditNeeded = computedTotal > paidSum ? computedTotal - paidSum : BigInt(0);
+  const creditApplied = creditNeeded < availableCredit ? creditNeeded : availableCredit;
+  if (
+    lineSum > BigInt(0) &&
+    payments.length === 0 &&
+    appliedSum === BigInt(0) &&
+    creditApplied === BigInt(0)
+  ) {
+    throw new MockHttpError(
+      422,
+      'BUSINESS_RULE',
+      'Vui lòng nhập số tiền thanh toán hoặc áp dụng tiền cọc.',
+    );
+  }
+
+  const actor = mockActor();
+  const code = `P${String(nextInvoiceCodeSeq).padStart(6, '0')}`;
+  nextInvoiceCodeSeq += 1;
+  const now = nowMockIso();
+
+  const created = Invoice.parse({
+    id: nextMockUuid(0x0624),
+    code,
+    reservationId: input.reservationId,
+    receiptType: input.receiptType,
+    customerName: input.customerName ?? null,
+    companyId: input.companyId ?? res.companyId,
+    taxCode: input.taxCode ?? null,
+    address: input.address ?? null,
+    status: 'PAID',
+    paidAt: now,
+    cashierId: actor.id,
+    cashierName: actor.fullName,
+    printFlags: input.printFlags,
+    lines: invoiceLines,
+    payments,
+    deposits: input.deposits,
+    totalVnd: Number(computedTotal),
+    paidVnd: Number(paidSum),
+    remainingVnd: Number(computedTotal - paidSum - creditApplied),
+    createdAt: now,
+    createdBy: actor.id,
+    createdByName: actor.fullName,
+    cancelReason: null,
+    cancelledAt: null,
+    cancelledBy: null,
+    cancelledByName: null,
+  });
+
+  if (creditApplied > BigInt(0)) {
+    creditAppliedByInvoiceId.set(created.id, creditApplied);
+  }
+  invoicesState = [created, ...invoicesState];
+
+  for (const depId of seenDepositIds) {
+    const depIdx = depositsState.findIndex((d) => d.id === depId);
+    if (depIdx >= 0) {
+      const cur = depositsState[depIdx]!;
+      const avail = availableDepositVndBigInt(cur);
+      depositsState[depIdx] = hydrateDeposit({
+        ...cur,
+        status: avail === BigInt(0) ? 'APPLIED' : 'ACTIVE',
+      });
+    }
+  }
+
+  syncReservationBalances(input.reservationId);
+  return created;
+}
+
+export function cancelMockInvoice(id: string, reason: string): Invoice {
+  const idx = invoicesState.findIndex((inv) => inv.id === id);
+  if (idx < 0) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy hóa đơn.');
+  }
+  const row = invoicesState[idx]!;
+  if (row.status !== 'PAID') {
+    throw new MockHttpError(409, 'CONFLICT', 'Hóa đơn đã bị hủy trước đó.');
+  }
+  const actor = mockActor();
+  const updated = Invoice.parse({
+    ...row,
+    status: 'CANCELLED',
+    cancelReason: reason,
+    cancelledAt: nowMockIso(),
+    cancelledBy: actor.id,
+    cancelledByName: actor.fullName,
+  });
+  invoicesState[idx] = updated;
+  creditAppliedByInvoiceId.delete(updated.id);
+
+  for (const depApp of row.deposits) {
+    const depIdx = depositsState.findIndex((d) => d.id === depApp.depositId);
+    if (depIdx >= 0) {
+      const cur = depositsState[depIdx]!;
+      const avail = availableDepositVndBigInt(cur);
+      depositsState[depIdx] = hydrateDeposit({
+        ...cur,
+        status: avail > BigInt(0) ? 'ACTIVE' : 'REFUNDED',
+      });
+    }
+  }
+
+  syncReservationBalances(row.reservationId);
+  return updated;
+}
+
+export function getMockInvoice(id: string): Invoice {
+  const found = invoicesState.find((inv) => inv.id === id);
+  if (!found) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy hóa đơn.');
+  }
+  return Invoice.parse(found);
+}
+
+export function getMockDeposit(id: string): Deposit {
+  const found = depositsState.find((d) => d.id === id);
+  if (!found) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy phiếu đặt cọc.');
+  }
+  return Deposit.parse(found);
+}
+
+export function getMockReservationRoomPair(rid: string): {
+  reservation: Reservation;
+  room: ReservationRoom;
+} {
+  const { resIdx, roomIdx } = findReservationIndexByRoomId(rid);
+  const res = reservationsState[resIdx]!;
+  const room = res.rooms[roomIdx]!;
+  return {
+    reservation: cloneReservation(res),
+    room: { ...room },
+  };
+}
+
+export function searchMockInvoices(
+  query: z.infer<typeof InvoiceSearchQuery>,
+): z.infer<typeof InvoiceSearchResponse> {
+  validateMockDateRange(query.createdFrom, query.createdTo);
+  validateMockDateRange(query.paidFrom, query.paidTo);
+  validateMockDateRange(query.arrivalFrom, query.arrivalTo);
+  validateMockDateRange(query.departureFrom, query.departureTo);
+
+  const resById = new Map(reservationsState.map((r) => [r.id, r]));
+  const filtered = invoicesState.filter((inv) => {
+    const res = resById.get(inv.reservationId);
+    if (query.code && !normalizeSearchText(inv.code).includes(normalizeSearchText(query.code))) {
+      return false;
+    }
+    if (query.reservationId && inv.reservationId !== query.reservationId) {
+      return false;
+    }
+    if (
+      query.reservationCode &&
+      !normalizeSearchText(res?.code ?? '').includes(normalizeSearchText(query.reservationCode))
+    ) {
+      return false;
+    }
+    if (
+      query.groupName &&
+      !normalizeSearchText(res?.groupName ?? '').includes(normalizeSearchText(query.groupName))
+    ) {
+      return false;
+    }
+    if (query.companyId && inv.companyId !== query.companyId) return false;
+    if (query.status && inv.status !== query.status) return false;
+    if (query.createdBy && inv.createdBy !== query.createdBy) return false;
+    if (!dateInFilterRange(inv.createdAt, query.createdFrom, query.createdTo)) return false;
+    if (!dateInFilterRange(inv.paidAt, query.paidFrom, query.paidTo)) return false;
+    if (
+      query.paymentMethodId &&
+      !inv.payments.some((p) => p.paymentMethodId === query.paymentMethodId)
+    ) {
+      return false;
+    }
+
+    const lineRoomIds = new Set(inv.lines.map((l) => l.reservationRoomId));
+    const matchedRooms = (res?.rooms ?? []).filter((rm) => lineRoomIds.has(rm.id));
+    if (query.roomId && !matchedRooms.some((rm) => rm.roomId === query.roomId)) {
+      return false;
+    }
+    if (query.arrivalFrom || query.arrivalTo) {
+      if (
+        !matchedRooms.some((rm) => dateInFilterRange(rm.arrivalAt, query.arrivalFrom, query.arrivalTo))
+      ) {
+        return false;
+      }
+    }
+    if (query.departureFrom || query.departureTo) {
+      if (
+        !matchedRooms.some((rm) =>
+          dateInFilterRange(rm.departureAt, query.departureFrom, query.departureTo),
+        )
+      ) {
+        return false;
+      }
+    }
+    if (query.guestName) {
+      const needle = normalizeSearchText(query.guestName);
+      const matchesGuest =
+        matchedRooms.some((rm) =>
+          rm.guests.some((g) => normalizeSearchText(g.guest.fullName).includes(needle)),
+        ) || normalizeSearchText(inv.customerName ?? '').includes(needle);
+      if (!matchesGuest) return false;
+    }
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    const tDiff = Date.parse(b.paidAt) - Date.parse(a.paidAt);
+    return tDiff !== 0 ? tDiff : a.id.localeCompare(b.id);
+  });
+
+  const total = filtered.length;
+  const start = (query.page - 1) * query.pageSize;
+  const items = filtered.slice(start, start + query.pageSize);
+  return InvoiceSearchResponse.parse({
+    items,
+    total,
+    page: query.page,
+    pageSize: query.pageSize,
+  });
+}
+
+export function createMockPaymentTransfer(
+  input: z.infer<typeof CreatePaymentTransfer>,
+): PaymentTransfer {
+  const { resIdx, roomIdx } = findReservationIndexByRoomId(input.fromReservationRoomId);
+  const sourceRes = reservationsState[resIdx]!;
+  const sourceRoom = sourceRes.rooms[roomIdx]!;
+
+  if (sourceRes.id === input.toReservationId) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Chọn đặt phòng nhận khác.');
+  }
+  const targetRes = reservationsState.find((r) => r.id === input.toReservationId);
+  if (!targetRes) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy đặt phòng nhận.');
+  }
+  if (!targetRes.rooms.some((rm) => rm.status !== 'CANCELLED' && rm.status !== 'NO_SHOW')) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Đặt phòng nhận không còn phòng hợp lệ.');
+  }
+  if (sourceRoom.status === 'CANCELLED' || sourceRoom.status === 'NO_SHOW') {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Phòng nguồn không hợp lệ.');
+  }
+
+  const folio = computeMockFolio(sourceRes.id, sourceRoom.id);
+  const folioRoom = folio.rooms[0]!;
+  const paidInvoices = invoicesState.filter(
+    (inv) => inv.reservationId === sourceRes.id && inv.status === 'PAID',
+  );
+  const effectiveMap = computeRoomNightEffectiveAmounts(folioRoom, folio.lines, paidInvoices);
+  let unbilledAvailable = BigInt(0);
+  for (const l of folio.lines) {
+    if (!l.invoiced) {
+      unbilledAvailable += BigInt(effectiveMap.get(l.roomNightId)?.effectiveAmountVnd ?? l.amountVnd);
+    }
+  }
+  if (BigInt(input.amountVnd) > unbilledAvailable) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Khoản chuyển vượt tiền đêm chưa xuất hóa đơn.');
+  }
+  if (BigInt(input.amountVnd) > BigInt(folio.remainingVnd)) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Khoản chuyển vượt số phải trả.');
+  }
+
+  const actor = mockActor();
+  const created = PaymentTransfer.parse({
+    id: nextMockUuid(0x0640),
+    fromReservationRoomId: input.fromReservationRoomId,
+    toReservationId: input.toReservationId,
+    amountVnd: input.amountVnd,
+    status: 'ACTIVE',
+    createdAt: nowMockIso(),
+    createdBy: actor.id,
+    createdByName: actor.fullName,
+    cancelReason: null,
+    cancelledAt: null,
+    cancelledBy: null,
+    cancelledByName: null,
+  });
+
+  transfersState = [created, ...transfersState];
+  syncReservationBalances(sourceRes.id);
+  syncReservationBalances(targetRes.id);
+  return created;
+}
+
+export function cancelMockPaymentTransfer(id: string, reason: string): PaymentTransfer {
+  const idx = transfersState.findIndex((t) => t.id === id);
+  if (idx < 0) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy khoản chuyển thanh toán.');
+  }
+  const row = transfersState[idx]!;
+  if (row.status !== 'ACTIVE') {
+    throw new MockHttpError(409, 'CONFLICT', 'Khoản chuyển đã bị hủy trước đó.');
+  }
+
+  const { resIdx } = findReservationIndexByRoomId(row.fromReservationRoomId);
+  const sourceRes = reservationsState[resIdx]!;
+
+  const blocked = invoicesState.some((inv) => {
+    if (inv.status !== 'PAID') return false;
+    return inv.lines.some(
+      (l) =>
+        l.paymentTransferId === id ||
+        (l.reservationRoomId === row.fromReservationRoomId &&
+          inv.reservationId === sourceRes.id),
+    );
+  });
+  if (blocked) {
+    throw new MockHttpError(
+      422,
+      'BUSINESS_RULE',
+      'Hủy hóa đơn liên quan trước khi hủy chuyển thanh toán.',
+    );
+  }
+
+  const actor = mockActor();
+  const updated = PaymentTransfer.parse({
+    ...row,
+    status: 'CANCELLED',
+    cancelReason: reason,
+    cancelledAt: nowMockIso(),
+    cancelledBy: actor.id,
+    cancelledByName: actor.fullName,
+  });
+  transfersState[idx] = updated;
+  syncReservationBalances(sourceRes.id);
+  syncReservationBalances(row.toReservationId);
+  return updated;
+}
+
+export function searchMockPaymentVouchers(
+  query: z.infer<typeof PaymentVoucherSearchQuery>,
+): z.infer<typeof PaymentVoucherSearchResponse> {
+  validateMockDateRange(query.createdFrom, query.createdTo);
+  validateMockDateRange(query.accountingFrom, query.accountingTo);
+
+  const filtered = vouchersState
+    .filter((v) => {
+      if (query.code && !normalizeSearchText(v.code).includes(normalizeSearchText(query.code))) {
+        return false;
+      }
+      if (query.reasonId && v.reasonId !== query.reasonId) return false;
+      if (query.deleted ? !v.deletedAt : Boolean(v.deletedAt)) return false;
+      if (!dateInFilterRange(v.createdAt, query.createdFrom, query.createdTo)) return false;
+      if (query.accountingFrom && v.accountingDate < query.accountingFrom) return false;
+      if (query.accountingTo && v.accountingDate > query.accountingTo) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const tDiff = Date.parse(b.createdAt) - Date.parse(a.createdAt);
+      return tDiff !== 0 ? tDiff : a.id.localeCompare(b.id);
+    });
+
+  const total = filtered.length;
+  const start = (query.page - 1) * query.pageSize;
+  const items = filtered.slice(start, start + query.pageSize);
+  return PaymentVoucherSearchResponse.parse({
+    items,
+    total,
+    page: query.page,
+    pageSize: query.pageSize,
+  });
+}
+
+export function getMockPaymentVoucher(id: string): PaymentVoucher {
+  const found = vouchersState.find((v) => v.id === id);
+  if (!found) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy phiếu chi.');
+  }
+  return PaymentVoucher.parse(found);
+}
+
+export function createMockPaymentVoucher(
+  input: z.infer<typeof CreatePaymentVoucher>,
+): PaymentVoucher {
+  if (!mockCatalog.paymentMethods.some((m) => m.id === input.paymentMethodId)) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Phương thức thanh toán không tồn tại.');
+  }
+  if (!mockCatalog.voucherReasons.some((r) => r.id === input.reasonId)) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Lý do chi không thuộc danh mục.');
+  }
+  const actor = mockActor();
+  const code = String(nextVoucherCodeSeq).padStart(6, '0');
+  nextVoucherCodeSeq += 1;
+
+  const created = PaymentVoucher.parse({
+    ...input,
+    id: nextMockUuid(0x0631),
+    code,
+    address: input.address ?? null,
+    note: input.note ?? null,
+    createdAt: nowMockIso(),
+    createdBy: actor.id,
+    createdByName: actor.fullName,
+    deletedAt: null,
+    deletedBy: null,
+    deletedByName: null,
+    cancelReason: null,
+    cancelledAt: null,
+    cancelledBy: null,
+    cancelledByName: null,
+  });
+  vouchersState = [created, ...vouchersState];
+  return created;
+}
+
+export function updateMockPaymentVoucher(
+  id: string,
+  input: z.infer<typeof UpdatePaymentVoucher>,
+): PaymentVoucher {
+  const idx = vouchersState.findIndex((v) => v.id === id);
+  if (idx < 0) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy phiếu chi.');
+  }
+  const row = vouchersState[idx]!;
+  if (row.deletedAt || row.cancelledAt) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Phiếu đã hủy/xóa.');
+  }
+  const nextMethodId = input.paymentMethodId ?? row.paymentMethodId;
+  const nextReasonId = input.reasonId ?? row.reasonId;
+  if (!mockCatalog.paymentMethods.some((m) => m.id === nextMethodId)) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Phương thức thanh toán không tồn tại.');
+  }
+  if (!mockCatalog.voucherReasons.some((r) => r.id === nextReasonId)) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Lý do chi không thuộc danh mục.');
+  }
+
+  const updated = PaymentVoucher.parse({
+    ...row,
+    ...input,
+    paymentMethodId: nextMethodId,
+    reasonId: nextReasonId,
+  });
+  vouchersState[idx] = updated;
+  return updated;
+}
+
+export function removeMockPaymentVoucher(
+  id: string,
+  reason: string,
+  cancel = false,
+): PaymentVoucher {
+  const idx = vouchersState.findIndex((v) => v.id === id);
+  if (idx < 0) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy phiếu chi.');
+  }
+  const row = vouchersState[idx]!;
+  if (row.deletedAt || row.cancelledAt) {
+    throw new MockHttpError(409, 'CONFLICT', 'Phiếu chi đã bị xóa hoặc hủy trước đó.');
+  }
+  const actor = mockActor();
+  const now = nowMockIso();
+  const updated = PaymentVoucher.parse({
+    ...row,
+    cancelReason: reason,
+    ...(cancel
+      ? { cancelledAt: now, cancelledBy: actor.id, cancelledByName: actor.fullName }
+      : { deletedAt: now, deletedBy: actor.id, deletedByName: actor.fullName }),
+  });
+  vouchersState[idx] = updated;
+  return updated;
+}
+
+export function computeMockDebts(companyId?: string): z.infer<typeof DebtResponse> {
+  const companyMap = new Map(companiesState.map((c) => [c.id, c.name]));
+  const methodById = new Map(mockCatalog.paymentMethods.map((m) => [m.id, m]));
+  const totals = new Map<
+    string,
+    { companyId: string | null; companyName: string | null; amount: bigint }
+  >();
+
+  const add = (id: string | null, name: string | null, amount: bigint) => {
+    if (amount <= BigInt(0)) return;
+    const key = id ?? '';
+    const existing = totals.get(key) ?? { companyId: id, companyName: name, amount: BigInt(0) };
+    existing.amount += amount;
+    totals.set(key, existing);
+  };
+
+  for (const res of reservationsState) {
+    if (companyId && res.companyId !== companyId) continue;
+    const isDebtMethod = Boolean(methodById.get(res.paymentMethodId)?.isDebt);
+    if (!res.companyPaysRoom && !isDebtMethod) continue;
+    const folio = computeMockFolio(res.id);
+    add(
+      res.companyId,
+      res.companyId ? (companyMap.get(res.companyId) ?? null) : null,
+      BigInt(folio.remainingVnd),
+    );
+  }
+
+  for (const inv of invoicesState) {
+    if (inv.status !== 'PAID') continue;
+    if (companyId && inv.companyId !== companyId) continue;
+    for (const p of inv.payments) {
+      if (!methodById.get(p.paymentMethodId)?.isDebt) continue;
+      add(
+        inv.companyId,
+        inv.companyId ? (companyMap.get(inv.companyId) ?? null) : null,
+        BigInt(p.amountVnd),
+      );
+    }
+  }
+
+  return {
+    items: Array.from(totals.values()).map((x) => ({
+      companyId: x.companyId,
+      companyName: x.companyName,
+      amountVnd: Number(x.amount),
+    })),
+  };
+}
+
+/* ---------- Housekeeping state & helpers (FE-08 / BE-08 parity) ---------- */
+
+function touchRoomHkMeta(
+  roomIds: readonly string[],
+  actor?: { id: string; fullName: string } | null,
+) {
+  const user = mockActor(actor);
+  const updatedAt =
+    toHotelDayjs(new Date().toISOString())?.format('YYYY-MM-DDTHH:mm:ss+07:00') ?? nowMockIso();
+  for (const roomId of roomIds) {
+    roomHkMetaState.set(roomId, {
+      hkUpdatedAt: updatedAt,
+      hkUpdatedBy: user.fullName,
+    });
+  }
+}
+
+export function getMockHousekeepingBoard(
+  query: z.infer<typeof HousekeepingBoardQuery>,
+): z.infer<typeof HousekeepingBoardResponse> {
+  const date = todayHotelIso();
+  const nextDate = addDaysIso(date, 1);
+  const windowStartMs = Date.parse(`${date}T00:00:00+07:00`);
+  const windowEndMs = Date.parse(`${nextDate}T00:00:00+07:00`);
+  const roomClassById = new Map(roomClassesState.map((rc) => [rc.id, rc]));
+
+  const toHotelDate = (iso: string) =>
+    toHotelDayjs(iso)?.format('YYYY-MM-DD') ?? iso.slice(0, 10);
+
+  const staysByRoomId = new Map<
+    string,
+    Array<{ res: Reservation; slot: ReservationRoom }>
+  >();
+
+  for (const res of reservationsState) {
+    for (const slot of res.rooms) {
+      if (!slot.roomId) continue;
+      if (slot.status !== 'TENTATIVE' && slot.status !== 'CONFIRMED' && slot.status !== 'IN_HOUSE') {
+        continue;
+      }
+      const arrMs = Date.parse(slot.arrivalAt);
+      const depMs = Date.parse(slot.departureAt);
+      if (slot.status !== 'IN_HOUSE' && !(arrMs < windowEndMs && depMs > windowStartMs)) {
+        continue;
+      }
+      const list = staysByRoomId.get(slot.roomId) ?? [];
+      list.push({ res, slot });
+      staysByRoomId.set(slot.roomId, list);
+    }
+  }
+
+  for (const list of staysByRoomId.values()) {
+    list.sort((a, b) => {
+      const diff = Date.parse(b.slot.arrivalAt) - Date.parse(a.slot.arrivalAt);
+      if (diff !== 0) return diff;
+      return a.slot.id.localeCompare(b.slot.id);
+    });
+  }
+
+  const filteredRooms = roomsState
+    .filter((room) => {
+      if (query.floor !== undefined && room.floor !== query.floor) return false;
+      if (query.status !== undefined && room.hkStatus !== query.status) return false;
+      return true;
+    })
+    .sort((a, b) => a.floor - b.floor || a.number.localeCompare(b.number, 'en'));
+
+  return HousekeepingBoardResponse.parse({
+    date,
+    rooms: filteredRooms.map((room) => {
+      const candidates = staysByRoomId.get(room.id) ?? [];
+      const stay = candidates.find((c) => c.slot.status === 'IN_HOUSE') ?? candidates[0];
+      const occupancy = !stay
+        ? 'VACANT'
+        : stay.slot.status === 'IN_HOUSE'
+          ? toHotelDate(stay.slot.departureAt) <= date
+            ? 'DEPARTURE'
+            : 'IN_HOUSE'
+          : toHotelDate(stay.slot.arrivalAt) === date
+            ? 'ARRIVAL'
+            : 'VACANT';
+      const repGuest =
+        stay?.slot.guests.find((g) => g.isRepresentative)?.guest ?? stay?.slot.guests[0]?.guest;
+      const guestName =
+        occupancy === 'VACANT' ? null : (repGuest?.fullName ?? stay?.res.bookerName ?? null);
+      const meta = roomHkMetaState.get(room.id);
+
+      return {
+        roomId: room.id,
+        number: room.number,
+        floor: room.floor,
+        roomClassCode: room.roomClassCode,
+        roomClassName: roomClassById.get(room.roomClassId)?.name ?? room.roomClassCode,
+        isVirtual: room.isVirtual,
+        hkStatus: room.hkStatus,
+        note: room.hkNote,
+        occupancy,
+        guestName,
+        hkUpdatedAt: meta?.hkUpdatedAt ?? null,
+        hkUpdatedBy: meta?.hkUpdatedBy ?? null,
+      };
+    }),
+  });
+}
+
+export function setMockRoomsHkStatus(
+  ids: readonly string[],
+  input: z.infer<typeof SetHkStatusRequest>,
+): { count: number; roomIds: string[] } {
+  const idSet = new Set(ids);
+  const existing = roomsState.filter((r) => idSet.has(r.id));
+  if (existing.length !== ids.length) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy phòng yêu cầu.');
+  }
+
+  if (UNBOOKABLE_HK_STATUSES.has(input.status)) {
+    const nowMs = Date.now();
+    const conflicts: Array<{
+      id: string;
+      roomId: string | null;
+      reservationId: string;
+      reservation: { code: string };
+    }> = [];
+
+    for (const res of reservationsState) {
+      for (const slot of res.rooms) {
+        if (!slot.roomId || !idSet.has(slot.roomId)) continue;
+        if (slot.status !== 'TENTATIVE' && slot.status !== 'CONFIRMED' && slot.status !== 'IN_HOUSE') {
+          continue;
+        }
+        if (slot.status === 'IN_HOUSE' || Date.parse(slot.departureAt) > nowMs) {
+          conflicts.push({
+            id: slot.id,
+            roomId: slot.roomId,
+            reservationId: res.id,
+            reservation: { code: res.code },
+          });
+        }
+      }
+    }
+
+    conflicts.sort((a, b) => a.id.localeCompare(b.id));
+    if (conflicts.length > 0) {
+      throw new MockHttpError(409, 'CONFLICT', 'Phòng có đặt phòng đang ở hoặc sắp đến.', {
+        reservations: conflicts,
+      });
+    }
+  }
+
+  roomsState = roomsState.map((room) => {
+    if (!idSet.has(room.id)) return room;
+    return {
+      ...room,
+      hkStatus: input.status,
+      hkNote: input.note !== undefined ? input.note : room.hkNote,
+    };
+  });
+  touchRoomHkMeta(ids);
+  return { count: ids.length, roomIds: [...ids] };
+}
+
+export function cleanMockFloor(floor: number): z.infer<typeof CleanFloorResponse> {
+  const floorRooms = roomsState.filter((r) => r.floor === floor);
+  if (floorRooms.length === 0) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy tầng yêu cầu.');
+  }
+
+  const targetIds = floorRooms
+    .filter((r) => r.hkStatus === 'DIRTY' || r.hkStatus === 'CLEANING')
+    .map((r) => r.id);
+  const targetSet = new Set(targetIds);
+
+  if (targetIds.length > 0) {
+    roomsState = roomsState.map((room) =>
+      targetSet.has(room.id) ? { ...room, hkStatus: 'CLEAN' } : room,
+    );
+    touchRoomHkMeta(targetIds);
+  }
+
+  return CleanFloorResponse.parse({
+    floor,
+    count: targetIds.length,
+    roomIds: targetIds,
+  });
+}
+
+export function getMockReportsContext() {
+  const actor = mockActor();
+  return {
+    generatedByName: actor.fullName,
+    generatedAt: nowMockIso(),
+    reservations: reservationsState,
+    invoices: invoicesState,
+    deposits: depositsState,
+    vouchers: vouchersState,
+    rooms: roomsState,
+    roomClasses: roomClassesState,
+    companies: companiesState,
+    computeFolio: computeMockFolio,
+  };
 }

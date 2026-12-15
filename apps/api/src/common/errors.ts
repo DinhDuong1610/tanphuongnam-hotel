@@ -1,6 +1,7 @@
 import {
   ArgumentsHost,
   Catch,
+  ConflictException,
   ExceptionFilter,
   HttpException,
   UnprocessableEntityException,
@@ -91,7 +92,13 @@ export class ApiExceptionFilter implements ExceptionFilter {
         code,
         message:
           error instanceof BusinessRuleException ? error.message : message,
-        details: error instanceof BusinessRuleException ? error.details : null,
+        details:
+          error instanceof BusinessRuleException
+            ? error.details
+            : error instanceof ConflictException &&
+                typeof error.getResponse() === "object"
+              ? ((error.getResponse() as { details?: unknown }).details ?? null)
+              : null,
       };
     }
     host

@@ -466,7 +466,7 @@ export class ReservationService {
         where: { id: row.id },
         include: roomInclude,
       });
-      await this.applyStay(tx, stay, "check-in", new Date());
+      await this.applyStay(tx, stay, "check-in", new Date(), user);
     }
   }
   async individual(input: CreateIndividualReservationRequest, user: string) {
@@ -1030,7 +1030,13 @@ export class ReservationService {
     if (ids.length)
       await tx.$queryRaw`SELECT id FROM room WHERE id IN (${Prisma.join([...new Set(ids)].sort().map((id) => Prisma.sql`${id}::uuid`))}) ORDER BY id FOR UPDATE`;
   }
-  private async applyStay(tx: Tx, row: RoomRow, action: StayAction, now: Date) {
+  private async applyStay(
+    tx: Tx,
+    row: RoomRow,
+    action: StayAction,
+    now: Date,
+    user: string,
+  ) {
     if (!row.roomId)
       throw new BusinessRuleException(
         "Phải gán phòng trước khi thao tác lưu trú.",
@@ -1066,7 +1072,7 @@ export class ReservationService {
       // marks the used room as needing cleaning. Dirty check-in is permitted by F7.
       await tx.room.update({
         where: { id: row.roomId },
-        data: { hkStatus: "DIRTY" },
+        data: { hkStatus: "DIRTY", hkUpdatedAt: new Date(), hkUpdatedBy: user },
       });
     } else {
       if (row.status !== "IN_HOUSE")
@@ -1107,7 +1113,7 @@ export class ReservationService {
       }
       await tx.room.update({
         where: { id: row.roomId },
-        data: { hkStatus: "DIRTY" },
+        data: { hkStatus: "DIRTY", hkUpdatedAt: new Date(), hkUpdatedBy: user },
       });
     }
     return this.financialRoom(
@@ -1119,12 +1125,16 @@ export class ReservationService {
     );
   }
 
-  async stay(rid: string, action: StayAction) {
+  async stay(rid: string, action: StayAction, user: string) {
     return this.db.$transaction(async (tx) =>
-      this.applyStay(tx, await this.child(tx, rid), action, new Date()),
+      this.applyStay(tx, await this.child(tx, rid), action, new Date(), user),
     );
   }
-  async stays(input: z.infer<typeof StaySelection>, action: StayAction) {
+  async stays(
+    input: z.infer<typeof StaySelection>,
+    action: StayAction,
+    user: string,
+  ) {
     return this.db.$transaction(
       async (tx) => {
         // Lock all parents and inventory in stable order before touching children.
@@ -1156,7 +1166,7 @@ export class ReservationService {
         const now = new Date();
         const items: ReservationRoom[] = [];
         for (const row of rows)
-          items.push(await this.applyStay(tx, row, action, now));
+          items.push(await this.applyStay(tx, row, action, now, user));
         return { items };
       },
       { timeout: 30000 },
@@ -1205,7 +1215,7 @@ export class ReservationService {
       });
       await tx.room.update({
         where: { id: row.roomId },
-        data: { hkStatus: "DIRTY" },
+        data: { hkStatus: "DIRTY", hkUpdatedAt: new Date(), hkUpdatedBy: user },
       });
       return this.financialRoom(
         tx,

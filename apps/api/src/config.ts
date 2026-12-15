@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 export const environmentSchema = z.object({
+  HOTEL_NAME: z.string().default("KHÁCH SẠN TÂN PHƯƠNG NAM"),
+  HOTEL_ADDRESS: z.string().default(""),
+  HOTEL_PHONE: z.string().default(""),
+  HOTEL_TAX_CODE: z.string().default(""),
   ALLOW_CHECKOUT_WITH_DEBT: z
     .enum(["true", "false"])
     .default("false")

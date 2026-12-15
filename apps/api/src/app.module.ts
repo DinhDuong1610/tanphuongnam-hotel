@@ -1,3 +1,11 @@
+import { ReportsController } from "./reports/reports.controller";
+import { ResidenceController } from "./residence/residence.controller";
+import { ResidenceService } from "./residence/residence.service";
+import { ReportsService } from "./reports/reports.service";
+import { HousekeepingController } from "./housekeeping/housekeeping.controller";
+import { HousekeepingService } from "./housekeeping/housekeeping.service";
+import { PrintController } from "./print/print.controller";
+import { PrintService } from "./print/print.service";
 import { FinanceController } from "./finance/finance.controller";
 import { FinanceService } from "./finance/finance.service";
 import { ReservationController } from "./reservations/reservation.controller";
@@ -67,6 +75,8 @@ class HealthController {
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
   ],
   controllers: [
+    ResidenceController,
+    ReportsController,
     AuthController,
     HealthController,
     CatalogController,
@@ -75,8 +85,12 @@ class HealthController {
     ReservationController,
     FinanceController,
     GuestController,
+    HousekeepingController,
+    PrintController,
   ],
   providers: [
+    ResidenceService,
+    ReportsService,
     AuthService,
     CodeSequenceService,
     CatalogService,
@@ -85,6 +99,8 @@ class HealthController {
     ReservationService,
     FinanceService,
     GuestService,
+    HousekeepingService,
+    PrintService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
   ],

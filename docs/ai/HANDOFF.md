@@ -69,3 +69,13 @@
   3. Mã đoàn đầu tiên sau reset là B000002 (seed tiêu 1 số?) — kiểm tra sau.
 - **Lưu ý môi trường:** Next 16 chỉ cho 1 `next dev` mỗi thư mục → chạy web thật song song thì dùng `next build` + `next start -p <port>` với `NEXT_PUBLIC_API_BASE_URL`; API: `API_PORT`, `WEB_ORIGIN`. Script dò M1 (Playwright) ở scratchpad phiên này, nên chuyển vào `.agents/tools/m1-flows.cjs` (đã chép). DB dev đã bị `db:reset` trong lúc dò (mật khẩu `minh` hiện là `NewPass@2026`).
 - **Còn lại cho nghiệm thu M1:** thêm `GET /guests`, chụp ảnh chính thức vào `docs/reports/M1/`, viết README, merge develop→main, tag `m1`.
+
+## 2026-12-14 — TẠM DỪNG theo yêu cầu khách (máy nặng)
+- **Đã release:** M0 (tag m0), M1 (tag m1, main `516a761`). Develop xanh 6/6 sau merge BE-08 + FE-06b.
+- **M2 đã merge:** BE-06, BE-06b, BE-07, BE-08, BE-11, FE-06, FE-06b, FE-07. Mặc định tạm cho câu hỏi khách: DECISIONS #28–36.
+- **Đang chạy lúc dừng (để tự xong, chưa review):** FE-08 (Gemini, màn buồng phòng + follow-up FE-06b; conversation `4bfeb575-8115-443d-8010-cdcbdd0b0170`), BE-09 (Codex, 9 báo cáo M3).
+- **Khi khách nói "tiếp tục":**
+  1. Review FE-08 + BE-09 (subagent review, một lệnh verify gộp). Codex không tự commit được → Lead commit thay (`Co-Authored-By: Codex`). BE-09 có contracts mới → `npm run build -w @tpn/contracts`; có thể có migration → `npm run db:migrate -w @tpn/api`.
+  2. PM-04 nghiệm thu M2 (subagent theo `.claude/skills/pm-acceptance`): luồng đặt → nhận phòng → thu cọc → thanh toán (VND+USD, đổi trừ cọc) → trả phòng; buồng phòng; bản in. Chạy hệ thống thật bằng `next build` + `next start -p 3001` và API `API_PORT=4001 WEB_ORIGIN=http://localhost:3001`; script mẫu `.agents/tools/m1-flows.cjs`. Ảnh vào `docs/reports/M2/`. Đạt → merge main, tag m2.
+  3. M3 còn: BE-10 (khai báo lưu trú), FE-09 (trang báo cáo + in A4), FE-10 (khai báo lưu trú).
+- **Vướng còn mở:** GitHub Actions chưa từng chạy (repo private, kiểm tra Billing/Actions). Worktree cũ trong `../tanphuongnam-wt/` có thể dọn bằng `git worktree remove` khi rảnh.

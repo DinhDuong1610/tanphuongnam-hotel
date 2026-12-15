@@ -262,16 +262,16 @@ export class ReservationController {
   @HttpCode(200)
   @ApiParam({ name: "rid", format: "uuid" })
   @ApiOkResponse(roomResponse)
-  checkIn(@Param("rid", idPipe) rid: string) {
-    return this.service.stay(rid, "check-in");
+  checkIn(@Param("rid", idPipe) rid: string, @CurrentUser() user: User) {
+    return this.service.stay(rid, "check-in", user.id);
   }
 
   @Post("reservation-rooms/:rid/check-out")
   @HttpCode(200)
   @ApiParam({ name: "rid", format: "uuid" })
   @ApiOkResponse(roomResponse)
-  checkOut(@Param("rid", idPipe) rid: string) {
-    return this.service.stay(rid, "check-out");
+  checkOut(@Param("rid", idPipe) rid: string, @CurrentUser() user: User) {
+    return this.service.stay(rid, "check-out", user.id);
   }
 
   // Task terminology: restore-check-in restores occupancy after checkout.
@@ -283,16 +283,16 @@ export class ReservationController {
   @HttpCode(200)
   @ApiParam({ name: "rid", format: "uuid" })
   @ApiOkResponse(roomResponse)
-  restoreCheckIn(@Param("rid", idPipe) rid: string) {
-    return this.service.stay(rid, "restore-check-in");
+  restoreCheckIn(@Param("rid", idPipe) rid: string, @CurrentUser() user: User) {
+    return this.service.stay(rid, "restore-check-in", user.id);
   }
 
   @Post("reservation-rooms/:rid/revert-check-in")
   @HttpCode(200)
   @ApiParam({ name: "rid", format: "uuid" })
   @ApiOkResponse(roomResponse)
-  revertCheckIn(@Param("rid", idPipe) rid: string) {
-    return this.service.stay(rid, "revert-check-in");
+  revertCheckIn(@Param("rid", idPipe) rid: string, @CurrentUser() user: User) {
+    return this.service.stay(rid, "revert-check-in", user.id);
   }
 
   @Post("check-ins")
@@ -304,8 +304,9 @@ export class ReservationController {
   checkIns(
     @Body(new ZodValidationPipe(StaySelection))
     input: z.infer<typeof StaySelection>,
+    @CurrentUser() user: User,
   ) {
-    return this.service.stays(input, "check-in");
+    return this.service.stays(input, "check-in", user.id);
   }
 
   @Post("check-outs")
@@ -317,8 +318,9 @@ export class ReservationController {
   checkOuts(
     @Body(new ZodValidationPipe(StaySelection))
     input: z.infer<typeof StaySelection>,
+    @CurrentUser() user: User,
   ) {
-    return this.service.stays(input, "check-out");
+    return this.service.stays(input, "check-out", user.id);
   }
 
   @Post("restore-check-ins")
@@ -330,8 +332,9 @@ export class ReservationController {
   restoreCheckIns(
     @Body(new ZodValidationPipe(StaySelection))
     input: z.infer<typeof StaySelection>,
+    @CurrentUser() user: User,
   ) {
-    return this.service.stays(input, "restore-check-in");
+    return this.service.stays(input, "restore-check-in", user.id);
   }
 
   @Post("reservation-rooms/:rid/move")

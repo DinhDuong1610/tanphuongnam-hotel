@@ -235,3 +235,89 @@ export async function apiRequest(
 
   return parsed.data;
 }
+
+export interface BlobDownloadResult {
+  blob: Blob;
+  filename: string;
+  contentType: string;
+}
+
+export function extractFilenameFromContentDisposition(
+  headerValue: string | null | undefined,
+): string | null {
+  if (!headerValue) return null;
+
+  // Prefer RFC 5987 filename* if present, then quoted or unquoted filename=.
+  const utf8Match = /filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;\s]+)/i.exec(headerValue);
+  if (utf8Match?.[1]) {
+    try {
+      const decoded = decodeURIComponent(utf8Match[1].replace(/^["']|["']$/g, ''));
+      const clean = decoded.split(/[\\/]/).pop()?.trim();
+      if (clean) return clean;
+    } catch {
+      // fall through to standard filename=
+    }
+  }
+
+  const quotedMatch = /filename\s*=\s*"([^"]+)"/i.exec(headerValue);
+  if (quotedMatch?.[1]) {
+    const clean = quotedMatch[1].split(/[\\/]/).pop()?.trim();
+    if (clean) return clean;
+  }
+
+  const plainMatch = /filename\s*=\s*([^;\s]+)/i.exec(headerValue);
+  if (plainMatch?.[1]) {
+    const clean = plainMatch[1].replace(/^["']|["']$/g, '').split(/[\\/]/).pop()?.trim();
+    if (clean) return clean;
+  }
+
+  return null;
+}
+
+export interface ApiBlobRequestOptions {
+  accept: string;
+  fallbackFilename: string;
+  signal?: AbortSignal;
+}
+
+export async function apiBlobRequest(
+  path: string,
+  options: ApiBlobRequestOptions,
+): Promise<BlobDownloadResult> {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const url = `${getApiBaseUrl()}${normalizedPath}`;
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'GET',
+      credentials: 'include',
+      headers: {
+        Accept: options.accept,
+      },
+      signal: options.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    throw new ApiClientError(0, {
+      code: 'NETWORK_ERROR',
+      message: 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng.',
+      details: err instanceof Error ? err.message : undefined,
+    });
+  }
+
+  if (!response.ok) {
+    const apiError = await parseApiErrorResponse(response);
+    throw new ApiClientError(response.status, apiError);
+  }
+
+  const filename =
+    extractFilenameFromContentDisposition(response.headers.get('content-disposition')) ??
+    options.fallbackFilename;
+  const blob = await response.blob();
+  const contentType = response.headers.get('content-type') ?? blob.type ?? '';
+
+  return { blob, filename, contentType };
+}

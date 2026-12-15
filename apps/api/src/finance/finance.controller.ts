@@ -150,7 +150,7 @@ export class FinanceController {
   @ApiCreatedResponse({ schema: schema(Invoice) })
   @ApiOperation({
     description:
-      "totalVnd = sum(lines) − applied deposits exactly. Payments may exceed total; the excess is guest credit. Print returns data and flags for the client print view.",
+      "totalVnd = sum(lines) − applied deposits exactly. Payments plus available reservation credit must cover total; excess payments become guest credit for subsequent invoices. Cancellation restores consumed credit. Print returns server-rendered A4 HTML.",
   })
   invoice(
     @Body(pipe(CreateInvoice)) body: CreateInvoice,
@@ -178,11 +178,15 @@ export class FinanceController {
   ) {
     return this.service.invoices(q);
   }
-  @Get("invoices/:id/print")
+  @Get("invoices/:id")
   @idDocs()
+  @ApiOperation({
+    summary:
+      "Read one invoice as JSON, including financial details and actor names",
+  })
   @ApiOkResponse({ schema: schema(Invoice) })
-  print(@Param("id", pipe(Uuid)) id: string) {
-    return this.service.print(id);
+  invoiceById(@Param("id", pipe(Uuid)) id: string) {
+    return this.service.invoiceById(id);
   }
   @Post("payment-transfers")
   @ApiBody({ schema: schema(CreatePaymentTransfer) })

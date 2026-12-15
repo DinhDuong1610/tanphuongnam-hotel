@@ -1,16 +1,24 @@
 'use client';
 
-import { useParams } from 'next/navigation';
-import { UnderDevelopmentView } from '@/components/shell/under-development-view';
+import * as React from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
+import { PaymentFolioView } from '@/components/finance/payment-folio-view';
 
-export default function ReservationPaymentPlaceholderPage() {
+function PaymentFolioRouteInner() {
   const params = useParams<{ reservationId: string }>();
+  const searchParams = useSearchParams();
   return (
-    <UnderDevelopmentView
-      pageKey="folio"
-      groupKey="payments"
-      milestone="M2"
-      routePath={`/payments/${params.reservationId ?? ''}`}
+    <PaymentFolioView
+      reservationId={params.reservationId ?? ''}
+      initialTab={searchParams.get('tab')}
     />
+  );
+}
+
+export default function PaymentFolioPage() {
+  return (
+    <React.Suspense fallback={null}>
+      <PaymentFolioRouteInner />
+    </React.Suspense>
   );
 }

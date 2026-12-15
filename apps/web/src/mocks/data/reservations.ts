@@ -40,6 +40,7 @@ function buildNights(
   priceVnd: number,
   priceUsd: string,
   source: 'RACK' | 'MANUAL' = 'RACK',
+  roomSeed = 1,
 ): RoomNightData[] {
   const fromDate = arrivalIso.slice(0, 10);
   const toDate = departureIso.slice(0, 10);
@@ -49,7 +50,7 @@ function buildNights(
   const nights: RoomNightData[] = [];
   for (let i = 0; i < diff; i += 1) {
     nights.push({
-      id: resUuid(0x0590, i + 1 + Math.round(Math.abs(start) / 86_400_000) % 9000),
+      id: resUuid(0x0590, roomSeed * 1000 + i + 1),
       stayDate: addDaysIso(fromDate, i),
       priceVnd,
       priceUsd,
@@ -86,12 +87,14 @@ function makeRoomSlot(params: {
   const isFoc = priceTypeId === FOC_PRICE_ID;
   const unitVnd = isFoc ? 0 : (params.customPriceVnd ?? rc.rackRateVnd);
   const unitUsd = isFoc ? '0.00' : rc.rackRateUsd;
+  const roomSeed = Number.parseInt(params.id.slice(-8), 16) || 1;
   const roomNights = buildNights(
     params.arrivalAt,
     params.departureAt,
     unitVnd,
     unitUsd,
     params.fixedPrice ? 'MANUAL' : 'RACK',
+    roomSeed,
   );
   const subtotal = BigInt(unitVnd) * BigInt(roomNights.length);
   const pct = isFoc ? 0 : (params.discountPercent ?? 0);

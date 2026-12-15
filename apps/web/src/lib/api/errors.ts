@@ -1,11 +1,22 @@
 import { isApiClientError } from './client';
 
-export type ApiErrorContext = 'general' | 'move' | 'stay' | 'reprice';
+export type ApiErrorContext =
+  | 'general'
+  | 'move'
+  | 'stay'
+  | 'reprice'
+  | 'finance'
+  | 'invoice'
+  | 'housekeeping'
+  | 'reports';
 
 export type KnownApiErrorKey =
   | 'ROOM_OVERLAP'
   | 'CONFLICT'
   | 'MOVE_CONFLICT'
+  | 'INVOICE_CONFLICT'
+  | 'HOUSEKEEPING_CONFLICT'
+  | 'PDF_UNAVAILABLE'
   | 'BUSINESS_RULE'
   | 'VALIDATION_ERROR'
   | 'UNAUTHENTICATED'
@@ -22,6 +33,13 @@ export type KnownApiErrorKey =
 export interface CheckOutDebtDetails {
   reservationRoomId: string | null;
   remainingVnd: number;
+}
+
+export interface HousekeepingConflictReservation {
+  reservationRoomId: string;
+  roomId: string | null;
+  reservationId: string;
+  code: string;
 }
 
 const KNOWN_CODES = new Set<KnownApiErrorKey>([
@@ -45,14 +63,23 @@ export function mapApiErrorToI18nKey(
   status?: number,
   context: ApiErrorContext = 'general',
 ): KnownApiErrorKey {
-  if (code === 'CONFLICT' && context === 'move') {
+  if ((code === 'CONFLICT' || status === 409) && context === 'move') {
     return 'MOVE_CONFLICT';
+  }
+  if ((code === 'CONFLICT' || status === 409) && context === 'invoice') {
+    return 'INVOICE_CONFLICT';
+  }
+  if ((code === 'CONFLICT' || status === 409) && context === 'housekeeping') {
+    return 'HOUSEKEEPING_CONFLICT';
+  }
+  if ((code === 'SERVICE_UNAVAILABLE' || status === 503) && context === 'reports') {
+    return 'PDF_UNAVAILABLE';
   }
   if (code && KNOWN_CODES.has(code as KnownApiErrorKey)) {
     return code as KnownApiErrorKey;
   }
   if (status === 409) {
-    return context === 'move' ? 'MOVE_CONFLICT' : 'CONFLICT';
+    return 'CONFLICT';
   }
   if (status === 422) return 'BUSINESS_RULE';
   if (status === 400) return 'VALIDATION_ERROR';
@@ -79,6 +106,42 @@ export function parseCheckOutDebtDetails(details: unknown): CheckOutDebtDetails 
       typeof record.reservationRoomId === 'string' ? record.reservationRoomId : null,
     remainingVnd: record.remainingVnd,
   };
+}
+
+export function parseHousekeepingConflictDetails(
+  details: unknown,
+): HousekeepingConflictReservation[] {
+  if (!details || typeof details !== 'object') {
+    return [];
+  }
+  const reservations = (details as { reservations?: unknown }).reservations;
+  if (!Array.isArray(reservations)) {
+    return [];
+  }
+
+  const items: HousekeepingConflictReservation[] = [];
+  for (const entry of reservations) {
+    if (!entry || typeof entry !== 'object') continue;
+    const record = entry as Record<string, unknown>;
+    const reservationObj =
+      record.reservation && typeof record.reservation === 'object'
+        ? (record.reservation as Record<string, unknown>)
+        : null;
+    if (
+      typeof record.id === 'string' &&
+      typeof record.reservationId === 'string' &&
+      reservationObj &&
+      typeof reservationObj.code === 'string'
+    ) {
+      items.push({
+        reservationRoomId: record.id,
+        roomId: typeof record.roomId === 'string' ? record.roomId : null,
+        reservationId: record.reservationId,
+        code: reservationObj.code,
+      });
+    }
+  }
+  return items;
 }
 
 /**

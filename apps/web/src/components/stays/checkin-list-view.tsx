@@ -34,7 +34,6 @@ import {
 import { useAppLocale } from '@/i18n/locale-provider';
 import {
   useBulkCheckIns,
-  useCatalog,
   useCheckInRoom,
   useRevertCheckInRoom,
   useStayRoomsFeed,
@@ -47,10 +46,11 @@ import {
 import { StayErrorBanner } from './stay-error-banner';
 import {
   type EnrichedStayRow,
+  STICKY_ACTION_CELL_CLASS,
+  STICKY_ACTION_HEADER_CLASS,
   type StayErrorBannerModel,
   buildStayErrorModel,
   buildStayRoomRows,
-  isSameHotelDay,
   normalizeFilterText,
 } from './stay-helpers';
 import { StayRestoreConfirmDialog } from './stay-restore-confirm-dialog';
@@ -103,14 +103,9 @@ export function CheckInListView() {
 
   const [revertTarget, setRevertTarget] = React.useState<EnrichedStayRow | null>(null);
 
-  const catalogQuery = useCatalog();
-  const feedQuery = useStayRoomsFeed('check-in', {
-    arrivalFrom: applied.mode === 'pending' && applied.arrivalDate ? applied.arrivalDate : undefined,
-    arrivalTo: applied.mode === 'pending' && applied.arrivalDate ? applied.arrivalDate : undefined,
-    guestName: applied.guestQuery || undefined,
-    state: applied.mode === 'checkedInToday' ? ['ASSIGNED'] : undefined,
-    page: 1,
-    pageSize: 100,
+  const feedQuery = useStayRoomsFeed({
+    mode: applied.mode === 'pending' ? 'arrivals' : 'in-house',
+    date: applied.mode === 'pending' && applied.arrivalDate ? applied.arrivalDate : todayIso,
   });
 
   const checkInMutation = useCheckInRoom();
@@ -118,8 +113,8 @@ export function CheckInListView() {
   const revertCheckInMutation = useRevertCheckInRoom(revertTarget?.reservationId);
 
   const allRows = React.useMemo(
-    () => buildStayRoomRows(feedQuery.data, catalogQuery.data),
-    [catalogQuery.data, feedQuery.data],
+    () => buildStayRoomRows(feedQuery.data),
+    [feedQuery.data],
   );
 
   const filteredRows = React.useMemo(() => {
@@ -132,10 +127,8 @@ export function CheckInListView() {
         if (row.status !== 'CONFIRMED' && row.status !== 'TENTATIVE') {
           return false;
         }
-      } else {
-        if (row.status !== 'IN_HOUSE' || !isSameHotelDay(row.checkedInAt, todayIso)) {
-          return false;
-        }
+      } else if (row.status !== 'IN_HOUSE') {
+        return false;
       }
 
       if (roomNeedle) {
@@ -144,9 +137,7 @@ export function CheckInListView() {
       }
 
       if (guestNeedle) {
-        const guestHaystack = normalizeFilterText(
-          `${row.guestName ?? ''} ${row.slot.guests.map((g) => g.guest.fullName).join(' ')}`,
-        );
+        const guestHaystack = normalizeFilterText(row.guestName ?? '');
         if (!guestHaystack.includes(guestNeedle)) return false;
       }
 
@@ -159,7 +150,7 @@ export function CheckInListView() {
 
       return true;
     });
-  }, [allRows, applied, todayIso]);
+  }, [allRows, applied]);
 
   const rowById = React.useMemo(
     () => new Map(filteredRows.map((r) => [r.reservationRoomId, r])),
@@ -315,229 +306,258 @@ export function CheckInListView() {
   };
 
   const columns = React.useMemo<readonly DataTableColumn<EnrichedStayRow>[]>(
-    () => [
-      {
-        id: 'index',
-        header: t('columns.index'),
-        align: 'center',
-        cell: (_row, idx) => (
-          <span className="font-[var(--font-mono)] text-xs text-[var(--color-text-muted)]">
-            {idx + 1}
-          </span>
-        ),
-      },
-      {
-        id: 'code',
-        header: t('columns.code'),
-        accessorKey: 'code',
-        cell: (row) => (
-          <Link
-            href={`/reservations/${row.reservationId}`}
-            className="font-[var(--font-mono)] font-bold text-[var(--color-brand-700)] hover:underline"
-          >
-            {row.code}
-          </Link>
-        ),
-      },
-      {
-        id: 'group',
-        header: t('columns.group'),
-        cell: (row) =>
-          row.groupName || row.groupCode ? (
-            <div className="max-w-[160px] truncate text-xs">
-              {row.groupName ? <div className="font-medium truncate">{row.groupName}</div> : null}
-              {row.groupCode ? (
-                <div className="font-[var(--font-mono)] text-[var(--color-text-muted)]">
-                  {row.groupCode}
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <span className="text-xs text-[var(--color-text-muted)]">—</span>
-          ),
-      },
-      {
-        id: 'room',
-        header: t('columns.room'),
-        cell: (row) => (
-          <div className="flex items-center gap-1.5 whitespace-nowrap">
-            {row.roomNumber ? (
-              <Badge variant="success" size="sm" className="font-[var(--font-mono)]">
-                {row.roomNumber}
-              </Badge>
-            ) : (
-              <Badge variant="warning" size="sm">
-                {t('common.noRoomAssigned')}
-              </Badge>
-            )}
-            <Badge variant="outline" size="sm" className="font-[var(--font-mono)]">
-              {row.roomClassCode}
-            </Badge>
-            {row.hkStatus ? (
-              <HousekeepingBadge status={row.hkStatus} locale={locale} size="sm" />
-            ) : null}
-          </div>
-        ),
-      },
-      {
-        id: 'arrival',
-        header: t('columns.arrival'),
-        cell: (row) => (
-          <span className="font-[var(--font-mono)] text-xs whitespace-nowrap tabular-nums">
-            {formatDisplayDate(row.arrivalAt)}
-          </span>
-        ),
-      },
-      {
-        id: 'departure',
-        header: t('columns.departure'),
-        cell: (row) => (
-          <span className="font-[var(--font-mono)] text-xs whitespace-nowrap tabular-nums">
-            {formatDisplayDate(row.departureAt)}
-          </span>
-        ),
-      },
-      {
-        id: 'nights',
-        header: t('columns.nights'),
-        align: 'center',
-        accessorKey: 'nights',
-      },
-      {
-        id: 'guest',
-        header: t('columns.guest'),
-        cell: (row) => row.guestName ?? <span className="text-[var(--color-text-muted)]">—</span>,
-      },
-      {
-        id: 'company',
-        header: t('columns.company'),
-        cell: (row) =>
-          row.companyName ?? <span className="text-[var(--color-text-muted)]">—</span>,
-      },
-      {
-        id: 'nightlyRate',
-        header: t('columns.nightlyRate'),
-        align: 'right',
-        cell: (row) => (
-          <span className="font-[var(--font-mono)] text-xs whitespace-nowrap tabular-nums">
-            {formatVnd(row.nightlyRateVnd)}
-          </span>
-        ),
-      },
-      {
-        id: 'totalVnd',
-        header: t('columns.totalVnd'),
-        align: 'right',
-        cell: (row) => (
-          <span className="font-[var(--font-mono)] font-semibold whitespace-nowrap tabular-nums">
-            {formatVnd(row.totalVnd)} ₫
-          </span>
-        ),
-      },
-      {
-        id: 'depositVnd',
-        header: t('columns.depositVnd'),
-        align: 'right',
-        cell: (row) => (
-          <span className="font-[var(--font-mono)] text-xs whitespace-nowrap tabular-nums">
-            {formatVnd(row.depositVnd)} ₫
-          </span>
-        ),
-      },
-      {
-        id: 'remainingVnd',
-        header: t('columns.remainingVnd'),
-        align: 'right',
-        cell: (row) => (
-          <span className="font-[var(--font-mono)] font-semibold whitespace-nowrap tabular-nums text-[var(--color-brand-700)]">
-            {formatVnd(row.remainingVnd)} ₫
-          </span>
-        ),
-      },
-      {
-        id: 'currency',
-        header: t('columns.currency'),
-        align: 'center',
-        accessorKey: 'currency',
-      },
-      {
-        id: 'status',
-        header: t('columns.status'),
-        cell: (row) => (
-          <Badge variant={getRoomStatusBadgeVariant(row.status)} size="sm">
-            {tDetail(`statuses.${row.status}`)}
-          </Badge>
-        ),
-      },
-      {
-        id: 'note',
-        header: t('columns.note'),
-        cell: (row) => (
-          <span className="block max-w-[140px] truncate text-xs text-[var(--color-text-muted)]">
-            {row.note ?? '—'}
-          </span>
-        ),
-      },
-      {
-        id: 'actions',
-        header: t('columns.actions'),
-        align: 'right',
-        cell: (row) => (
-          <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-            {row.status === 'CONFIRMED' && row.roomId ? (
-              <Button
-                type="button"
-                size="xs"
-                variant="primary"
-                loading={checkInMutation.isPending}
-                onClick={() => requestSingleCheckIn(row)}
-                leftIcon={<LogIn className="h-3 w-3" aria-hidden="true" />}
-                data-testid={`checkin-row-btn-${row.reservationRoomId}`}
+    () =>
+      (
+        [
+          {
+            id: 'index',
+            header: t('columns.index'),
+            align: 'center',
+            cell: (_row, idx) => (
+              <span className="font-[var(--font-mono)] text-xs text-[var(--color-text-muted)]">
+                {idx + 1}
+              </span>
+            ),
+          },
+          {
+            id: 'code',
+            header: t('columns.code'),
+            accessorKey: 'code',
+            cell: (row) => (
+              <Link
+                href={`/reservations/${row.reservationId}`}
+                className="font-[var(--font-mono)] font-bold text-[var(--color-brand-700)] hover:underline"
               >
-                {t('checkIn.checkInOne')}
-              </Button>
-            ) : row.status === 'CONFIRMED' && !row.roomId ? (
-              <Button asChild size="xs" variant="outline">
-                <Link href={`/reservations/${row.reservationId}?tab=assign`}>
-                  <DoorOpen className="h-3 w-3" aria-hidden="true" />
-                  <span>{t('checkIn.assignRoomLink')}</span>
-                </Link>
-              </Button>
-            ) : row.status === 'TENTATIVE' ? (
-              <Button asChild size="xs" variant="outline">
-                <Link href={`/reservations/${row.reservationId}?tab=stay`}>
-                  <span>{t('checkIn.confirmDetailLink')}</span>
-                </Link>
-              </Button>
-            ) : row.status === 'IN_HOUSE' && isSameHotelDay(row.checkedInAt, todayIso) ? (
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                onClick={() => setRevertTarget(row)}
-                leftIcon={<RotateCcw className="h-3 w-3" aria-hidden="true" />}
-                data-testid={`revert-checkin-row-btn-${row.reservationRoomId}`}
-              >
-                {t('checkIn.revertOne')}
-              </Button>
-            ) : null}
-
-            <Button
-              asChild
-              size="xs"
-              variant="ghost"
-              data-testid={`checkin-detail-link-${row.reservationRoomId}`}
-            >
-              <Link href={`/reservations/${row.reservationId}?tab=guests&roomId=${row.reservationRoomId}`}>
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                <span>{t('common.goToDetail')}</span>
+                {row.code}
               </Link>
-            </Button>
-          </div>
-        ),
-      },
-    ],
-    [checkInMutation.isPending, locale, requestSingleCheckIn, t, tDetail, todayIso],
+            ),
+          },
+          {
+            id: 'group',
+            header: t('columns.group'),
+            cell: (row) =>
+              row.groupName || row.groupCode ? (
+                <div
+                  className="max-w-[90px] truncate text-xs"
+                  title={row.groupName ?? row.groupCode ?? undefined}
+                >
+                  {row.groupName ? <div className="font-medium truncate">{row.groupName}</div> : null}
+                  {row.groupCode ? (
+                    <div className="font-[var(--font-mono)] text-[var(--color-text-muted)]">
+                      {row.groupCode}
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <span className="text-xs text-[var(--color-text-muted)]">—</span>
+              ),
+          },
+          {
+            id: 'room',
+            header: t('columns.room'),
+            cell: (row) => (
+              <div className="flex items-center gap-1 whitespace-nowrap">
+                {row.roomNumber ? (
+                  <Badge variant="success" size="sm" className="font-[var(--font-mono)]">
+                    {row.roomNumber}
+                  </Badge>
+                ) : (
+                  <Badge variant="warning" size="sm">
+                    {t('common.noRoomAssigned')}
+                  </Badge>
+                )}
+                <Badge variant="outline" size="sm" className="font-[var(--font-mono)]">
+                  {row.roomClassCode}
+                </Badge>
+                {row.hkStatus ? (
+                  <HousekeepingBadge status={row.hkStatus} locale={locale} size="sm" />
+                ) : null}
+              </div>
+            ),
+          },
+          {
+            id: 'arrival',
+            header: t('columns.arrival'),
+            cell: (row) => (
+              <span className="font-[var(--font-mono)] text-xs whitespace-nowrap tabular-nums">
+                {formatDisplayDate(row.arrivalAt)}
+              </span>
+            ),
+          },
+          {
+            id: 'departure',
+            header: t('columns.departure'),
+            cell: (row) => (
+              <span className="font-[var(--font-mono)] text-xs whitespace-nowrap tabular-nums">
+                {formatDisplayDate(row.departureAt)}
+              </span>
+            ),
+          },
+          {
+            id: 'nights',
+            header: t('columns.nights'),
+            align: 'center',
+            accessorKey: 'nights',
+          },
+          {
+            id: 'guest',
+            header: t('columns.guest'),
+            cell: (row) =>
+              row.guestName ? (
+                <span className="block max-w-[100px] truncate" title={row.guestName}>
+                  {row.guestName}
+                </span>
+              ) : (
+                <span className="text-[var(--color-text-muted)]">—</span>
+              ),
+          },
+          {
+            id: 'company',
+            header: t('columns.company'),
+            cell: (row) =>
+              row.companyName ? (
+                <span className="block max-w-[85px] truncate" title={row.companyName}>
+                  {row.companyName}
+                </span>
+              ) : (
+                <span className="text-[var(--color-text-muted)]">—</span>
+              ),
+          },
+          {
+            id: 'nightlyRate',
+            header: t('columns.nightlyRate'),
+            align: 'right',
+            cell: (row) => (
+              <span className="font-[var(--font-mono)] text-xs whitespace-nowrap tabular-nums">
+                {row.nightlyRateVnd != null ? formatVnd(row.nightlyRateVnd) : '—'}
+              </span>
+            ),
+          },
+          {
+            id: 'totalVnd',
+            header: t('columns.totalVnd'),
+            align: 'right',
+            cell: (row) => (
+              <span className="font-[var(--font-mono)] font-semibold whitespace-nowrap tabular-nums">
+                {formatVnd(row.totalVnd)} ₫
+              </span>
+            ),
+          },
+          {
+            id: 'depositVnd',
+            header: t('columns.depositVnd'),
+            align: 'right',
+            cell: (row) => (
+              <span className="font-[var(--font-mono)] text-xs whitespace-nowrap tabular-nums">
+                {formatVnd(row.depositVnd)} ₫
+              </span>
+            ),
+          },
+          {
+            id: 'remainingVnd',
+            header: t('columns.remainingVnd'),
+            align: 'right',
+            cell: (row) => (
+              <span className="font-[var(--font-mono)] font-semibold whitespace-nowrap tabular-nums text-[var(--color-brand-700)]">
+                {formatVnd(row.remainingVnd)} ₫
+              </span>
+            ),
+          },
+          {
+            id: 'currency',
+            header: t('columns.currency'),
+            align: 'center',
+            accessorKey: 'currency',
+          },
+          {
+            id: 'status',
+            header: t('columns.status'),
+            cell: (row) => (
+              <Badge variant={getRoomStatusBadgeVariant(row.status)} size="sm" className="whitespace-nowrap">
+                {tDetail(`statuses.${row.status}`)}
+              </Badge>
+            ),
+          },
+          {
+            id: 'note',
+            header: t('columns.note'),
+            cell: (row) => (
+              <span className="block max-w-[75px] truncate text-xs text-[var(--color-text-muted)]" title={row.note ?? undefined}>
+                {row.note ?? '—'}
+              </span>
+            ),
+          },
+          {
+            id: 'actions',
+            header: t('columns.actions'),
+            align: 'right',
+            headerClassName: STICKY_ACTION_HEADER_CLASS,
+            cellClassName: STICKY_ACTION_CELL_CLASS,
+            cell: (row) => (
+              <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                {row.status === 'CONFIRMED' && row.roomId ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="primary"
+                    loading={checkInMutation.isPending}
+                    onClick={() => requestSingleCheckIn(row)}
+                    leftIcon={<LogIn className="h-3 w-3" aria-hidden="true" />}
+                    data-testid={`checkin-row-btn-${row.reservationRoomId}`}
+                  >
+                    {t('checkIn.checkInOne')}
+                  </Button>
+                ) : row.status === 'CONFIRMED' && !row.roomId ? (
+                  <Button asChild size="xs" variant="outline">
+                    <Link href={`/reservations/${row.reservationId}?tab=assign`}>
+                      <DoorOpen className="h-3 w-3" aria-hidden="true" />
+                      <span>{t('checkIn.assignRoomLink')}</span>
+                    </Link>
+                  </Button>
+                ) : row.status === 'TENTATIVE' ? (
+                  <Button asChild size="xs" variant="outline">
+                    <Link href={`/reservations/${row.reservationId}?tab=stay`}>
+                      <span>{t('checkIn.confirmDetailLink')}</span>
+                    </Link>
+                  </Button>
+                ) : row.status === 'IN_HOUSE' ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => setRevertTarget(row)}
+                    leftIcon={<RotateCcw className="h-3 w-3" aria-hidden="true" />}
+                    data-testid={`revert-checkin-row-btn-${row.reservationRoomId}`}
+                  >
+                    {t('checkIn.revertOne')}
+                  </Button>
+                ) : null}
+
+                <Button
+                  asChild
+                  size="xs"
+                  variant="ghost"
+                  data-testid={`checkin-detail-link-${row.reservationRoomId}`}
+                >
+                  <Link href={`/reservations/${row.reservationId}?tab=guests&roomId=${row.reservationRoomId}`}>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    <span>{t('common.goToDetail')}</span>
+                  </Link>
+                </Button>
+              </div>
+            ),
+          },
+        ] satisfies DataTableColumn<EnrichedStayRow>[]
+      ).map((col) =>
+        col.id === 'actions'
+          ? col
+          : {
+              ...col,
+              headerClassName: 'px-1',
+              cellClassName: 'px-1',
+            },
+      ),
+    [checkInMutation.isPending, locale, requestSingleCheckIn, t, tDetail],
   );
 
   return (
@@ -704,7 +724,7 @@ export function CheckInListView() {
           selectable={applied.mode === 'pending'}
           selectedRowIds={activeSelectedIds}
           onSelectedRowIdsChange={setSelectedIds}
-          loading={feedQuery.isLoading || catalogQuery.isLoading}
+          loading={feedQuery.isLoading}
           data={filteredRows}
           columns={columns}
           getRowId={(row) => row.reservationRoomId}

@@ -144,15 +144,22 @@ test.describe('Group Reservation, Search, Assignment, Availability & Room Rates 
 
     // Simulate concurrent booking on the same room & dates via MSW so manual assign returns real 409 ROOM_OVERLAP
     const conflictBooked = await page.evaluate(async (targetRoomNumber) => {
-      const catRes = await fetch('/api/v1/catalog');
+      const [catRes, detailRes] = await Promise.all([
+        fetch('/api/v1/catalog'),
+        fetch('/api/v1/reservations/00000000-0202-4000-8000-000000000002'),
+      ]);
       const cat = (await catRes.json()) as {
         rooms: Array<{ id: string; number: string; roomClassId: string }>;
         paymentMethods: Array<{ id: string }>;
         priceTypes: Array<{ id: string; isFoc: boolean }>;
       };
+      const detail = (await detailRes.json()) as {
+        rooms: Array<{ arrivalAt: string; departureAt: string }>;
+      };
+      const targetSlot = detail.rooms[1] ?? detail.rooms[0];
       const targetRoom = cat.rooms.find((r) => r.number === targetRoomNumber);
       const stdPriceType = cat.priceTypes.find((p) => !p.isFoc) ?? cat.priceTypes[0];
-      if (!targetRoom || !stdPriceType || !cat.paymentMethods[0]) return false;
+      if (!targetSlot || !targetRoom || !stdPriceType || !cat.paymentMethods[0]) return false;
       const createRes = await fetch('/api/v1/reservations/individual', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -163,8 +170,8 @@ test.describe('Group Reservation, Search, Assignment, Availability & Room Rates 
             priceTypeId: stdPriceType.id,
             roomClassId: targetRoom.roomClassId,
             roomId: targetRoom.id,
-            arrivalAt: '2026-12-15T14:00:00+07:00',
-            departureAt: '2026-12-18T12:00:00+07:00',
+            arrivalAt: targetSlot.arrivalAt,
+            departureAt: targetSlot.departureAt,
           },
         }),
       });

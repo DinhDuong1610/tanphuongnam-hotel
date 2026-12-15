@@ -109,6 +109,9 @@ model Room {
   isVirtual                    Boolean            @default(false) @map("is_virtual")
   hkStatus                     HousekeepingStatus @default(CLEAN) @map("hk_status")
   hkNote                       String?            @map("hk_note")
+  hkUpdatedAt                  DateTime?          @map("hk_updated_at") @db.Timestamptz(6)
+  hkUpdatedBy                  String?            @map("hk_updated_by") @db.Uuid
+  hkUpdatedByUser              User?              @relation("Room_hkUpdatedBy", fields: [hkUpdatedBy], references: [id], onDelete: Restrict)
   roomClassId                  String             @map("room_class_id") @db.Uuid
   roomClass                    RoomClass          @relation("Room_roomClassId", fields: [roomClassId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   createdBy                    String?            @map("created_by") @db.Uuid
@@ -119,6 +122,7 @@ model Room {
 
   @@index([roomClassId])
   @@index([createdBy])
+  @@index([hkUpdatedBy], map: "room_hk_updated_by_idx")
   @@map("room")
 }
 
@@ -610,6 +614,7 @@ model Invoice {
   address                        String?
   status                         InvoiceStatus    @default(PAID)
   paidAt                         DateTime         @default(now()) @map("paid_at") @db.Timestamptz(6)
+  creditAppliedVnd                BigInt           @default(0) @map("credit_applied_vnd")
   printFlags                     Json             @default("{}") @map("print_flags")
   cancelReason                   String?          @map("cancel_reason")
   cancelledAt                    DateTime?        @map("cancelled_at") @db.Timestamptz(6)
@@ -768,6 +773,7 @@ model PaymentVoucher {
 }
 
 model User {
+  housekeepingRooms Room[] @relation("Room_hkUpdatedBy")
   cancelledVouchers                     PaymentVoucher[]       @relation("PaymentVoucher_cancelledBy")
   id                                    String                 @id @default(uuid()) @db.Uuid
   createdAt                             DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
