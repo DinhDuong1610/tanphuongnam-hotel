@@ -96,3 +96,10 @@ Chưa kiểm trong đợt này: cảnh báo phòng bẩn khi check-in (seed mọ
 **M2 ĐẠT CÓ ĐIỀU KIỆN.** Toàn bộ luồng chính đặt phòng → nhận phòng → thu cọc → thanh toán VND + USD (trừ cọc, nhiều lần) → trả phòng → buồng phòng chạy đúng trên hệ thống thật, kèm đủ 4 loại bản in (hóa đơn, phiếu cọc, phiếu chi, phiếu đăng ký). Không có lỗi chặn hay lỗi nặng. Điều kiện trước khi tag `m2`:
 1. Sửa lỗi #1 (số dư trả thừa giữa các lần thanh toán) hoặc có câu trả lời của khách cho câu hỏi 2.
 2. Sửa chuỗi kỹ thuật trên hộp thoại in (lỗi #4) — việc nhỏ, làm cùng đợt.
+
+## Cập nhật 15/12/2026 — sau FE-11 + BE-12
+- Lỗi #1 (trả thừa): khoản trả thừa thành **tín dụng của đặt phòng**, tự trừ vào hóa đơn kế tiếp (DECISIONS #45). Chạy lại kịch bản trên hệ thống thật: còn lại trước lần 2 = 1.190.000 ₫, sau lần 2 = **0 ₫**, không còn dòng "Hoàn khách". Báo cáo thu ngân không tính tín dụng thành tiền mới.
+- Lỗi #3: bản in ẩn dòng điện thoại/MST khi chưa cấu hình (`HOTEL_PHONE`, `HOTEL_TAX_CODE` trong `.env`) — chờ khách cung cấp số.
+- Lỗi #4 (chữ kỹ thuật trên hộp thoại in) và #5 (bảng tràn ngang ở /check-in, /check-out): đã sửa.
+- Lỗi #2: giữ chặn check-in khi thiếu trường khai báo (DECISIONS #42) — chờ khách xác nhận.
+- Kịch bản Playwright `.agents/tools/m2-flows.cjs`: **23/23 PASS**. Kết luận M2: **ĐẠT**.

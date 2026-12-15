@@ -36,11 +36,11 @@
 | FE-08 | Gemini | DONE — Buồng phòng + follow-up FE-06b (80 test + 18 e2e) |
 | FE-09 | Gemini | DONE — 9 trang báo cáo, Excel/PDF/In A4 (85 test + 19 e2e) |
 | PM-04 | Claude-PM | DONE — M2 ĐẠT CÓ ĐIỀU KIỆN (13 đạt, 1 có điều kiện, 5 lỗi nhỏ), `docs/reports/M2/` |
-| FE-11 | Gemini | IN_PROGRESS — sửa lỗi M2 (trả thừa, chữ kỹ thuật, tràn bảng) + nit FE-09 |
+| FE-11 | Gemini | DONE — sửa lỗi M2, 2 vòng review (88 test + 21 e2e) |
 | BE-09 | Codex | DONE — 9 báo cáo JSON/xlsx/pdf, merge `46e1951` (271+176 test) |
 | BE-09b | Codex | DONE — khách quá hạn trả phòng trong báo cáo + board, hoàn cọc USD (272+177 test) |
 | BE-10 | Codex | DONE — Khai báo lưu trú API, 2 vòng review (286+191 test) |
-| BE-12 | Codex | IN_PROGRESS — tín dụng khách trả thừa (#45) + bản in ẩn dòng trống (#44) |
-| FE-10 | Gemini | TODO — Màn hình khai báo lưu trú (sau FE-11) |
+| BE-12 | Codex | DONE — tín dụng khách trả thừa + bản in ẩn dòng trống, 2 vòng review (296+196 test) |
+| FE-10 | Gemini | IN_PROGRESS — Màn hình khai báo lưu trú (M3) |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |
