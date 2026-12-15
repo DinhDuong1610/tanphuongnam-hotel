@@ -117,6 +117,20 @@ export const invoiceInclude = {
   invoicePaymentInvoiceIdRecords: true,
   invoiceDepositInvoiceIdRecords: true,
 };
+/** Net credit, including deficits of invoices settled using earlier credit.
+ * Legacy invoices without payments or recorded credit remain fully settled.
+ */
+export function invoiceCredit(
+  row: Prisma.InvoiceGetPayload<{
+    include: typeof invoiceInclude;
+  }>,
+) {
+  return row.invoicePaymentInvoiceIdRecords.length || row.creditAppliedVnd > 0n
+    ? sum(row.invoicePaymentInvoiceIdRecords.map((p) => p.amountVnd)) +
+        sum(row.invoiceDepositInvoiceIdRecords.map((d) => d.appliedVnd)) -
+        sum(row.invoiceLineInvoiceIdRecords.map((l) => l.amountVnd))
+    : 0n;
+}
 /** Load complete bookings together so credits include hidden sibling rooms. */
 export async function loadBalances(tx: Tx, reservationIds: string[]) {
   const headers = await tx.reservation.findMany({
@@ -255,27 +269,12 @@ export async function balance(
     anchor.paidVnd += serializeVnd(
       sum(
         invoices.map((i) => {
-          const lineTotal = sum(
-            i.invoiceLineInvoiceIdRecords.map((l) => l.amountVnd),
-          );
-          const applied = sum(
-            i.invoiceDepositInvoiceIdRecords.map((d) => d.appliedVnd),
-          );
-          const payments = sum(
-            i.invoicePaymentInvoiceIdRecords.map((p) => p.amountVnd),
-          );
           const transferred = sum(
             i.invoiceLineInvoiceIdRecords
               .filter((l) => l.paymentTransferId)
               .map((l) => l.amountVnd),
           );
-          // Legacy fixtures/imports with lines but no payment children remain settled.
-          return (
-            transferred +
-            (i.invoicePaymentInvoiceIdRecords.length
-              ? payments + applied - lineTotal
-              : 0n)
-          );
+          return transferred + invoiceCredit(i);
         }),
       ),
     );

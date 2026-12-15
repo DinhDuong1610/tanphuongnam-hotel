@@ -37,6 +37,8 @@ import {
   depositInclude,
   depositJson,
   invoiceInclude,
+  invoiceCredit,
+  loadBalances,
   lockParents,
   moneyVnd,
   refundData,
@@ -95,9 +97,8 @@ function invoiceJson(row: InvoiceRow) {
     deposits,
     totalVnd: serializeVnd(total),
     paidVnd: serializeVnd(paid),
-    remainingVnd: row.invoicePaymentInvoiceIdRecords.length
-      ? serializeVnd(total - paid)
-      : 0,
+    remainingVnd: serializeVnd(-invoiceCredit(row) - row.creditAppliedVnd),
+    creditAppliedVnd: serializeVnd(row.creditAppliedVnd),
   });
 }
 function voucherJson(
@@ -290,7 +291,15 @@ export class FinanceService {
           !(await tx.company.findUnique({ where: { id: input.companyId } }))
         )
           fail("Công ty không tồn tại.");
-        const folio = await balance(tx, input.reservationId);
+        const balances = await loadBalances(tx, [input.reservationId]);
+        const folio = await balance(
+          tx,
+          input.reservationId,
+          undefined,
+          balances,
+        );
+        const netCredit = sum(balances.invoices.map(invoiceCredit));
+        const availableCredit = netCredit > 0n ? netCredit : 0n;
         const ids = new Set<string>();
         for (const selection of input.lines) {
           const room = folio.rooms.find(
@@ -448,11 +457,14 @@ export class FinanceService {
             createdBy: user,
           });
         }
-        if (sum(payments.map((p) => p.amountVnd)) < total)
+        const paid = sum(payments.map((p) => p.amountVnd));
+        if (paid + availableCredit < total)
           fail("Thanh toán chưa đủ tổng hóa đơn.");
+        const creditAppliedVnd = paid < total ? total - paid : 0n;
         const row = await tx.invoice.create({
           data: {
             code,
+            creditAppliedVnd,
             reservationId: input.reservationId,
             receiptType: input.receiptType,
             customerName: input.customerName,

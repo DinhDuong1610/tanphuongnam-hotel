@@ -614,6 +614,7 @@ model Invoice {
   address                        String?
   status                         InvoiceStatus    @default(PAID)
   paidAt                         DateTime         @default(now()) @map("paid_at") @db.Timestamptz(6)
+  creditAppliedVnd                BigInt           @default(0) @map("credit_applied_vnd")
   printFlags                     Json             @default("{}") @map("print_flags")
   cancelReason                   String?          @map("cancel_reason")
   cancelledAt                    DateTime?        @map("cancelled_at") @db.Timestamptz(6)
