@@ -1,0 +1,14 @@
+Limit  (cost=1000.44..8403.71 rows=8 width=24) (actual time=7.204..9.522 rows=20 loops=1)
+  Buffers: shared hit=964 read=5
+  ->  Gather Merge  (cost=1000.44..8403.71 rows=8 width=24) (actual time=7.202..9.515 rows=20 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=964 read=5
+        ->  Parallel Index Only Scan using perf_guest_recent_idx on guest  (cost=0.41..7402.76 rows=3 width=24) (actual time=2.125..2.679 rows=20 loops=3)
+              Filter: (((guest_search_bigrams(guest_search_fold(full_name)) @> '{lu,me,ol,um,vo}'::text[]) AND (guest_search_fold(full_name) ~~ '%volume%'::text)) OR (phone ~~ 'Volume%'::text) OR (lower(id_number) ~~ 'volume%'::text))
+              Heap Fetches: 29
+              Buffers: shared hit=964 read=5
+Planning:
+  Buffers: shared hit=99 read=1
+Planning Time: 0.819 ms
+Execution Time: 9.567 ms

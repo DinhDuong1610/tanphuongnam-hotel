@@ -9,6 +9,8 @@ import {
 } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { hash } from "argon2";
+import { ConfigService } from "@nestjs/config";
+import { AuthService } from "../src/auth/auth.service";
 import request from "supertest";
 import {
   afterAll,
@@ -18,6 +20,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from "vitest";
 import { ApiError, SessionResponse } from "@tpn/contracts";
 import { AppModule } from "../src/app.module";
@@ -138,7 +141,12 @@ describe("HTTP foundation and session authentication", () => {
     const health = await request(app.getHttpServer())
       .get("/api/v1/health")
       .expect(200);
-    expect(health.body).toEqual({ status: "ok", db: "ok" });
+    expect(health.body).toMatchObject({
+      status: "ok",
+      db: "ok",
+      version: "0.1.0",
+      commit: expect.any(String),
+    });
     expect(health.headers["x-content-type-options"]).toBe("nosniff");
     await request(app.getHttpServer()).get("/api/docs/").expect(200);
     const spec = await request(app.getHttpServer())
@@ -376,6 +384,88 @@ describe("HTTP foundation and session authentication", () => {
       "VALIDATION_ERROR",
     );
   });
+  it("disables Swagger and sets Secure cookies in production", async () => {
+    const config = app.get(ConfigService);
+    config.set("NODE_ENV", "production");
+    let productionApp: INestApplication | undefined;
+    try {
+      expect(app.get(AuthService).cookieOptions()).toMatchObject({
+        httpOnly: true,
+        secure: true,
+        sameSite: "lax",
+      });
+      // Reconfigure a fresh module: production must never mount the docs routes.
+      const module = await Test.createTestingModule({
+        imports: [AppModule],
+      }).compile();
+      module.get(ConfigService).set("NODE_ENV", "production");
+      productionApp = configureApp(module.createNestApplication());
+      await productionApp.init();
+      await request(productionApp.getHttpServer())
+        .get("/api/docs-json")
+        .expect(404);
+      await request(productionApp.getHttpServer())
+        .get("/api/docs/")
+        .expect(404);
+    } finally {
+      config.set("NODE_ENV", "test");
+      await productionApp?.close();
+    }
+  });
+  it("returns a sanitized 503 when the readiness database probe fails", async () => {
+    const probe = vi
+      .spyOn(app.get(PrismaService), "$queryRaw")
+      .mockRejectedValueOnce(new Error("postgres://secret:password@host/db"));
+    try {
+      const result = await request(app.getHttpServer())
+        .get("/api/v1/health")
+        .expect(503);
+      error(result, "SERVICE_UNAVAILABLE");
+      expect(JSON.stringify(result.body)).not.toMatch(
+        /secret|password|stack|postgres/,
+      );
+    } finally {
+      probe.mockRestore();
+    }
+  });
+  it("sets security headers, rejects oversized bodies and untrusted Referer", async () => {
+    const health = await request(app.getHttpServer())
+      .get("/api/v1/health")
+      .expect(200);
+    expect(health.body).toMatchObject({
+      status: "ok",
+      db: "ok",
+      version: "0.1.0",
+    });
+    expect(health.body.commit).toBeTypeOf("string");
+    expect(health.headers["x-content-type-options"]).toBe("nosniff");
+    expect(health.headers["content-security-policy"]).toContain(
+      "script-src 'none'",
+    );
+    expect(health.headers["content-security-policy"]).toContain(
+      "frame-ancestors 'self' http://localhost:3000",
+    );
+    await request(app.getHttpServer())
+      .post("/api/v1/auth/login")
+      .set("Referer", "https://evil.example/page")
+      .send(credentials())
+      .expect(403);
+    await request(app.getHttpServer())
+      .post("/api/v1/auth/login")
+      .set("Origin", "null")
+      .send(credentials())
+      .expect(403);
+    await request(app.getHttpServer())
+      .post("/api/v1/auth/login")
+      .set("Sec-Fetch-Site", "cross-site")
+      .send(credentials())
+      .expect(403);
+    const large = await request(app.getHttpServer())
+      .post("/api/v1/auth/login")
+      .send({ username: "x".repeat(110_000), password: "x" })
+      .expect(413);
+    expect(JSON.stringify(large.body)).not.toContain("stack");
+  });
   it("limits login to ten requests per minute per IP", async () => {
     for (let attempt = 0; attempt < 10; attempt++) {
       await request(app.getHttpServer())
@@ -401,6 +491,14 @@ describe("HTTP foundation and session authentication", () => {
     expect(response.headers["access-control-allow-credentials"]).toBe("true");
     expect(response.headers["access-control-allow-origin"]).toBe(
       "http://localhost:3000",
+    );
+    const denied = await request(app.getHttpServer())
+      .options("/api/v1/auth/login")
+      .set("Origin", "https://evil.example")
+      .set("Access-Control-Request-Method", "POST")
+      .expect(204);
+    expect(denied.headers["access-control-allow-origin"]).not.toBe(
+      "https://evil.example",
     );
     error(
       await request(app.getHttpServer())

@@ -400,6 +400,13 @@ describe("housekeeping and print HTTP + PostgreSQL", () => {
       ["registration-card", `reservation-rooms/${rid}/registration-card`],
     ]) {
       const response = await get(path!).expect(200);
+      expect(response.headers["content-security-policy"]).toContain(
+        "script-src 'none'",
+      );
+      expect(response.headers["content-security-policy"]).toContain(
+        "frame-ancestors 'self' http://localhost:3000",
+      );
+      expect(response.headers["x-frame-options"]).toBeUndefined();
       expect(response.headers["content-type"]).toContain(
         "text/html; charset=utf-8",
       );

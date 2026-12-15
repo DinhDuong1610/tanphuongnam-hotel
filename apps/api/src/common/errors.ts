@@ -44,7 +44,19 @@ export class ApiExceptionFilter implements ExceptionFilter {
       message: "Lỗi hệ thống. Vui lòng thử lại sau.",
       details: null,
     };
-    if (error instanceof z.ZodError) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "type" in error &&
+      error.type === "entity.too.large"
+    ) {
+      status = 413;
+      body = {
+        code: "VALIDATION_ERROR",
+        message: "Dữ liệu vượt quá giới hạn cho phép.",
+        details: null,
+      };
+    } else if (error instanceof z.ZodError) {
       status = 400;
       body = {
         code: "VALIDATION_ERROR",
