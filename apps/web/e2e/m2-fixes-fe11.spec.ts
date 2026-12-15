@@ -14,8 +14,7 @@ function trackErrors(page: Page) {
       const text = msg.text();
       if (
         text.includes('401 (Unauthorized)') ||
-        text.includes('409 (Conflict)') ||
-        text.includes('422 (Unprocessable')
+        text.includes('409 (Conflict)')
       ) {
         return;
       }
@@ -164,7 +163,9 @@ test.describe('M2 acceptance fixes & FE-09 nits (FE-11)', () => {
       const cashMethod = cat.paymentMethods.find((m) => !m.isDebt)!.id;
       const stdPrice = cat.priceTypes.find((p) => !p.isFoc)!.id;
       const freeIds = new Set(avail.freeRooms.map((r) => r.roomId));
-      const freeRoom = cat.rooms.find((r) => !r.isVirtual && freeIds.has(r.id))!;
+      const freeRooms = cat.rooms.filter((r) => !r.isVirtual && freeIds.has(r.id));
+      const freeRoom = freeRooms[0]!;
+      const freeRoomOverpaid = freeRooms[1]!;
 
       const resW = await fetch('/api/v1/reservations/individual', {
         method: 'POST',
@@ -231,6 +232,51 @@ test.describe('M2 acceptance fixes & FE-09 nits (FE-11)', () => {
         }),
       });
 
+      // Second checked-in booking for verifying negative remaining refund warning on /payments and /check-out
+      const resOverpaid = await fetch('/api/v1/reservations/individual', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bookerName: 'Nguyen Van Overpaid FE11',
+          paymentMethodId: cashMethod,
+          currency: 'VND',
+          exchangeRate: 1,
+          confirmed: true,
+          checkInNow: true,
+          room: {
+            roomClassId: freeRoomOverpaid.roomClassId,
+            roomId: freeRoomOverpaid.id,
+            priceTypeId: stdPrice,
+            arrivalAt: `${today}T14:00:00+07:00`,
+            departureAt: `${tomorrow}T12:00:00+07:00`,
+            fixedPrice: true,
+            priceVnd: 500_000,
+            guests: [
+              {
+                isRepresentative: true,
+                guest: {
+                  fullName: 'Nguyen Van Overpaid FE11',
+                  gender: 'MALE',
+                  isAdult: true,
+                  dob: '1992-02-02',
+                  nationalityIso3: 'VNM',
+                  idType: 'CCCD',
+                  idNumber: '048092009998',
+                  addressLine: '2 Le Loi',
+                  ward: 'Hai Chau 1',
+                  province: 'Da Nang',
+                },
+              },
+            ],
+          },
+        }),
+      });
+      const bookingOverpaid = (await resOverpaid.json()) as {
+        id: string;
+        code: string;
+        rooms: Array<{ id: string }>;
+      };
+
       const resSource = await fetch('/api/v1/reservations/individual', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -262,7 +308,14 @@ test.describe('M2 acceptance fixes & FE-09 nits (FE-11)', () => {
         }),
       });
 
-      return { reservationId: bookingW.id, reservationRoomId: roomWId, code: bookingW.code };
+      return {
+        reservationId: bookingW.id,
+        reservationRoomId: roomWId,
+        code: bookingW.code,
+        overpaidReservationId: bookingOverpaid.id,
+        overpaidRoomId: bookingOverpaid.rooms[0]!.id,
+        overpaidCode: bookingOverpaid.code,
+      };
     });
 
     // Navigate via SPA to /check-out -> open Payment Folio for booking W
@@ -298,9 +351,10 @@ test.describe('M2 acceptance fixes & FE-09 nits (FE-11)', () => {
     await expect(page.getByTestId('invoice-prior-balance-offset')).toHaveText('-10.000 ₫');
     await expect(page.getByTestId('invoice-total-due')).toHaveText('1.190.000 ₫');
 
-    // Clicking "Điền đủ" fills true remainder 1.190.000 (not 1.200.000)
+    // Clicking "Điền đủ" fills true remainder 1.190.000 (not 1.200.000) and shows 10.000 applied credit
     await page.getByTestId('payment-fill-exact-0').click();
     await expect(page.getByTestId('payment-vnd-input-0')).toHaveValue('1.190.000');
+    await expect(page.getByTestId('invoice-applied-credit')).toHaveText('10.000 ₫');
     await expect(page.getByTestId('invoice-balance-delta')).toHaveText('0 ₫');
 
     await page.screenshot({
@@ -308,23 +362,26 @@ test.describe('M2 acceptance fixes & FE-09 nits (FE-11)', () => {
       fullPage: true,
     });
 
-    // Overpay by paying 1.250.000 -> negative folio remaining (-60.000) shows clear warning
-    await page.getByTestId('payment-vnd-input-0').fill('1250000');
+    // Submit the exact "Điền đủ" amount (1.190.000) -> BE-12 credit consumes 10.000 -> folio becomes 0 ₫, no "Hoàn khách"
     await page.getByTestId('submit-invoice-btn').click();
-    await expect(page.getByTestId('folio-overpayment-warning')).toContainText(
-      'Khách đã trả thừa 60.000 ₫ — cần hoàn lại',
-    );
-    await expect(page.getByTestId('folio-remaining-total')).toHaveText('-60.000 ₫');
-    await page.screenshot({
-      path: path.join(screenshotOutDir, 'fe11-payment-overpaid-warning.png'),
-      fullPage: true,
-    });
+    await expect(page.getByTestId('invoice-created-banner')).toBeVisible();
+    await expect(page.getByTestId('folio-remaining-total')).toHaveText('0 ₫');
+    await expect(page.getByTestId('folio-overpayment-warning')).toHaveCount(0);
+    await expect(page.getByTestId('folio-header-remaining-badge')).not.toContainText('Hoàn khách');
 
-    // Verify Invoice Print Dialog has no technical GET path
+    // Verify Invoice Print Dialog has no technical GET path and opens new tab cleanly without popup-blocked alert
     await page.getByTestId('print-last-invoice-btn').click();
     const invPrintDialog = page.getByTestId('invoice-print-dialog');
     await expect(invPrintDialog).toBeVisible();
     await expect(invPrintDialog).not.toContainText('GET /');
+    const [newTabPage] = await Promise.all([
+      page.context().waitForEvent('page'),
+      invPrintDialog.getByTestId('invoice-print-dialog-newtab-btn').click(),
+    ]);
+    await newTabPage.waitForLoadState();
+    expect(newTabPage.url()).toContain('blob:');
+    await newTabPage.close();
+    await expect(invPrintDialog.getByTestId('invoice-print-dialog-popup-blocked')).toHaveCount(0);
     await invPrintDialog.getByTestId('invoice-print-dialog-close').click();
     await expect(invPrintDialog).toBeHidden();
 
@@ -338,7 +395,29 @@ test.describe('M2 acceptance fixes & FE-09 nits (FE-11)', () => {
     await regDialog.getByTestId('registration-card-print-dialog-close').click();
     await expect(regDialog).toBeHidden();
 
-    // Navigate via SPA to Check-out -> verify negative balance warning ("Khách đã trả thừa X — cần hoàn lại") & check-out stays allowed
+    // Navigate via SPA to Check-out -> open separate bookingOverpaid and verify overpayment refund warning on /payments & /check-out
+    await page.getByRole('button', { name: 'Quản lý đặt phòng' }).click();
+    await page.getByRole('menuitem', { name: 'Check-out' }).click();
+    await expect(page).toHaveURL(/\/check-out$/);
+    await page.getByTestId(`checkout-pay-btn-${seeded.overpaidRoomId}`).click();
+    await expect(page).toHaveURL(new RegExp(`/payments/${seeded.overpaidReservationId}$`));
+
+    // Next 16 Activity cache may keep prior /payments/[id] subtree hidden in DOM; target :visible elements
+    await expect(page.getByRole('heading', { name: new RegExp(seeded.overpaidCode) })).toBeVisible();
+    await page.locator('[data-testid^="folio-night-checkbox-"]:visible').first().click();
+    await page.locator('[data-testid="payment-vnd-input-0"]:visible').fill('560000');
+    await page.locator('[data-testid="submit-invoice-btn"]:visible').click();
+    await expect(page.locator('[data-testid="folio-overpayment-warning"]:visible')).toContainText(
+      'Khách đã trả thừa 60.000 ₫ — cần hoàn lại',
+    );
+    await expect(page.locator('[data-testid="folio-remaining-total"]:visible')).toHaveText(
+      '-60.000 ₫',
+    );
+    await page.screenshot({
+      path: path.join(screenshotOutDir, 'fe11-payment-overpaid-warning.png'),
+      fullPage: true,
+    });
+
     await page.getByRole('button', { name: 'Quản lý đặt phòng' }).click();
     await page.getByRole('menuitem', { name: 'Check-out' }).click();
     await expect(page).toHaveURL(/\/check-out$/);
@@ -346,7 +425,7 @@ test.describe('M2 acceptance fixes & FE-09 nits (FE-11)', () => {
     await expect(page.getByTestId('checkout-overpayment-warning')).toContainText(
       'Khách đã trả thừa 60.000 ₫ — cần hoàn lại',
     );
-    await expect(page.getByTestId(`checkout-overpaid-hint-${seeded.reservationRoomId}`)).toContainText(
+    await expect(page.getByTestId(`checkout-overpaid-hint-${seeded.overpaidRoomId}`)).toContainText(
       'Hoàn khách 60.000 ₫',
     );
     await page.screenshot({
@@ -354,11 +433,11 @@ test.describe('M2 acceptance fixes & FE-09 nits (FE-11)', () => {
       fullPage: true,
     });
 
-    await page.getByTestId(`checkout-row-btn-${seeded.reservationRoomId}`).click();
+    await page.getByTestId(`checkout-row-btn-${seeded.overpaidRoomId}`).click();
     await expect(page.getByTestId('checkout-overpaid-completed-warning')).toContainText(
       'Khách đã trả thừa 60.000 ₫ — cần hoàn lại',
     );
-    await expect(page.getByTestId(`checkout-row-btn-${seeded.reservationRoomId}`)).toHaveCount(0);
+    await expect(page.getByTestId(`checkout-row-btn-${seeded.overpaidRoomId}`)).toHaveCount(0);
 
     expect(unexpectedConsoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

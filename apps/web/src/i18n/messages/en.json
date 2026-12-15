@@ -1236,6 +1236,7 @@
       "fillExactBtn": "Exact",
       "removePaymentRowAria": "Remove payment row",
       "convertedVndLine": "Converted VND",
+      "appliedCreditLabel": "Applied credit",
       "totalPaidInputLabel": "Total payment tendered",
       "overpaymentRefundLabel": "Overpaid (Negative balance / refund)",
       "underpaymentRemainingLabel": "Shortfall",

@@ -220,25 +220,30 @@ describe('PaymentFolioView (FE-07)', () => {
     expect(await screen.findByTestId('folio-transfers-section')).toHaveTextContent('Đã hủy');
   }, 25_000);
 
-  it('allows partial payment on an invoice and leaves the unpaid remainder on the folio (DECISIONS #33)', async () => {
+  it('enforces BE-12 credit rule on underpayment without client block and handles non-HTML print fallback', async () => {
     const user = userEvent.setup();
     wrapFinanceView(<PaymentFolioView reservationId={RES_W032103} />);
 
-    // W032103 has 3 nights @ 1.290.000 = 3.870.000 VND
+    // W032103 has 3 nights @ 1.290.000 = 3.870.000 VND, 0 prior credit
     const nightBoxes = await screen.findAllByTestId(/^folio-night-checkbox-/);
     await user.click(nightBoxes[0]!);
 
+    // Client does NOT block submitting 500.000 < 1.290.000 (DECISIONS #33); BE-12 server rejects insufficient total
     const vndInput = screen.getByTestId('payment-vnd-input-0');
     await user.clear(vndInput);
     await user.type(vndInput, '500000');
     await user.click(screen.getByTestId('submit-invoice-btn'));
 
-    expect(await screen.findByTestId('invoice-created-banner')).toHaveTextContent(/P\d{6}/);
-    expect(screen.queryByTestId('invoice-submit-error')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('invoice-submit-error')).toHaveTextContent(
+      'Thanh toán chưa đủ tổng hóa đơn.',
+    );
 
-    // Remaining folio total = 3.870.000 - 500.000 = 3.370.000 ₫
+    // Paying full 1.290.000 succeeds and leaves remaining 2 nights (2.580.000 ₫)
+    await user.click(screen.getByTestId('payment-fill-exact-0'));
+    await user.click(screen.getByTestId('submit-invoice-btn'));
+    expect(await screen.findByTestId('invoice-created-banner')).toHaveTextContent(/P\d{6}/);
     await waitFor(() => {
-      expect(screen.getByTestId('folio-remaining-total')).toHaveTextContent('3.370.000 ₫');
+      expect(screen.getByTestId('folio-remaining-total')).toHaveTextContent('2.580.000 ₫');
     });
 
     // Non-text/html print response triggers Content-Type error alert + fallback
@@ -254,7 +259,7 @@ describe('PaymentFolioView (FE-07)', () => {
     expect(screen.queryByTestId('invoice-print-iframe')).not.toBeInTheDocument();
   }, 25_000);
 
-  it('carries over prior overpayment into "Điền đủ" on subsequent invoice (FE-11 repro) and shows refund warning when folio remaining < 0', async () => {
+  it('carries over prior overpayment into "Điền đủ", applies & restores BE-12 credit cleanly, and warns when folio remaining < 0', async () => {
     const user = userEvent.setup();
     const today = todayHotelIso();
     const tomorrow = addDaysIso(today, 1);
@@ -386,28 +391,67 @@ describe('PaymentFolioView (FE-07)', () => {
     expect(screen.getByTestId('invoice-prior-balance-offset')).toHaveTextContent('-10.000 ₫');
     expect(screen.getByTestId('invoice-total-due')).toHaveTextContent('1.190.000 ₫');
 
-    // Clicking "Điền đủ" fills true remainder 1.190.000 (not 1.200.000)
+    // Clicking "Điền đủ" fills true remainder 1.190.000 and shows 10.000 applied credit in payment summary
     await user.click(screen.getByTestId('payment-fill-exact-0'));
     const vndInput = screen.getByTestId('payment-vnd-input-0') as HTMLInputElement;
     expect(vndInput.value).toBe('1.190.000');
+    expect(screen.getByTestId('invoice-applied-credit')).toHaveTextContent('10.000 ₫');
     expect(screen.getByTestId('invoice-balance-delta')).toHaveTextContent('0 ₫');
 
+    // Submit 1.190.000 directly -> BE-12 applies 10.000 credit -> folio remaining becomes 0 ₫ without "Hoàn khách"
+    await user.click(screen.getByTestId('submit-invoice-btn'));
+    const banner2 = await screen.findByTestId('invoice-created-banner');
+    const code2 = banner2.textContent?.match(/P\d{6}/)?.[0];
+    expect(code2).toBeTruthy();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('folio-remaining-total')).toHaveTextContent('0 ₫');
+    });
+    expect(screen.queryByTestId('folio-overpayment-warning')).not.toBeInTheDocument();
+
+    // Cancelling Payment 2 restores the 10.000 credit on the reservation
+    await user.click(screen.getByTestId('folio-tab-invoices'));
+    await user.click(await screen.findByTestId(`cancel-invoice-${code2!}`));
+    const cancelDialog = await screen.findByTestId('cancel-invoice-dialog');
+    await user.type(
+      within(cancelDialog).getByTestId('cancel-invoice-dialog-reason'),
+      'Hủy kiểm tra hoàn tín dụng',
+    );
+    await user.click(within(cancelDialog).getByTestId('cancel-invoice-dialog-confirm'));
+    await waitFor(() => {
+      expect(screen.getByTestId('folio-remaining-total')).toHaveTextContent('1.190.000 ₫');
+    });
+
+    // Credit is back (10.000); paying 1.180.000 (sum+credit=1.190.000 < 1.200.000) is rejected with 422
+    await user.click(screen.getByTestId('folio-tab-charges'));
+    const restoredNightBoxes = await screen.findAllByTestId(/^folio-night-checkbox-/);
+    await user.click(restoredNightBoxes[1]!);
+    await user.click(await screen.findByTestId(/^transfer-checkbox-/));
+    expect(screen.getByTestId('invoice-prior-balance-offset')).toHaveTextContent('-10.000 ₫');
+    await user.type(screen.getByTestId('payment-vnd-input-0'), '1180000');
+    await user.click(screen.getByTestId('submit-invoice-btn'));
+    expect(await screen.findByTestId('invoice-submit-error')).toHaveTextContent(
+      'Thanh toán chưa đủ tổng hóa đơn.',
+    );
+
     // Overpay by paying 1.250.000 -> folio becomes -60.000 and shows clear refund warning
-    await user.clear(vndInput);
-    await user.type(vndInput, '1250000');
+    const vndRetry = screen.getByTestId('payment-vnd-input-0') as HTMLInputElement;
+    await user.clear(vndRetry);
+    await user.type(vndRetry, '1250000');
     await user.click(screen.getByTestId('submit-invoice-btn'));
 
     const warning = await screen.findByTestId('folio-overpayment-warning');
     expect(warning).toHaveTextContent('Khách đã trả thừa 60.000 ₫ — cần hoàn lại');
     expect(screen.getByTestId('folio-remaining-total')).toHaveTextContent('-60.000 ₫');
-  }, 30_000);
+  }, 35_000);
 
-  it('removes technical GET path from invoice print preview and warns when window.open is blocked', async () => {
+  it('removes technical GET path, opens new tab without noopener null bug, and warns only when window.open returns null', async () => {
     const user = userEvent.setup();
-    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+    const mockOpenedWindow = { opener: window } as unknown as Window;
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(mockOpenedWindow);
 
     try {
-      wrapFinanceView(
+      const { rerender } = wrapFinanceView(
         <PrintPreviewDialog
           open
           onOpenChange={() => {}}
@@ -419,10 +463,51 @@ describe('PaymentFolioView (FE-07)', () => {
       );
 
       expect(screen.queryByText(/GET \//)).not.toBeInTheDocument();
+
+      // Successful window.open must not pass 'noopener,noreferrer', must null opener, and must NOT show popup-blocked
+      await user.click(screen.getByTestId('sample-print-dialog-newtab-btn'));
+      expect(openSpy).toHaveBeenCalledWith('blob:http://localhost/sample.pdf', '_blank');
+      expect(mockOpenedWindow.opener).toBeNull();
+      expect(screen.queryByTestId('sample-print-dialog-popup-blocked')).not.toBeInTheDocument();
+
+      // Blocked window.open (null) shows popup-blocked alert
+      openSpy.mockReturnValue(null);
       await user.click(screen.getByTestId('sample-print-dialog-newtab-btn'));
       expect(await screen.findByTestId('sample-print-dialog-popup-blocked')).toHaveTextContent(
         /chặn cửa sổ bật lên/,
       );
+
+      // HTML preview via Blob URL keeps blobUrl alive when open succeeds (no immediate revoke)
+      const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+      const createSpy = vi
+        .spyOn(URL, 'createObjectURL')
+        .mockReturnValue('blob:http://localhost/html-preview');
+      try {
+        openSpy.mockReturnValue({ opener: window } as unknown as Window);
+        rerender(
+          <QueryClientProvider client={createAppQueryClient()}>
+            <LocaleProvider initialLocale="vi">
+              <TooltipProvider delayDuration={0}>
+                <PrintPreviewDialog
+                  open
+                  onOpenChange={() => {}}
+                  title="Xem trước hóa đơn"
+                  description="Bản in hóa đơn khổ A4 (chọn tùy chọn bên dưới trước khi in)."
+                  serverHtml="<html><body>Preview</body></html>"
+                  testId="sample-print-dialog"
+                />
+                <Toaster />
+              </TooltipProvider>
+            </LocaleProvider>
+          </QueryClientProvider>,
+        );
+        await user.click(screen.getByTestId('sample-print-dialog-newtab-btn'));
+        expect(openSpy).toHaveBeenLastCalledWith('blob:http://localhost/html-preview', '_blank');
+        expect(revokeSpy).not.toHaveBeenCalled();
+      } finally {
+        createSpy.mockRestore();
+        revokeSpy.mockRestore();
+      }
     } finally {
       openSpy.mockRestore();
     }

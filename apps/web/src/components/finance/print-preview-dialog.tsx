@@ -63,15 +63,21 @@ export function PrintPreviewDialog({
     onOpenChange(nextOpen);
   };
 
-  const openUrlInNewTab = (url: string): boolean => {
-    if (typeof window === 'undefined') return false;
-    const opened = window.open(url, '_blank', 'noopener,noreferrer');
+  const openUrlInNewTab = (url: string): Window | null => {
+    if (typeof window === 'undefined') return null;
+    // Do not pass noopener/noreferrer in features: those force window.open to return null.
+    const opened = window.open(url, '_blank');
     if (!opened) {
       setPopupBlocked(true);
-      return false;
+      return null;
+    }
+    try {
+      opened.opener = null;
+    } catch {
+      // Ignore read-only opener restrictions
     }
     setPopupBlocked(false);
-    return true;
+    return opened;
   };
 
   const handleOpenNewTab = () => {
@@ -82,7 +88,8 @@ export function PrintPreviewDialog({
     }
     if (serverHtml) {
       const blobUrl = URL.createObjectURL(new Blob([serverHtml], { type: 'text/html;charset=utf-8' }));
-      if (openUrlInNewTab(blobUrl)) {
+      const opened = openUrlInNewTab(blobUrl);
+      if (opened) {
         window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
       } else {
         URL.revokeObjectURL(blobUrl);

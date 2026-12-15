@@ -495,6 +495,10 @@ function PaymentFolioWorkspace({
 
   const hasSelection =
     effectiveSelectedNightIds.size > 0 || effectiveSelectedTransferIds.size > 0;
+  const availableCreditVnd = priorBalanceOffsetVnd < 0 ? -priorBalanceOffsetVnd : 0;
+  const appliedCreditVnd = hasSelection
+    ? Math.min(availableCreditVnd, Math.max(0, invoiceTotalVnd - paymentsTotalVnd))
+    : 0;
   const effectiveInvoiceDueVnd = hasSelection
     ? Math.max(0, invoiceTotalVnd + priorBalanceOffsetVnd)
     : 0;
@@ -2018,6 +2022,17 @@ function PaymentFolioWorkspace({
                         {formatVnd(paymentsTotalVnd)} ₫
                       </span>
                     </div>
+                    {appliedCreditVnd > 0 ? (
+                      <div className="flex items-center justify-between text-[var(--color-brand-700)]">
+                        <span>{t('appliedCreditLabel')}</span>
+                        <span
+                          data-testid="invoice-applied-credit"
+                          className="font-[var(--font-mono)] font-semibold tabular-nums"
+                        >
+                          {formatVnd(appliedCreditVnd)} ₫
+                        </span>
+                      </div>
+                    ) : null}
                     <div className="flex items-center justify-between font-bold">
                       <span>
                         {invoiceRemainingDelta < 0
