@@ -5,6 +5,10 @@ export const environmentSchema = z.object({
   HOTEL_ADDRESS: z.string().default(""),
   HOTEL_PHONE: z.string().default(""),
   HOTEL_TAX_CODE: z.string().default(""),
+  RESIDENCE_REQUIRED_ON_CHECKIN: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   ALLOW_CHECKOUT_WITH_DEBT: z
     .enum(["true", "false"])
     .default("false")

@@ -69,3 +69,11 @@
 43. Khách trả thừa: cho phép trả phòng nhưng cảnh báo rõ số tiền cần hoàn (FE-11).
 44. Bản in chưa có điện thoại/MST khách sạn — chờ khách cung cấp; tạm ẩn dòng trống (Codex, sau BE-10).
 45. Khách trả thừa ở hóa đơn trước = **tín dụng của đặt phòng**, tự trừ vào hóa đơn kế tiếp (API chấp nhận thanh toán + tín dụng ≥ tổng HĐ); hủy hóa đơn trả lại tín dụng. Còn dư khi trả phòng → cảnh báo hoàn khách (DECISIONS #43).
+
+## 2026-12-15 — Khách đổi phạm vi
+46. Khách yêu cầu **ẩn Khai báo lưu trú và Hóa đơn** (bỏ qua các câu hỏi #40–42, #44). Làm bằng feature flag, mặc định tắt, giữ code/API để bật lại: web `NEXT_PUBLIC_FEATURE_RESIDENCE`, `NEXT_PUBLIC_FEATURE_INVOICES`; API `RESIDENCE_REQUIRED_ON_CHECKIN` (mặc định false → check-in chỉ cần phòng + khách đại diện có họ tên, đúng F7; thay #42). "Ẩn hóa đơn" = ẩn chọn VAT/MST, mọi nút In hóa đơn và màn danh sách hóa đơn; thu tiền trong folio, đặt cọc, phiếu chi, các bản in khác giữ nguyên. FE-10 tạm dừng (WIP trên nhánh `feat/FE-10-residence`).
+
+## 2026-12-15 — PM-05 (nghiệm thu M3)
+47. Từ 15/12 Codex hết credit: task backend do Claude (subagent) làm trong worktree như Codex; quy trình review/verify giữ nguyên.
+48. BE-13: chấp nhận 7 cảnh báo `npm audit` mức high phía API (không có đường gọi, giải trình trong `apps/api/docs/BE-13.md`); gói web `@hookform/resolvers` xử lý ở M4. DB đo hiệu năng `tpn_perf` sẽ xóa (tạo lại bằng `npm run seed:volume`). Báo cáo stay-list ~1,6 s/20k booking — tối ưu sau nếu khách thấy chậm.
+49. Follow-up BE-13 (task backend kế tiếp): backup script không truyền `DATABASE_URL` qua argv (dùng biến PG*/PGPASSFILE); runbook deploy ghi chú index `perf_guest_recent` khóa ghi bảng guest vài giây khi migrate.

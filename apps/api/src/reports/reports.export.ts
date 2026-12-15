@@ -1,7 +1,11 @@
 import ExcelJS from "exceljs";
 import { chromium } from "playwright";
 import { ServiceUnavailableException } from "@nestjs/common";
-import type { ReportName, ReportResponse } from "@tpn/contracts";
+import type {
+  CashierReportResponse,
+  ReportName,
+  ReportResponse,
+} from "@tpn/contracts";
 import {
   dateTime,
   documentHtml,
@@ -123,6 +127,7 @@ const columns: Record<ReportName, string[]> = {
   ],
   "front-desk-room-revenue": [
     "date",
+    "bookingCode",
     "guestName",
     "companyName",
     "customerType",
@@ -138,6 +143,7 @@ const columns: Record<ReportName, string[]> = {
   "daily-revenue": [
     "date",
     "source",
+    "bookingCode",
     "room",
     "guestName",
     "arrivalAt",
@@ -165,9 +171,11 @@ const columns: Record<ReportName, string[]> = {
     "dob",
     "nationality",
     "room",
+    "companyName",
     "arrivalAt",
     "departureAt",
     "bookingCode",
+    "status",
   ],
   occupancy: [
     "period",
@@ -192,7 +200,90 @@ const sections = {
   deposits: "2. Chứng từ cọc",
   vouchers: "3. Phiếu chi",
 };
-type DisplayRow = { values: (string | number | null)[]; bold?: boolean };
+// PDF keeps every column the web shows per section (same set as Excel, minus
+// columns that are always blank or duplicate in that section).
+const sectionColumns: Record<keyof typeof sections, string[]> = {
+  payments: [
+    "staffName",
+    "bookingCode",
+    "coBill",
+    "documentDate",
+    "rooms",
+    "guestName",
+    "companyName",
+    "arrivalDate",
+    "departureDate",
+    "totalVnd",
+    "depositVnd",
+    "paidVnd",
+    "refundVnd",
+    "refundDate",
+    "amountVnd",
+    "currencyCode",
+    "amountUsd",
+    "status",
+  ],
+  deposits: [
+    "bookingCode",
+    "rooms",
+    "coBill",
+    "guestName",
+    "companyName",
+    "staffName",
+    "code",
+    "depositVnd",
+    "documentDate",
+    "refundVnd",
+    "refundDate",
+    "amountVnd",
+    "currencyCode",
+    "amountUsd",
+    "status",
+  ],
+  vouchers: [
+    "code",
+    "guestName",
+    "staffName",
+    "documentDate",
+    "paidVnd",
+    "status",
+  ],
+};
+/** Vietnamese labels for enum codes; unknown values pass through unchanged. */
+export const valueLabels: Record<string, Record<string, string>> = {
+  status: {
+    TENTATIVE: "Chờ xác nhận",
+    CONFIRMED: "Đã xác nhận",
+    IN_HOUSE: "Đang ở",
+    CHECKED_OUT: "Đã trả phòng",
+    CANCELLED: "Đã hủy",
+    NO_SHOW: "Không đến",
+    PAID: "Đã thanh toán",
+    ACTIVE: "Hiệu lực",
+    APPLIED: "Đã đối trừ",
+    REFUNDED: "Đã hoàn trả",
+  },
+  kind: { INDIVIDUAL: "Khách lẻ", GROUP: "Đoàn" },
+};
+const isoDate = (value: string) =>
+  value.slice(0, 10).split("-").reverse().join("/");
+/** "Ngày: dd/MM/yyyy" for one day, otherwise "Kỳ: dd/MM/yyyy — dd/MM/yyyy". */
+export function formatPeriod(period: { from: string; to: string }) {
+  return period.from === period.to
+    ? `Ngày: ${isoDate(period.from)}`
+    : `Kỳ: ${isoDate(period.from)} — ${isoDate(period.to)}`;
+}
+type Cell = string | number | null;
+type DisplayRow = { values: Cell[]; bold?: boolean };
+function cells(keys: string[], record: object): Cell[] {
+  return keys.map((k) => {
+    const value = (record as Record<string, unknown>)[k];
+    if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value))
+      return value.includes("T") ? dateTime(new Date(value)) : isoDate(value);
+    if (typeof value === "string") return valueLabels[k]?.[value] ?? value;
+    return typeof value === "number" ? value : null;
+  });
+}
 export function addExcelHeader(
   sheet: ExcelJS.Worksheet,
   lines: string[],
@@ -204,35 +295,44 @@ export function addExcelHeader(
     row.font = { bold: true };
   }
 }
+/** Cashier rows of one payment-method group, followed by its bold subtotal. */
+function cashierGroup(
+  report: CashierReportResponse,
+  group: CashierReportResponse["groups"][number],
+  keys: string[],
+): DisplayRow[] {
+  const rows: DisplayRow[] = report.rows
+    .filter((r) => r.section === group.section && r.methodId === group.methodId)
+    .map((r) => ({ values: cells(keys, r) }));
+  const total = cells(keys, group);
+  total[0] = `Cộng ${group.methodName}`;
+  return [...rows, { values: total, bold: true }];
+}
 function display(name: ReportName, report: ReportResponse) {
   const keys = columns[name];
-  const values = (r: object) =>
-    keys.map((k) => {
-      const value = (r as Record<string, unknown>)[k];
-      if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value))
-        return value.includes("T")
-          ? dateTime(new Date(value))
-          : value.slice(0, 10).split("-").reverse().join("/");
-      return typeof value === "number" || typeof value === "string"
-        ? value
-        : null;
-    });
   const rows: DisplayRow[] = [];
   if (name === "cashier" && "groups" in report) {
     for (const [section, title] of Object.entries(sections)) {
       rows.push({ values: [title], bold: true });
       for (const g of report.groups.filter((g) => g.section === section)) {
         rows.push({ values: [g.methodName], bold: true });
-        for (const r of report.rows.filter(
-          (r) => r.section === section && r.methodId === g.methodId,
-        ))
-          rows.push({ values: values(r) });
-        const total = values(g);
-        total[0] = `Cộng ${g.methodName}`;
-        rows.push({ values: total, bold: true });
+        rows.push(...cashierGroup(report, g, keys));
       }
     }
-  } else for (const r of report.rows) rows.push({ values: values(r) });
+  } else if ("sources" in report && report.sources) {
+    // Daily revenue: one block per source with its subtotal.
+    for (const s of report.sources) {
+      rows.push({ values: [s.source], bold: true });
+      for (const r of report.rows.filter((r) => r.source === s.source))
+        rows.push({ values: cells(keys, r) });
+      const total = cells(keys, s);
+      total[0] = `Cộng ${s.source} (${s.roomNights} đêm)`;
+      total[1] = null;
+      rows.push({ values: total, bold: true });
+    }
+  } else
+    for (const r of report.rows as object[])
+      rows.push({ values: cells(keys, r) });
   return { keys, rows };
 }
 export async function excel(
@@ -255,7 +355,7 @@ export async function excel(
       report.header.hotelName,
       report.header.address,
       report.header.title,
-      `${report.header.period.from} — ${report.header.period.to}`,
+      formatPeriod(report.header.period),
       `Lập lúc ${dateTime(new Date(report.header.generatedAt))} · ${report.header.generatedByName}`,
     ],
     keys.length + 1,
@@ -299,100 +399,62 @@ export async function excel(
   );
   return Buffer.from(await book.xlsx.writeBuffer());
 }
+const numeric = (k: string) =>
+  k.endsWith("Vnd") ||
+  k === "amountUsd" ||
+  k === "occupancy" ||
+  k === "rateRatio" ||
+  /^(roomNights|guests|occupiedRoomNights|sellableRoomNights)$/.test(k);
+function formatCell(key: string, value: Cell) {
+  if (typeof value !== "number") return value ?? "";
+  return key === "occupancy" || key === "rateRatio"
+    ? `${(value * 100).toFixed(2)}%`
+    : value.toLocaleString("vi-VN");
+}
+/** HTML table; single-cell rows span the table, bold rows are unnumbered subtotals. */
+function htmlTable(keys: string[], rows: DisplayRow[], heading = labels) {
+  let index = 0;
+  const body = rows
+    .map((r) => {
+      if (r.values.length === 1)
+        return `<tr class="group"><td colspan="${keys.length + 1}">${escapeHtml(r.values[0])}</td></tr>`;
+      const tds = keys
+        .map((k, i) => {
+          const cls = numeric(k) ? "num" : /(Date|At)$/.test(k) ? "date" : "";
+          return `<td${cls ? ` class="${cls}"` : ""}>${escapeHtml(formatCell(k, r.values[i] ?? null))}</td>`;
+        })
+        .join("");
+      return `<tr${r.bold ? ' class="total"' : ""}><td>${r.bold ? "" : ++index}</td>${tds}</tr>`;
+    })
+    .join("");
+  return `<table><thead><tr><th>STT</th>${keys.map((k) => `<th${numeric(k) ? ' class="num"' : ""}>${escapeHtml(heading[k] ?? k)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`;
+}
 export function reportHtml(name: ReportName, report: ReportResponse) {
-  const { keys, rows } = display(name, report);
-  const formatted = rows.map((r) =>
-    r.values.map((v, i) =>
-      typeof v === "number"
-        ? keys[i] === "occupancy" || keys[i] === "rateRatio"
-          ? `${(v * 100).toFixed(2)}%`
-          : v.toLocaleString("vi-VN")
-        : v,
-    ),
-  );
-  let body = table(
-    ["STT", ...keys.map((k) => labels[k] ?? k)],
-    formatted.map((r, i) => [i + 1, ...r]),
-  );
+  let body: string;
   if (name === "cashier" && "groups" in report) {
-    const sectionColumns = {
-      payments: [
-        "staffName",
-        "bookingCode",
-        "coBill",
-        "documentDate",
-        "rooms",
-        "guestName",
-        "companyName",
-        "arrivalDate",
-        "departureDate",
-        "totalVnd",
-        "depositVnd",
-        "paidVnd",
-      ],
-      deposits: [
-        "bookingCode",
-        "rooms",
-        "coBill",
-        "guestName",
-        "companyName",
-        "staffName",
-        "code",
-        "depositVnd",
-        "documentDate",
-        "refundVnd",
-        "refundDate",
-        "currencyCode",
-        "amountUsd",
-        "status",
-      ],
-      vouchers: ["code", "guestName", "staffName", "documentDate", "paidVnd"],
-    };
     body = Object.entries(sections)
       .map(([section, title]) => {
-        const selected = sectionColumns[section as keyof typeof sectionColumns];
+        const keys = sectionColumns[section as keyof typeof sections];
+        const heading =
+          section === "vouchers"
+            ? { ...labels, guestName: "Người nhận" }
+            : labels;
         return (
           `<h2>${escapeHtml(title)}</h2>` +
           report.groups
             .filter((g) => g.section === section)
-            .map((g) => {
-              const records: object[] = report.rows.filter(
-                (r) => r.section === section && r.methodId === g.methodId,
-              );
-              records.push({ ...g, bookingCode: "Cộng", code: "Cộng" });
-              return (
-                `<h3>${escapeHtml(g.methodName)}</h3><table><thead><tr><th>STT</th>${selected.map((k) => `<th>${escapeHtml(labels[k])}</th>`).join("")}</tr></thead><tbody>` +
-                records
-                  .map((r, index) => {
-                    const record = r as Record<string, unknown>;
-                    return (
-                      `<tr${index === records.length - 1 ? ' style="font-weight:bold"' : ""}><td>${index === records.length - 1 ? "" : index + 1}</td>` +
-                      selected
-                        .map((k) => {
-                          let v = record[k] ?? "";
-                          if (typeof v === "number")
-                            v = v.toLocaleString("vi-VN");
-                          if (
-                            typeof v === "string" &&
-                            /^\d{4}-\d{2}-\d{2}/.test(v)
-                          )
-                            v = v.includes("T")
-                              ? dateTime(new Date(v))
-                              : v.slice(0, 10).split("-").reverse().join("/");
-                          return `<td${/Date$/.test(k) ? ' style="white-space:nowrap"' : ""}>${escapeHtml(v)}</td>`;
-                        })
-                        .join("") +
-                      "</tr>"
-                    );
-                  })
-                  .join("") +
-                "</tbody></table>"
-              );
-            })
+            .map(
+              (g) =>
+                `<h3>${escapeHtml(g.methodName)}</h3>` +
+                htmlTable(keys, cashierGroup(report, g, keys), heading),
+            )
             .join("")
         );
       })
       .join("");
+  } else {
+    const { keys, rows } = display(name, report);
+    body = htmlTable(keys, rows);
   }
   return documentHtml(
     report.header.title,
@@ -402,7 +464,7 @@ export function reportHtml(name: ReportName, report: ReportResponse) {
       phone: "",
       taxCode: "",
     },
-    `<p>Kỳ: ${escapeHtml(report.header.period.from)} — ${escapeHtml(report.header.period.to)}</p><p>Lập lúc: ${escapeHtml(dateTime(new Date(report.header.generatedAt)))} · ${escapeHtml(report.header.generatedByName)}</p>` +
+    `<p>${escapeHtml(formatPeriod(report.header.period))}</p><p>Lập lúc: ${escapeHtml(dateTime(new Date(report.header.generatedAt)))} · ${escapeHtml(report.header.generatedByName)}</p>` +
       body +
       '<section class="totals"><h2>Tổng cộng</h2>' +
       table(
@@ -417,16 +479,18 @@ export function reportHtml(name: ReportName, report: ReportResponse) {
       "</section>",
   )
     .replace("@page{size:A4;", "@page{size:A4 landscape;")
-    .replace("margin:15mm", "margin:10mm")
-    .replace("line-height:1.5", "line-height:1.3")
+    .replace("margin:15mm", "margin:8mm")
+    .replace("line-height:1.5", "line-height:1.25")
     .replace("padding-bottom:12px", "padding-bottom:6px")
-    .replace("max-width:180mm", "max-width:267mm")
-    .replace("font-size:12px", "font-size:9px")
+    .replace("max-width:180mm", "max-width:281mm")
+    .replace("font-size:12px", "font-size:8.5px")
     .replace("table-layout:fixed", "table-layout:auto")
-    .replace("padding:6px", "padding:4px")
+    .replace("padding:6px", "padding:2px 3px")
     .replace(
       "</style>",
-      "h1{font-size:18px;margin:8px 0}h2{font-size:13px;margin:6px 0}h3{font-size:10px;margin:4px 0}table{margin:4px 0}th{background:#eee}</style>",
+      "h1{font-size:16px;margin:6px 0}h2{font-size:12px;margin:6px 0}h3{font-size:10px;margin:4px 0}table{margin:3px 0}th{background:#eee;vertical-align:bottom}td{vertical-align:top}" +
+        "td.num,th.num{text-align:right}td.num{white-space:nowrap;overflow-wrap:normal}td.date{overflow-wrap:normal}" +
+        "tr.total td{font-weight:bold;background:#f6f6f6}tr.group td{font-weight:bold;background:#e8eef6}.totals table{width:auto;min-width:80mm}</style>",
     )
     .replace(
       /<footer class="signatures">.*?<\/footer>/s,

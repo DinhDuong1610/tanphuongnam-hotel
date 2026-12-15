@@ -211,6 +211,14 @@ describe("BE-09 hand-computed reports, TZ-independent hotel days", () => {
         .reduce((a: number, r: { totalVnd: number }) => a + r.totalVnd, 0),
     ).toBe(700000);
     expect(body.totals.roomRevenueVnd).toBe(1100000);
+    expect(body.sources).toEqual([
+      {
+        source: "BE09 Source",
+        roomNights: 3,
+        roomRevenueVnd: 1100000,
+        totalVnd: 1100000,
+      },
+    ]);
   });
   it("stay list: balances match folios, partial settlement retained, no-show zero", async () => {
     const { body } = await get("stay-list", {

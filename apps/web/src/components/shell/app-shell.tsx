@@ -31,8 +31,8 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import {
-  APP_NAV_GROUPS,
   type NavGroupConfig,
+  getVisibleNavGroups,
   isNavGroupActive,
   isNavItemActive,
 } from '@/i18n/navigation';
@@ -52,10 +52,12 @@ function UserAvatarInitial({ fullName }: { fullName: string }) {
 }
 
 function DesktopNav({
+  groups,
   pathname,
   searchParams,
   disabled,
 }: {
+  groups: readonly NavGroupConfig[];
   pathname: string;
   searchParams: URLSearchParams;
   disabled: boolean;
@@ -64,7 +66,7 @@ function DesktopNav({
 
   return (
     <nav aria-label={t('nav.navigationTitle')} className="hidden xl:flex items-center gap-1">
-      {APP_NAV_GROUPS.map((group) => {
+      {groups.map((group) => {
         const active = isNavGroupActive(group, pathname, searchParams);
         if (group.href) {
           return (
@@ -226,6 +228,7 @@ function AppShellInner({
   const router = useRouter();
   const logout = useLogout();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const navGroups = getVisibleNavGroups();
 
   // Warm up master catalog once the staff member has an active non-forced session.
   useCatalog({ enabled: !user.mustChangePassword });
@@ -272,6 +275,7 @@ function AppShellInner({
             <div className="hidden xl:block h-5 w-px bg-[var(--color-border)] mx-1" aria-hidden="true" />
 
             <DesktopNav
+              groups={navGroups}
               pathname={pathname}
               searchParams={searchParams}
               disabled={user.mustChangePassword}
@@ -349,7 +353,7 @@ function AppShellInner({
             </DrawerTitle>
           </DrawerHeader>
           <DrawerBody className="divide-y divide-[var(--color-border-subtle)] px-2 py-2">
-            {APP_NAV_GROUPS.map((group) => (
+            {navGroups.map((group) => (
               <MobileNavGroup
                 key={group.id}
                 group={group}

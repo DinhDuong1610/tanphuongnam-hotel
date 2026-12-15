@@ -958,7 +958,24 @@ export class ReservationService {
     const missing: { path: (string | number)[]; message: string }[] = [];
     if (!links.some((link) => link.isRepresentative))
       missing.push({ path: ["guests"], message: "Thiếu khách đại diện." });
-    if (!row.room?.isVirtual)
+    else if (
+      !links.some(
+        (link) => link.isRepresentative && link.guest.fullName?.trim(),
+      )
+    )
+      missing.push({
+        path: [
+          "guests",
+          links.findIndex((link) => link.isRepresentative),
+          "guest",
+          "fullName",
+        ],
+        message: "Khách đại diện phải có họ tên.",
+      });
+    if (
+      this.config.get<boolean>("RESIDENCE_REQUIRED_ON_CHECKIN") &&
+      !row.room?.isVirtual
+    )
       links.forEach((link, index) => {
         const guest = link.guest;
         const required = [
@@ -1040,6 +1057,16 @@ export class ReservationService {
     if (!row.roomId)
       throw new BusinessRuleException(
         "Phải gán phòng trước khi thao tác lưu trú.",
+        action === "check-in"
+          ? {
+              fields: [
+                {
+                  path: ["roomId"],
+                  message: "Phải gán phòng trước khi nhận phòng.",
+                },
+              ],
+            }
+          : undefined,
       );
     await this.lockRooms(tx, [row.roomId]);
     const room = await tx.room.findUniqueOrThrow({ where: { id: row.roomId } });

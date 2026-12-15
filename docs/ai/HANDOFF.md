@@ -79,3 +79,11 @@
   2. PM-04 nghiệm thu M2 (subagent theo `.claude/skills/pm-acceptance`): luồng đặt → nhận phòng → thu cọc → thanh toán (VND+USD, đổi trừ cọc) → trả phòng; buồng phòng; bản in. Chạy hệ thống thật bằng `next build` + `next start -p 3001` và API `API_PORT=4001 WEB_ORIGIN=http://localhost:3001`; script mẫu `.agents/tools/m1-flows.cjs`. Ảnh vào `docs/reports/M2/`. Đạt → merge main, tag m2.
   3. M3 còn: BE-10 (khai báo lưu trú), FE-09 (trang báo cáo + in A4), FE-10 (khai báo lưu trú).
 - **Vướng còn mở:** GitHub Actions chưa từng chạy (repo private, kiểm tra Billing/Actions). Worktree cũ trong `../tanphuongnam-wt/` có thể dọn bằng `git worktree remove` khi rảnh.
+
+## 2026-12-15 — M2 ĐẠT (tag m2), M3 gần xong, bắt đầu M4
+- Đã merge: BE-09 (9 báo cáo), BE-09b (khách quá hạn), FE-08 (buồng phòng), FE-09 (trang báo cáo), BE-10 (API khai báo lưu trú), BE-12 (tín dụng khách trả thừa #45, ẩn dòng in trống #44), FE-11 (sửa lỗi M2).
+- PM-04: `docs/reports/M2/README.md` — chạy lại `.agents/tools/m2-flows.cjs` 23/23 PASS → main `918c8af`, tag `m2` (đã push).
+- Đang chạy: FE-10 (Gemini, màn hình khai báo lưu trú, conversation `bd429287-…`), BE-13 (Codex, hiệu năng/bảo mật/backup).
+- Tiếp theo: review FE-10 → PM-05 nghiệm thu M3 (`docs/reports/M3/`) → merge main tag m3. M4: FE-12 (responsive/PWA/a11y/e2e toàn bộ), PM-06 (Docker production + Chromium cho PDF #37, tài liệu, UAT).
+- Câu hỏi chờ khách: chặn check-in khi thiếu trường khai báo (#42), SĐT/MST khách sạn (#44, env `HOTEL_PHONE`/`HOTEL_TAX_CODE`), mẫu file khai báo lưu trú (#41), quy tắc công nợ (#40).
+- Lưu ý máy: RAM thấp — chạy verify tuần tự, vitest `--pool=forks --maxWorkers=1`, e2e `--workers=1`; worktree mới cần chép `.env` và `apps/api/.env`.

@@ -41,6 +41,12 @@
 | BE-09b | Codex | DONE — khách quá hạn trả phòng trong báo cáo + board, hoàn cọc USD (272+177 test) |
 | BE-10 | Codex | DONE — Khai báo lưu trú API, 2 vòng review (286+191 test) |
 | BE-12 | Codex | DONE — tín dụng khách trả thừa + bản in ẩn dòng trống, 2 vòng review (296+196 test) |
-| FE-10 | Gemini | IN_PROGRESS — Màn hình khai báo lưu trú (M3) |
+| FE-10 | Gemini | PAUSED — xong UI trên nhánh `f38f901` chưa merge; nếu bật lại cần thêm API `PATCH /guests/:id` |
+| FE-13 | Gemini | DONE — cờ ẩn Khai báo lưu trú + Hóa đơn, mặc định tắt (94 test + 22 e2e) |
+| PM-05 | Claude-PM | DONE — M3 ĐẠT CÓ ĐIỀU KIỆN (9 đạt, 2 có điều kiện; 1 major, 5 minor), `docs/reports/M3/` |
+| BE-15 | Claude (thay Codex) | DONE — sửa xuất báo cáo M3 (307+201 test) |
+| FE-12 | Gemini | IN_PROGRESS — responsive, PWA, a11y, e2e toàn luồng (M4) + lỗi web M3 |
+| BE-14 | Codex | DONE — check-in chỉ cần khách đại diện, cờ RESIDENCE_REQUIRED_ON_CHECKIN (299+198 test) |
+| BE-13 | Claude (thay Codex) | DONE — hiệu năng, bảo mật, backup/restore (merge d138db3) |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |

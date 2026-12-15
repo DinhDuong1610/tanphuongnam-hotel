@@ -189,10 +189,19 @@ export const FrontDeskRoomRevenueReportResponse = response(
   FrontDeskRoomRevenueRow,
   revenueTotals,
 );
+export const DailyRevenueSourceTotal = z.object({
+  source: z.string(),
+  roomNights: count,
+  roomRevenueVnd: Vnd,
+  totalVnd: Vnd,
+});
 export const DailyRevenueReportResponse = response(
   DailyRevenueRow,
   revenueTotals,
-);
+).extend({
+  // Subtotal per source (nguồn), sorted by source; optional for older clients.
+  sources: z.array(DailyRevenueSourceTotal).optional(),
+});
 export const StayListReportResponse = response(
   StayListRow,
   z.object({ rooms: count, remainingVnd: Vnd }),

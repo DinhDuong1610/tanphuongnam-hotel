@@ -11,7 +11,7 @@ import {
   StayListResponse,
 } from "@tpn/contracts";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/prisma.module";
 import { AuthService } from "../src/auth/auth.service";
@@ -184,6 +184,10 @@ afterAll(async () => {
   }
 });
 
+beforeEach(() => {
+  app.get(ConfigService).set("RESIDENCE_REQUIRED_ON_CHECKIN", false);
+});
+
 describe("stay mutations over HTTP and PostgreSQL", () => {
   it("documents routes, validates requests and requires authentication", async () => {
     await http()
@@ -222,23 +226,19 @@ describe("stay mutations over HTTP and PostgreSQL", () => {
       true,
     );
   });
-  it("requires CONFIRMED, assignment, representative and F12 fields without exposing ID values", async () => {
+  it("requires CONFIRMED, assignment and a representative with a non-empty full name", async () => {
     for (const [extra, header, field] of [
       [{}, { confirmed: false }, null],
-      [{ roomId: null }, {}, null],
+      [{ roomId: null }, {}, "roomId"],
       [{ guests: [] }, {}, "guests"],
-      [{ guests: [guest({ idNumber: null })] }, {}, "idNumber"],
-      [{ guests: [guest({ dob: null, ward: null })] }, {}, "dob"],
-      [
-        { guests: [guest({ nationalityIso3: "USA", idType: "PASSPORT" })] },
-        {},
-        "visaNumber",
-      ],
+      [{ guests: [{ ...guest(), isRepresentative: false }] }, {}, "guests"],
+      [{ guests: [guest({ fullName: "   " })] }, {}, "fullName"],
     ] as const) {
       const reservation = await create(extra, header);
       const response = await action(reservation.rooms[0]!.id, "check-in");
       expect(response.status).toBe(422);
       const error = ApiError.parse(response.body);
+      expect(error.code).toBe("BUSINESS_RULE");
       if (field) expect(JSON.stringify(error.details)).toContain(field);
       expect(JSON.stringify(error.details)).not.toContain("test-only");
       expect(
@@ -251,7 +251,60 @@ describe("stay mutations over HTTP and PostgreSQL", () => {
       await cancel(reservation.id);
     }
   });
+  it("allows name-only guests for direct, batch and immediate check-in by default", async () => {
+    for (const mode of ["direct", "batch", "immediate"]) {
+      const reservation = await create(
+        { guests: [{ guest: { fullName: prefix }, isRepresentative: true }] },
+        mode === "immediate" ? { checkInNow: true } : {},
+      );
+      const rid = reservation.rooms[0]!.id;
+      if (mode === "direct") await action(rid, "check-in").expect(200);
+      if (mode === "batch")
+        await post("check-ins", { reservationRoomIds: [rid] }).expect(200);
+      expect(
+        (await db.reservationRoom.findUniqueOrThrow({ where: { id: rid } }))
+          .status,
+      ).toBe("IN_HOUSE");
+      await revert(rid);
+      await cancel(reservation.id);
+    }
+  });
+  it("restores F12 field errors without exposing ID values when enabled", async () => {
+    app.get(ConfigService).set("RESIDENCE_REQUIRED_ON_CHECKIN", true);
+    for (const [extra, header, field] of [
+      [{ guests: [guest({ idNumber: null })] }, {}, "idNumber"],
+      [{ guests: [guest({ dob: null, ward: null })] }, {}, "dob"],
+      [
+        { guests: [guest({ nationalityIso3: "USA", idType: "PASSPORT" })] },
+        {},
+        "visaNumber",
+      ],
+    ] as const) {
+      const reservation = await create(extra, header);
+      const response = await action(
+        reservation.rooms[0]!.id,
+        "check-in",
+      ).expect(422);
+      const error = ApiError.parse(response.body);
+      expect(error.code).toBe("BUSINESS_RULE");
+      expect(error.details).toMatchObject({
+        fields: expect.arrayContaining([
+          expect.objectContaining({ path: ["guests", 0, "guest", field] }),
+        ]),
+      });
+      expect(JSON.stringify(error.details)).not.toContain("test-only");
+      expect(
+        (
+          await db.reservationRoom.findUniqueOrThrow({
+            where: { id: reservation.rooms[0]!.id },
+          })
+        ).checkedInAt,
+      ).toBeNull();
+      await cancel(reservation.id);
+    }
+  });
   it("check-in now uses the same document validation and transaction rollback", async () => {
+    app.get(ConfigService).set("RESIDENCE_REQUIRED_ON_CHECKIN", true);
     const response = await post("reservations/individual", {
       bookerName: prefix,
       paymentMethodId,

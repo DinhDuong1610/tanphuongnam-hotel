@@ -1,9 +1,12 @@
+import { type FeatureFlags, features } from '@/lib/features';
+
 export interface NavItemConfig {
   id: string;
   labelKey: string;
   href: string;
   matchPath: string;
   matchQuery?: { key: string; value: string };
+  feature?: keyof FeatureFlags;
 }
 
 export interface NavGroupConfig {
@@ -11,6 +14,7 @@ export interface NavGroupConfig {
   labelKey: string;
   href?: string;
   items?: readonly NavItemConfig[];
+  feature?: keyof FeatureFlags;
 }
 
 export const APP_NAV_GROUPS: readonly NavGroupConfig[] = [
@@ -91,6 +95,7 @@ export const APP_NAV_GROUPS: readonly NavGroupConfig[] = [
         labelKey: 'nav.items.invoices',
         href: '/invoices',
         matchPath: '/invoices',
+        feature: 'invoices',
       },
       {
         id: 'deposits',
@@ -110,6 +115,7 @@ export const APP_NAV_GROUPS: readonly NavGroupConfig[] = [
     id: 'residence',
     labelKey: 'nav.groups.residence',
     href: '/residence',
+    feature: 'residence',
   },
   {
     id: 'reports',
@@ -117,6 +123,26 @@ export const APP_NAV_GROUPS: readonly NavGroupConfig[] = [
     href: '/reports',
   },
 ] as const;
+
+export function getVisibleNavGroups(
+  featureFlags: FeatureFlags = features,
+): NavGroupConfig[] {
+  return APP_NAV_GROUPS.flatMap((group) => {
+    if (group.feature && !featureFlags[group.feature]) {
+      return [];
+    }
+    if (!group.items) {
+      return [group];
+    }
+    const items = group.items.filter(
+      (item) => !item.feature || featureFlags[item.feature],
+    );
+    if (items.length === 0) {
+      return [];
+    }
+    return [{ ...group, items }];
+  });
+}
 
 export function isNavItemActive(
   item: NavItemConfig,

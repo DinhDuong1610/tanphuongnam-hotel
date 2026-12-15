@@ -43,6 +43,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAppLocale } from '@/i18n/locale-provider';
+import { features } from '@/lib/features';
 import { useGuestSearch } from '@/lib/api';
 import {
   type IndividualReservationFormValues,
@@ -570,7 +571,11 @@ export function IndividualGuestsTab({
                                 className="h-4 w-4 text-[var(--color-brand)]"
                                 aria-hidden="true"
                               />
-                              <span>{t('residenceTitle')}</span>
+                              <span>
+                                {features.residence
+                                  ? t('residenceTitle')
+                                  : t('residenceTitleGeneric')}
+                              </span>
                               <Badge variant={isForeigner ? 'info' : 'default'}>
                                 {isForeigner ? t('residenceForeignBadge') : t('residenceVnBadge')}
                               </Badge>

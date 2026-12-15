@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Button, formatVnd } from '@tpn/ui';
 import { AlertCircle, CreditCard, UserCheck } from 'lucide-react';
+import { features } from '@/lib/features';
 import type { StayErrorBannerModel } from './stay-helpers';
 
 const KNOWN_FIELD_KEYS = new Set([
@@ -77,7 +78,11 @@ export function StayErrorBanner({
 
       {error.missing ? (
         <div className="space-y-1.5 pl-6">
-          <p className="text-xs font-medium">{tStays('checkIn.missingFieldsHint')}</p>
+          <p className="text-xs font-medium">
+            {features.residence
+              ? tStays('checkIn.missingFieldsHint')
+              : tStays('checkIn.missingRequiredFieldsHint')}
+          </p>
           <ul className="list-disc space-y-0.5 pl-4 text-xs">
             {error.missing.fields.map((item, i) => (
               <li key={`${item.pathKey}-${i}`}>
