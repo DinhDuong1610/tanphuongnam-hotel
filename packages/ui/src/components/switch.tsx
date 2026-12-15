@@ -44,12 +44,30 @@ export const Switch = React.forwardRef<
   );
 
   if (!label && !description) {
-    return track;
+    return (
+      <label
+        htmlFor={controlId}
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center max-xl:min-h-[44px] max-xl:min-w-[44px]',
+          props.disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+        )}
+      >
+        {track}
+      </label>
+    );
   }
 
   return (
-    <div className="inline-flex items-start gap-2.5">
-      <div className="pt-0.5">{track}</div>
+    <div className="inline-flex items-start max-xl:items-center max-xl:min-h-[44px] gap-2.5">
+      <label
+        htmlFor={controlId}
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center pt-0.5 max-xl:pt-0 max-xl:min-h-[44px] max-xl:min-w-[44px]',
+          props.disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+        )}
+      >
+        {track}
+      </label>
       <div className="flex flex-col leading-tight">
         {label ? (
           <label

@@ -184,16 +184,27 @@ test.describe('App shell, auth gate, i18n, and PWA (MSW enabled)', () => {
     const manifest = (await response.json()) as {
       name: string;
       short_name: string;
+      start_url: string;
       theme_color: string;
       display: string;
-      icons: Array<{ src: string; sizes: string; type: string }>;
+      icons: Array<{ src: string; sizes: string; type: string; purpose?: string }>;
     };
 
-    expect(manifest.name).toContain('Tân Phương Nam Hotel');
+    expect(manifest.name).toBe('Tân Phương Nam Hotel');
     expect(manifest.short_name).toBe('TPN Lễ tân');
+    expect(manifest.start_url).toBe('/frontdesk');
     expect(manifest.theme_color).toBe('#c84b18');
     expect(manifest.display).toBe('standalone');
-    expect(manifest.icons.some((icon) => icon.sizes === '192x192')).toBe(true);
-    expect(manifest.icons.some((icon) => icon.sizes === '512x512')).toBe(true);
+    expect(manifest.icons.some((icon) => icon.sizes === '192x192' && icon.purpose === 'any')).toBe(true);
+    expect(manifest.icons.some((icon) => icon.sizes === '512x512' && icon.purpose === 'any')).toBe(true);
+    expect(manifest.icons.some((icon) => icon.sizes === '192x192' && icon.purpose === 'maskable')).toBe(true);
+    expect(manifest.icons.some((icon) => icon.sizes === '512x512' && icon.purpose === 'maskable')).toBe(true);
+
+    for (const icon of manifest.icons) {
+      const iconRes = await request.get(icon.src);
+      expect(iconRes.status()).toBe(200);
+    }
+    const swRes = await request.get('/sw.js');
+    expect(swRes.status()).toBe(200);
   });
 });

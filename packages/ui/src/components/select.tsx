@@ -46,9 +46,9 @@ function normalizeVietnameseSearch(text: string): string {
 }
 
 const triggerSizes = {
-  sm: 'h-7 px-2 text-[var(--text-sm)]',
-  md: 'h-8 px-2.5 text-[var(--text-base)]',
-  lg: 'h-9 px-3 text-[var(--text-md)]',
+  sm: 'h-7 max-xl:min-h-[44px] px-2 text-[var(--text-sm)]',
+  md: 'h-8 max-xl:min-h-[44px] px-2.5 text-[var(--text-base)]',
+  lg: 'h-9 max-xl:min-h-[44px] px-3 text-[var(--text-md)]',
 } as const;
 
 export function Select<TValue extends string = string>({
@@ -198,14 +198,14 @@ export function Select<TValue extends string = string>({
               'focus-visible:outline-none focus-visible:border-[var(--color-brand)] focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]',
               'disabled:cursor-not-allowed disabled:bg-[var(--color-surface-subtle)] disabled:text-[var(--color-text-muted)]',
               triggerSizes[size],
-              showClear ? 'pr-12' : 'pr-8',
+              showClear ? 'pr-12 max-xl:pr-20' : 'pr-8',
               error && 'border-[var(--color-danger-600)] focus-visible:border-[var(--color-danger-600)]',
             )}
           >
             <span
               className={cn(
                 'truncate',
-                !selectedOption && 'text-[var(--color-text-placeholder)]',
+                !selectedOption && 'text-[var(--color-text-muted)]',
               )}
             >
               {selectedOption ? selectedOption.label : placeholder}
@@ -232,7 +232,7 @@ export function Select<TValue extends string = string>({
               e.stopPropagation();
               commit(null);
             }}
-            className="absolute right-7 inline-flex h-5 w-5 items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] cursor-pointer"
+            className="absolute right-7 max-xl:right-8 inline-flex h-5 w-5 max-xl:h-[44px] max-xl:w-[44px] items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -259,7 +259,7 @@ export function Select<TValue extends string = string>({
                 }}
                 placeholder={searchPlaceholder}
                 aria-label={searchPlaceholder}
-                className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] pl-8 pr-2.5 text-[var(--text-sm)] text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] focus-visible:outline-none focus-visible:border-[var(--color-brand)] focus-visible:bg-[var(--color-surface)]"
+                className="h-8 max-xl:min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] pl-8 pr-2.5 text-[var(--text-sm)] text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] focus-visible:outline-none focus-visible:border-[var(--color-brand)] focus-visible:bg-[var(--color-surface)]"
               />
             </div>
           ) : null}
@@ -297,7 +297,7 @@ export function Select<TValue extends string = string>({
                       setOpen(false);
                     }}
                     className={cn(
-                      'flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-[var(--text-base)] transition-colors cursor-pointer',
+                      'flex w-full max-xl:min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-[var(--text-base)] transition-colors cursor-pointer',
                       isHighlighted && 'bg-[var(--color-surface-hover)]',
                       isSelected && 'font-medium text-[var(--color-brand-700)]',
                       opt.disabled && 'cursor-not-allowed opacity-45',

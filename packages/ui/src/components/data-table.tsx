@@ -25,6 +25,7 @@ export interface DataTableColumn<TData> {
   sortFn?: (a: TData, b: TData) => number;
   align?: 'left' | 'center' | 'right';
   width?: string | number;
+  sticky?: 'left' | 'right';
   headerClassName?: string;
   cellClassName?: string;
 }
@@ -47,6 +48,8 @@ export interface DataTableProps<TData> {
   onSortChange?: (sort: DataTableSort | null) => void;
   manualSorting?: boolean;
   stickyHeader?: boolean;
+  stickyFirstColumn?: boolean;
+  stickyActionsColumn?: boolean;
   maxHeight?: string | number;
   selectable?: boolean;
   selectedRowIds?: readonly string[];
@@ -235,7 +238,8 @@ export function DataTable<TData>({
                   className={cn(
                     'w-10 text-center font-semibold text-[var(--color-text-secondary)]',
                     headerPadding,
-                    stickyHeader && 'sticky top-0 z-[var(--z-sticky)] bg-[var(--color-surface-muted)]',
+                    'sticky left-0 z-[calc(var(--z-sticky)+1)] bg-[var(--color-surface-muted)] shadow-[inset_-1px_0_0_var(--color-border-subtle),inset_0_-1px_0_var(--color-border)]',
+                    stickyHeader && 'top-0',
                   )}
                 >
                   <Checkbox
@@ -247,7 +251,7 @@ export function DataTable<TData>({
                 </th>
               ) : null}
 
-              {columns.map((col) => {
+              {columns.map((col, colIdx) => {
                 const isSorted = activeSort?.columnId === col.id;
                 const ariaSort = col.sortable
                   ? isSorted
@@ -256,6 +260,15 @@ export function DataTable<TData>({
                       : 'descending'
                     : 'none'
                   : undefined;
+                const hasExplicitSticky = Boolean(col.headerClassName?.includes('sticky'));
+                const isStickyLeft =
+                  !hasExplicitSticky &&
+                  columns.length > 2 &&
+                  (col.sticky === 'left' || (!selectable && colIdx === 0));
+                const isStickyRight =
+                  !hasExplicitSticky &&
+                  columns.length > 2 &&
+                  (col.sticky === 'right' || col.id === 'actions');
 
                 return (
                   <th
@@ -269,6 +282,10 @@ export function DataTable<TData>({
                       col.align === 'right' && 'text-right',
                       col.align === 'center' && 'text-center',
                       stickyHeader && 'sticky top-0 z-[var(--z-sticky)] bg-[var(--color-surface-muted)] shadow-[inset_0_-1px_0_var(--color-border)]',
+                      isStickyLeft &&
+                        'sticky left-0 z-[calc(var(--z-sticky)+1)] bg-[var(--color-surface-muted)] shadow-[inset_-1px_0_0_var(--color-border-subtle),inset_0_-1px_0_var(--color-border)]',
+                      isStickyRight &&
+                        'sticky -right-px z-[calc(var(--z-sticky)+1)] bg-[var(--color-surface-muted)] shadow-[inset_1px_0_0_var(--color-border-subtle),inset_0_-1px_0_var(--color-border)]',
                       col.headerClassName,
                     )}
                   >
@@ -277,7 +294,7 @@ export function DataTable<TData>({
                         type="button"
                         onClick={() => handleHeaderSortClick(col.id)}
                         className={cn(
-                          'inline-flex items-center gap-1 rounded-[var(--radius-xs)] font-semibold uppercase tracking-wide text-[var(--color-text-secondary)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] cursor-pointer',
+                          'inline-flex max-xl:min-h-[44px] items-center gap-1 rounded-[var(--radius-xs)] font-semibold uppercase tracking-wide text-[var(--color-text-secondary)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] cursor-pointer',
                           col.align === 'right' && 'flex-row-reverse',
                         )}
                       >
@@ -341,7 +358,7 @@ export function DataTable<TData>({
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     onDoubleClick={onRowDoubleClick ? () => onRowDoubleClick(row) : undefined}
                     className={cn(
-                      'transition-colors',
+                      'group/row transition-colors',
                       isSelected
                         ? 'bg-[var(--color-brand-50)]'
                         : 'hover:bg-[var(--color-surface-hover)]',
@@ -350,7 +367,13 @@ export function DataTable<TData>({
                   >
                     {selectable ? (
                       <td
-                        className={cn('w-10 text-center', cellPadding)}
+                        className={cn(
+                          'sticky left-0 z-10 w-10 text-center shadow-[inset_-1px_0_0_var(--color-border-subtle)]',
+                          isSelected
+                            ? 'bg-[var(--color-brand-50)]'
+                            : 'bg-[var(--color-surface)] group-hover/row:bg-[var(--color-surface-hover)]',
+                          cellPadding,
+                        )}
                         onClick={(e) => e.stopPropagation()}
                       >
                         <Checkbox
@@ -361,7 +384,7 @@ export function DataTable<TData>({
                       </td>
                     ) : null}
 
-                    {columns.map((col) => {
+                    {columns.map((col, colIdx) => {
                       let content: React.ReactNode = null;
                       if (col.cell) {
                         content = col.cell(row, rowIndex);
@@ -372,12 +395,30 @@ export function DataTable<TData>({
                         content = rawVal === null || rawVal === undefined ? '—' : String(rawVal);
                       }
 
+                      const hasExplicitSticky = Boolean(col.cellClassName?.includes('sticky'));
+                      const isStickyLeft =
+                        !hasExplicitSticky &&
+                        columns.length > 2 &&
+                        (col.sticky === 'left' || (!selectable && colIdx === 0));
+                      const isStickyRight =
+                        !hasExplicitSticky &&
+                        columns.length > 2 &&
+                        (col.sticky === 'right' || col.id === 'actions');
+
                       return (
                         <td
                           key={col.id}
                           className={cn(
                             'text-[var(--color-text)] align-middle',
                             cellPadding,
+                            isStickyLeft &&
+                              (isSelected
+                                ? 'sticky left-0 z-10 bg-[var(--color-brand-50)] shadow-[inset_-1px_0_0_var(--color-border-subtle)]'
+                                : 'sticky left-0 z-10 bg-[var(--color-surface)] group-hover/row:bg-[var(--color-surface-hover)] shadow-[inset_-1px_0_0_var(--color-border-subtle)]'),
+                            isStickyRight &&
+                              (isSelected
+                                ? 'sticky -right-px z-10 bg-[var(--color-brand-50)] shadow-[inset_1px_0_0_var(--color-border-subtle)]'
+                                : 'sticky -right-px z-10 bg-[var(--color-surface)] group-hover/row:bg-[var(--color-surface-hover)] shadow-[inset_1px_0_0_var(--color-border-subtle)]'),
                             col.align === 'right' && 'text-right tabular-nums',
                             col.align === 'center' && 'text-center',
                             col.cellClassName,
@@ -411,7 +452,7 @@ export function DataTable<TData>({
                   onChange={(e) =>
                     pagination.onPageSizeChange?.(Number.parseInt(e.target.value, 10))
                   }
-                  className="h-7 rounded-[var(--radius-xs)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-1.5 text-xs"
+                  className="h-7 max-xl:min-h-[44px] rounded-[var(--radius-xs)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-1.5 text-xs"
                 >
                   {pagination.pageSizeOptions.map((opt) => (
                     <option key={opt} value={opt}>

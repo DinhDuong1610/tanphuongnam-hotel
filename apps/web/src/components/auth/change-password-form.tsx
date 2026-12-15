@@ -165,14 +165,14 @@ export function ChangePasswordForm() {
                   autoComplete="current-password"
                   placeholder={t('auth.changePassword.currentPasswordPlaceholder')}
                   error={Boolean(errors.currentPassword)}
-                  className="pr-10"
+                  className="pr-10 max-xl:pr-12"
                   rightAddon={
                     <button
                       type="button"
                       onClick={() => setShowCurrent((prev) => !prev)}
                       aria-label={showCurrent ? t('auth.hidePassword') : t('auth.showPassword')}
                       aria-pressed={showCurrent}
-                      className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] cursor-pointer"
+                      className="inline-flex h-6 w-6 max-xl:h-[44px] max-xl:w-[44px] items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] cursor-pointer"
                     >
                       {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -194,14 +194,14 @@ export function ChangePasswordForm() {
                   autoComplete="new-password"
                   placeholder={t('auth.changePassword.newPasswordPlaceholder')}
                   error={Boolean(errors.newPassword)}
-                  className="pr-10"
+                  className="pr-10 max-xl:pr-12"
                   rightAddon={
                     <button
                       type="button"
                       onClick={() => setShowNew((prev) => !prev)}
                       aria-label={showNew ? t('auth.hidePassword') : t('auth.showPassword')}
                       aria-pressed={showNew}
-                      className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] cursor-pointer"
+                      className="inline-flex h-6 w-6 max-xl:h-[44px] max-xl:w-[44px] items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] cursor-pointer"
                     >
                       {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -222,14 +222,14 @@ export function ChangePasswordForm() {
                   autoComplete="new-password"
                   placeholder={t('auth.changePassword.confirmPasswordPlaceholder')}
                   error={Boolean(errors.confirmPassword)}
-                  className="pr-10"
+                  className="pr-10 max-xl:pr-12"
                   rightAddon={
                     <button
                       type="button"
                       onClick={() => setShowConfirm((prev) => !prev)}
                       aria-label={showConfirm ? t('auth.hidePassword') : t('auth.showPassword')}
                       aria-pressed={showConfirm}
-                      className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] cursor-pointer"
+                      className="inline-flex h-6 w-6 max-xl:h-[44px] max-xl:w-[44px] items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] cursor-pointer"
                     >
                       {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>

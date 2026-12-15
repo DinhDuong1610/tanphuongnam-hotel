@@ -1348,7 +1348,7 @@
       "filtersTitle": "Search Filters",
       "filterCodeLabel": "Deposit code",
       "filterReservationCodeLabel": "Reservation / CO Bill",
-      "filterInvoiceCodeLabel": "Invoice code",
+      "filterInvoiceCodeLabel": "Payment receipt code",
       "statusAll": "All statuses",
       "filterCancelledLabel": "Cancellation",
       "cancelledAll": "All",
@@ -1761,6 +1761,17 @@
     "bookingKinds": {
       "INDIVIDUAL": "Individual",
       "GROUP": "Group"
+    },
+    "sources": {
+      "WALKIN": "Walk-in",
+      "OTA": "OTA",
+      "TA": "Travel Agency",
+      "CORP": "Corporate",
+      "AGE": "Agency",
+      "FIT": "FIT",
+      "KHACHQUEN": "Returning Guest",
+      "MARKET_EUROPE": "European Market",
+      "MARKET_ASIA": "Asian Market"
     },
     "totals": {
       "bookings": "Bookings",

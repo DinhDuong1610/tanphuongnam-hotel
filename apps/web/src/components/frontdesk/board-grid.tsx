@@ -146,6 +146,7 @@ const BoardGridRow = React.memo(function BoardGridRow({
     >
       {/* Sticky left columns: STT, Class, Room, HK */}
       <div
+        role="none"
         className={cn(
           'sticky left-0 z-20 flex w-[164px] sm:w-[208px] shrink-0 items-stretch border-r border-[var(--color-border-strong)] transition-colors',
           room.isVirtual
@@ -200,8 +201,9 @@ const BoardGridRow = React.memo(function BoardGridRow({
 
       {/* Days track + absolutely positioned booking segments */}
       <div
+        role="none"
         data-days-track={room.roomId}
-        className="relative grid flex-1 h-9"
+        className="relative grid flex-1 h-9 max-xl:h-[44px]"
         style={{
           gridTemplateColumns: `repeat(${dayCols.length}, minmax(${minDayWidthPx}px, 1fr))`,
         }}
@@ -266,7 +268,7 @@ const BoardGridRow = React.memo(function BoardGridRow({
         })}
 
         {/* Segments overlay */}
-        <div className="pointer-events-none absolute inset-0">
+        <div role="none" className="pointer-events-none absolute inset-0">
           {segments.map((layout) => (
             <BoardSegmentBar
               key={layout.segment.reservationRoomId}
@@ -515,7 +517,10 @@ export function BoardGrid({
               role="row"
               className="sticky top-0 z-30 flex border-b border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] shadow-[0_1px_0_var(--color-border)]"
             >
-              <div className="sticky left-0 z-40 flex w-[164px] sm:w-[208px] shrink-0 border-r border-[var(--color-border-strong)] bg-[var(--color-surface-muted)]">
+              <div
+                role="none"
+                className="sticky left-0 z-40 flex w-[164px] sm:w-[208px] shrink-0 border-r border-[var(--color-border-strong)] bg-[var(--color-surface-muted)]"
+              >
                 <div
                   role="columnheader"
                   className="flex h-11 w-[28px] sm:w-[38px] shrink-0 items-center justify-center border-r border-[var(--color-border)] text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]"
@@ -543,6 +548,7 @@ export function BoardGrid({
               </div>
 
               <div
+                role="none"
                 className="grid flex-1"
                 style={{
                   gridTemplateColumns: `repeat(${dayCols.length}, minmax(${minDayWidthPx}px, 1fr))`,

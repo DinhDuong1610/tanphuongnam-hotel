@@ -39,41 +39,48 @@ export function BoardSegmentBar({
   const departureDisplay = formatDisplayDate(segment.departureAt);
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          data-testid={`board-segment-${segment.reservationRoomId}`}
-          data-status={segment.status}
-          data-code={segment.reservationCode}
-          data-room={roomNumber}
-          data-selected={isSelected ? 'true' : 'false'}
-          data-clipped-left={clippedLeft ? 'true' : 'false'}
-          data-clipped-right={clippedRight ? 'true' : 'false'}
-          data-day-use={isDayUse ? 'true' : 'false'}
-          aria-pressed={isSelected}
-          aria-label={`${segment.reservationCode} · ${segment.label} · ${arrivalDisplay} – ${departureDisplay}`}
-          onPointerDown={(e) => {
-            // Never allow an empty-cell drag to start on top of an existing segment
-            e.stopPropagation();
-          }}
-          onClick={(e) => {
-            e.stopPropagation();
-            onSelect(segment);
-          }}
-          style={{
-            left: `calc(${leftPct}% + ${clippedLeft ? '0px' : '2px'})`,
-            width: `calc(${widthPct}% - ${(clippedLeft ? 0 : 2) + (clippedRight ? 0 : 2)}px)`,
-          }}
-          className={cn(
-            'pointer-events-auto absolute top-1 bottom-1 z-10 flex items-center gap-1 border px-1.5 text-left text-[11px] font-semibold leading-none transition-shadow cursor-pointer overflow-hidden',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)] focus-visible:ring-offset-1 focus-visible:z-20',
-            statusMeta.colorClass,
-            clippedLeft ? 'rounded-l-none border-l-2 pl-0.5' : 'rounded-l-[var(--radius-sm)]',
-            clippedRight ? 'rounded-r-none border-r-2 pr-0.5' : 'rounded-r-[var(--radius-sm)]',
-            isSelected && 'z-20 ring-2 ring-[var(--color-brand)] ring-offset-1 shadow-[var(--shadow-sm)]',
-          )}
-        >
+    <div
+      role="gridcell"
+      style={{
+        left: `calc(${leftPct}% + ${clippedLeft ? '0px' : '2px'})`,
+        width: `calc(${widthPct}% - ${(clippedLeft ? 0 : 2) + (clippedRight ? 0 : 2)}px)`,
+      }}
+      className={cn(
+        'pointer-events-none absolute top-1 bottom-1 max-xl:top-0 max-xl:bottom-0 z-10',
+        isSelected && 'z-20',
+      )}
+    >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            data-testid={`board-segment-${segment.reservationRoomId}`}
+            data-status={segment.status}
+            data-code={segment.reservationCode}
+            data-room={roomNumber}
+            data-selected={isSelected ? 'true' : 'false'}
+            data-clipped-left={clippedLeft ? 'true' : 'false'}
+            data-clipped-right={clippedRight ? 'true' : 'false'}
+            data-day-use={isDayUse ? 'true' : 'false'}
+            aria-pressed={isSelected}
+            aria-label={`${segment.reservationCode} · ${segment.label} · ${arrivalDisplay} – ${departureDisplay}`}
+            onPointerDown={(e) => {
+              // Never allow an empty-cell drag to start on top of an existing segment
+              e.stopPropagation();
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect(segment);
+            }}
+            className={cn(
+              'pointer-events-auto flex h-full w-full items-center gap-1 border px-1.5 text-left text-[11px] font-semibold leading-none transition-shadow cursor-pointer overflow-hidden',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)] focus-visible:ring-offset-1',
+              statusMeta.colorClass,
+              clippedLeft ? 'rounded-l-none border-l-2 pl-0.5' : 'rounded-l-[var(--radius-sm)]',
+              clippedRight ? 'rounded-r-none border-r-2 pr-0.5' : 'rounded-r-[var(--radius-sm)]',
+              isSelected && 'ring-2 ring-[var(--color-brand)] ring-offset-1 shadow-[var(--shadow-sm)]',
+            )}
+          >
           {clippedLeft ? (
             <>
               <ChevronLeft className="h-3 w-3 shrink-0 opacity-85" aria-hidden="true" />
@@ -153,5 +160,6 @@ export function BoardSegmentBar({
         </dl>
       </TooltipContent>
     </Tooltip>
+    </div>
   );
 }

@@ -16,7 +16,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
         rows={rows}
         aria-invalid={error || undefined}
         className={cn(
-          'w-full rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)]',
+          'w-full max-xl:min-h-[44px] rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)]',
           'text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)]',
           'transition-colors shadow-[var(--shadow-xs)] resize-y',
           'focus-visible:outline-none focus-visible:border-[var(--color-brand)] focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]',

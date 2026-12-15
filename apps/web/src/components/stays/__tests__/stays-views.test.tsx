@@ -2,7 +2,7 @@ import * as React from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CreateIndividualReservationRequest } from '@tpn/contracts';
 import { Toaster, TooltipProvider, addDaysIso, todayHotelIso } from '@tpn/ui';
 import { CheckInListView } from '@/components/stays/checkin-list-view';
@@ -16,6 +16,7 @@ import {
   createMockInvoice,
   getMockCatalogSnapshot,
   resetMockState,
+  updateMockReservationRoom,
 } from '@/mocks/state';
 
 function wrapStayView(ui: React.ReactNode) {
@@ -38,7 +39,49 @@ describe('CheckInListView & CheckOutListView (FE-06)', () => {
     resetMockState({ authenticatedAs: 'minh' });
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('follows BE-14 when residence flag is off: checks in W032104 without F12 fields and blocks missing representative', async () => {
+    const user = userEvent.setup();
+    updateMockReservationRoom('00000000-0101-4000-8000-000000000004', { guests: [] });
+    wrapStayView(<CheckInListView />);
+
+    await screen.findByText('W032103');
+    expect(screen.getByText('W032104')).toBeInTheDocument();
+
+    // Room 204 without representative + room 205 (W032104, has representative fullName only) -> rolls back on 204
+    await user.click(
+      screen.getByRole('checkbox', { name: /00000000-0101-4000-8000-000000000004/ }),
+    );
+    await user.click(
+      screen.getByRole('checkbox', { name: /00000000-0101-4000-8000-000000000005/ }),
+    );
+    await user.click(screen.getByTestId('bulk-checkin-submit'));
+
+    const banner = await screen.findByTestId('checkin-error-banner');
+    expect(banner).toHaveTextContent('Thiếu thông tin khách bắt buộc:');
+    expect(banner).not.toHaveTextContent(/khai báo lưu trú|F12/i);
+    expect(banner).toHaveTextContent('204');
+    expect(banner).toHaveTextContent('W032103');
+    expect(banner).toHaveTextContent('Khách đại diện');
+
+    // Deselect 204 -> W032104 (missing F12 residence fields) checks in cleanly with flags off
+    await user.click(
+      screen.getByRole('checkbox', { name: /00000000-0101-4000-8000-000000000004/ }),
+    );
+    await user.click(screen.getByTestId('bulk-checkin-submit'));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId('checkin-row-btn-00000000-0101-4000-8000-000000000005'),
+      ).not.toBeInTheDocument();
+    });
+  }, 15_000);
+
   it('rolls back bulk check-in when one room misses F12 fields, and succeeds for 2 valid rooms', async () => {
+    vi.stubEnv('NEXT_PUBLIC_FEATURE_RESIDENCE', 'enabled');
     const user = userEvent.setup();
     wrapStayView(<CheckInListView />);
 
@@ -55,8 +98,7 @@ describe('CheckInListView & CheckOutListView (FE-06)', () => {
     await user.click(screen.getByTestId('bulk-checkin-submit'));
 
     const banner = await screen.findByTestId('checkin-error-banner');
-    expect(banner).toHaveTextContent('Thiếu thông tin khách bắt buộc:');
-    expect(banner).not.toHaveTextContent(/khai báo lưu trú|F12/i);
+    expect(banner).toHaveTextContent('Các trường khai báo lưu trú (F12) còn thiếu:');
     expect(banner).toHaveTextContent('205');
     expect(banner).toHaveTextContent('W032104');
     expect(banner).toHaveTextContent('Số CCCD/Hộ chiếu');

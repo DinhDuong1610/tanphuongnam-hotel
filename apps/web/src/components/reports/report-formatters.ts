@@ -1,4 +1,85 @@
+import type { CatalogResponse } from '@tpn/contracts';
 import { formatDisplayDate, formatDisplayDateTime, formatVnd } from '@tpn/ui';
+
+const REPORT_SOURCE_KEY_BY_RAW: Record<string, string> = {
+  WALKIN: 'WALKIN',
+  OTA: 'OTA',
+  TA: 'TA',
+  CORP: 'CORP',
+  AGE: 'AGE',
+  FIT: 'FIT',
+  KHACHQUEN: 'KHACHQUEN',
+  'TT CHÂU ÂU': 'MARKET_EUROPE',
+  'TT CHAU AU': 'MARKET_EUROPE',
+  'CHÂU Á': 'MARKET_ASIA',
+  'CHAU A': 'MARKET_ASIA',
+};
+
+export function formatReportSourceValue(
+  raw: string | null | undefined,
+  options: {
+    translateSource: (key: string) => string;
+    catalog?: CatalogResponse;
+  },
+): string {
+  const trimmed = raw?.trim();
+  if (!trimmed) return '—';
+  const normalized = trimmed.toUpperCase();
+
+  const catalogMatch =
+    options.catalog?.customerTypes.find(
+      (item) => item.code.toUpperCase() === normalized || item.name.toUpperCase() === normalized,
+    ) ??
+    options.catalog?.markets.find(
+      (item) => item.code.toUpperCase() === normalized || item.name.toUpperCase() === normalized,
+    );
+
+  if (catalogMatch && catalogMatch.name.trim().toUpperCase() !== catalogMatch.code.toUpperCase()) {
+    return catalogMatch.name;
+  }
+
+  const key = REPORT_SOURCE_KEY_BY_RAW[normalized];
+  if (key) {
+    return options.translateSource(key);
+  }
+
+  return catalogMatch?.name || trimmed;
+}
+
+const REPORT_COMPANY_SYSTEM_CODE_KEYS: Record<string, string> = {
+  WALKIN: 'WALKIN',
+  KHACHQUEN: 'KHACHQUEN',
+};
+
+export function formatReportCompanyValue(
+  raw: string | null | undefined,
+  options: {
+    translateSource: (key: string) => string;
+  },
+): string {
+  const trimmed = raw?.trim();
+  if (!trimmed) return '—';
+  const key = REPORT_COMPANY_SYSTEM_CODE_KEYS[trimmed.toUpperCase()];
+  if (key) {
+    return options.translateSource(key);
+  }
+  return trimmed;
+}
+
+export function formatReportNationalityValue(
+  raw: string | null | undefined,
+  options: {
+    catalog?: CatalogResponse;
+    locale?: string;
+  },
+): string {
+  const trimmed = raw?.trim();
+  if (!trimmed) return '—';
+  const normalized = trimmed.toUpperCase();
+  const nation = options.catalog?.nations.find((item) => item.iso3.toUpperCase() === normalized);
+  if (!nation) return trimmed;
+  return options.locale === 'en' ? nation.nameEn : nation.nameVi;
+}
 
 export function formatReportVnd(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {

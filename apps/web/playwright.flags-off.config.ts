@@ -25,7 +25,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: 'list',
   use: {
-    baseURL: 'http://localhost:3100',
+    baseURL: 'http://localhost:3101',
     trace: 'on-first-retry',
   },
   projects: [
@@ -35,8 +35,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npx next dev -p 3100',
-    url: 'http://localhost:3100/dev/ui',
+    command: 'npx next dev -p 3101',
+    url: 'http://localhost:3101/dev/ui',
     reuseExistingServer: false,
     timeout: 120_000,
     env: flagsOffEnv,
