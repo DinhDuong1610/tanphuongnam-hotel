@@ -193,6 +193,17 @@ const sections = {
   vouchers: "3. Phiếu chi",
 };
 type DisplayRow = { values: (string | number | null)[]; bold?: boolean };
+export function addExcelHeader(
+  sheet: ExcelJS.Worksheet,
+  lines: string[],
+  columnCount: number,
+) {
+  for (const text of lines) {
+    const row = sheet.addRow([text]);
+    sheet.mergeCells(row.number, 1, row.number, columnCount);
+    row.font = { bold: true };
+  }
+}
 function display(name: ReportName, report: ReportResponse) {
   const keys = columns[name];
   const values = (r: object) =>
@@ -238,17 +249,17 @@ export async function excel(
     { width: 8 },
     ...keys.map((k) => ({ width: k.endsWith("Vnd") ? 20 : 24 })),
   ];
-  for (const text of [
-    report.header.hotelName,
-    report.header.address,
-    report.header.title,
-    `${report.header.period.from} — ${report.header.period.to}`,
-    `Lập lúc ${dateTime(new Date(report.header.generatedAt))} · ${report.header.generatedByName}`,
-  ]) {
-    const row = sheet.addRow([text]);
-    sheet.mergeCells(row.number, 1, row.number, keys.length + 1);
-    row.font = { bold: true };
-  }
+  addExcelHeader(
+    sheet,
+    [
+      report.header.hotelName,
+      report.header.address,
+      report.header.title,
+      `${report.header.period.from} — ${report.header.period.to}`,
+      `Lập lúc ${dateTime(new Date(report.header.generatedAt))} · ${report.header.generatedByName}`,
+    ],
+    keys.length + 1,
+  );
   const header = sheet.addRow(["STT", ...keys.map((k) => labels[k] ?? k)]);
   header.font = { bold: true };
   header.alignment = { wrapText: true };

@@ -1,4 +1,6 @@
 import { ReportsController } from "./reports/reports.controller";
+import { ResidenceController } from "./residence/residence.controller";
+import { ResidenceService } from "./residence/residence.service";
 import { ReportsService } from "./reports/reports.service";
 import { HousekeepingController } from "./housekeeping/housekeeping.controller";
 import { HousekeepingService } from "./housekeeping/housekeeping.service";
@@ -73,6 +75,7 @@ class HealthController {
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
   ],
   controllers: [
+    ResidenceController,
     ReportsController,
     AuthController,
     HealthController,
@@ -86,6 +89,7 @@ class HealthController {
     PrintController,
   ],
   providers: [
+    ResidenceService,
     ReportsService,
     AuthService,
     CodeSequenceService,
