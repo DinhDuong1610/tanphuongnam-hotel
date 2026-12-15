@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@tpn/ui';
-import { ExternalLink, Printer } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Printer } from 'lucide-react';
 
 export interface PrintPreviewDialogProps {
   open: boolean;
@@ -46,6 +46,7 @@ export function PrintPreviewDialog({
   const t = useTranslations('finance.common');
   const tCommon = useTranslations('common');
   const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
+  const [popupBlocked, setPopupBlocked] = React.useState(false);
 
   React.useEffect(() => {
     if (!open || typeof document === 'undefined') return;
@@ -55,20 +56,48 @@ export function PrintPreviewDialog({
     };
   }, [open]);
 
+  const handleDialogOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setPopupBlocked(false);
+    }
+    onOpenChange(nextOpen);
+  };
+
+  const openUrlInNewTab = (url: string): Window | null => {
+    if (typeof window === 'undefined') return null;
+    // Do not pass noopener/noreferrer in features: those force window.open to return null.
+    const opened = window.open(url, '_blank');
+    if (!opened) {
+      setPopupBlocked(true);
+      return null;
+    }
+    try {
+      opened.opener = null;
+    } catch {
+      // Ignore read-only opener restrictions
+    }
+    setPopupBlocked(false);
+    return opened;
+  };
+
   const handleOpenNewTab = () => {
     if (typeof window === 'undefined') return;
     if (pdfUrl) {
-      window.open(pdfUrl, '_blank', 'noopener,noreferrer');
+      openUrlInNewTab(pdfUrl);
       return;
     }
     if (serverHtml) {
       const blobUrl = URL.createObjectURL(new Blob([serverHtml], { type: 'text/html;charset=utf-8' }));
-      window.open(blobUrl, '_blank', 'noopener,noreferrer');
-      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+      const opened = openUrlInNewTab(blobUrl);
+      if (opened) {
+        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+      } else {
+        URL.revokeObjectURL(blobUrl);
+      }
       return;
     }
     if (serverHtmlUrl) {
-      window.open(serverHtmlUrl, '_blank', 'noopener,noreferrer');
+      openUrlInNewTab(serverHtmlUrl);
     }
   };
 
@@ -83,9 +112,7 @@ export function PrintPreviewDialog({
       } catch {
         // Fallback when PDF viewer plugin restricts scripted iframe print
       }
-      if (typeof window !== 'undefined') {
-        window.open(pdfUrl, '_blank', 'noopener,noreferrer');
-      }
+      openUrlInNewTab(pdfUrl);
       return;
     }
     if (serverHtml && iframeRef.current?.contentWindow) {
@@ -97,7 +124,7 @@ export function PrintPreviewDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleDialogOpenChange}>
       <DialogContent
         size="xl"
         closeLabel={tCommon('close')}
@@ -116,6 +143,18 @@ export function PrintPreviewDialog({
             className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-5 py-2.5"
           >
             {toolbar}
+          </div>
+        ) : null}
+
+        {open && popupBlocked ? (
+          <div
+            role="alert"
+            data-print-hidden="true"
+            data-testid={`${testId}-popup-blocked`}
+            className="mx-5 mt-3 flex items-start gap-2 rounded-[var(--radius-sm)] border border-[var(--color-warning-200)] bg-[var(--color-warning-50)] px-3 py-2 text-xs font-medium text-[var(--color-warning-700)]"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t('popupBlockedNotice')}</span>
           </div>
         ) : null}
 

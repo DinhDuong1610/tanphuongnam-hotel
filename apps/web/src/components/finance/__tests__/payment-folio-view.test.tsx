@@ -3,13 +3,23 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { Toaster, TooltipProvider } from '@tpn/ui';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CreateIndividualReservationRequest } from '@tpn/contracts';
+import { Toaster, TooltipProvider, addDaysIso, todayHotelIso } from '@tpn/ui';
 import { PaymentFolioView } from '@/components/finance/payment-folio-view';
+import { PrintPreviewDialog } from '@/components/finance/print-preview-dialog';
 import { LocaleProvider } from '@/i18n/locale-provider';
 import { createAppQueryClient } from '@/lib/api';
 import { server } from '@/mocks/node';
-import { resetMockState } from '@/mocks/state';
+import {
+  computeMockAvailability,
+  createMockDeposit,
+  createMockIndividualReservation,
+  createMockPaymentTransfer,
+  getMockCatalogSnapshot,
+  resetMockState,
+  updateMockReservationRoom,
+} from '@/mocks/state';
 
 const RES_W032103 = '00000000-0201-4000-8000-000000000004';
 const RES_B000042 = '00000000-0201-4000-8000-00000000000c';
@@ -210,25 +220,30 @@ describe('PaymentFolioView (FE-07)', () => {
     expect(await screen.findByTestId('folio-transfers-section')).toHaveTextContent('Đã hủy');
   }, 25_000);
 
-  it('allows partial payment on an invoice and leaves the unpaid remainder on the folio (DECISIONS #33)', async () => {
+  it('enforces BE-12 credit rule on underpayment without client block and handles non-HTML print fallback', async () => {
     const user = userEvent.setup();
     wrapFinanceView(<PaymentFolioView reservationId={RES_W032103} />);
 
-    // W032103 has 3 nights @ 1.290.000 = 3.870.000 VND
+    // W032103 has 3 nights @ 1.290.000 = 3.870.000 VND, 0 prior credit
     const nightBoxes = await screen.findAllByTestId(/^folio-night-checkbox-/);
     await user.click(nightBoxes[0]!);
 
+    // Client does NOT block submitting 500.000 < 1.290.000 (DECISIONS #33); BE-12 server rejects insufficient total
     const vndInput = screen.getByTestId('payment-vnd-input-0');
     await user.clear(vndInput);
     await user.type(vndInput, '500000');
     await user.click(screen.getByTestId('submit-invoice-btn'));
 
-    expect(await screen.findByTestId('invoice-created-banner')).toHaveTextContent(/P\d{6}/);
-    expect(screen.queryByTestId('invoice-submit-error')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('invoice-submit-error')).toHaveTextContent(
+      'Thanh toán chưa đủ tổng hóa đơn.',
+    );
 
-    // Remaining folio total = 3.870.000 - 500.000 = 3.370.000 ₫
+    // Paying full 1.290.000 succeeds and leaves remaining 2 nights (2.580.000 ₫)
+    await user.click(screen.getByTestId('payment-fill-exact-0'));
+    await user.click(screen.getByTestId('submit-invoice-btn'));
+    expect(await screen.findByTestId('invoice-created-banner')).toHaveTextContent(/P\d{6}/);
     await waitFor(() => {
-      expect(screen.getByTestId('folio-remaining-total')).toHaveTextContent('3.370.000 ₫');
+      expect(screen.getByTestId('folio-remaining-total')).toHaveTextContent('2.580.000 ₫');
     });
 
     // Non-text/html print response triggers Content-Type error alert + fallback
@@ -243,4 +258,258 @@ describe('PaymentFolioView (FE-07)', () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId('invoice-print-iframe')).not.toBeInTheDocument();
   }, 25_000);
+
+  it('carries over prior overpayment into "Điền đủ", applies & restores BE-12 credit cleanly, and warns when folio remaining < 0', async () => {
+    const user = userEvent.setup();
+    const today = todayHotelIso();
+    const tomorrow = addDaysIso(today, 1);
+    const dayAfter = addDaysIso(today, 2);
+    const cat = getMockCatalogSnapshot();
+    const cashMethodId = cat.paymentMethods.find((m) => !m.isDebt)!.id;
+    const stdPriceId = cat.priceTypes.find((p) => !p.isFoc)!.id;
+    const avail = computeMockAvailability(today, dayAfter);
+    const freeIds = new Set(avail.freeRooms.map((r) => r.roomId));
+    const freeRoomW = cat.rooms.find((r) => !r.isVirtual && freeIds.has(r.id))!;
+
+    // Booking W (target): 2 nights repriced to 1.090.000 + 900.000, deposit 500.000, transfer in 300.000
+    const targetRes = createMockIndividualReservation(
+      CreateIndividualReservationRequest.parse({
+        bookerName: 'Nguyen Van Repro',
+        paymentMethodId: cashMethodId,
+        currency: 'VND',
+        exchangeRate: 1,
+        confirmed: true,
+        room: {
+          roomClassId: freeRoomW.roomClassId,
+          roomId: freeRoomW.id,
+          priceTypeId: stdPriceId,
+          arrivalAt: `${today}T14:00:00+07:00`,
+          departureAt: `${dayAfter}T12:00:00+07:00`,
+          fixedPrice: true,
+          priceVnd: 1_090_000,
+          guests: [
+            {
+              isRepresentative: true,
+              guest: {
+                fullName: 'Nguyen Van Repro',
+                gender: 'MALE',
+                isAdult: true,
+                dob: '1990-01-01',
+                nationalityIso3: 'VNM',
+                idType: 'CCCD',
+                idNumber: '048090009991',
+                addressLine: '1 Le Loi',
+                ward: 'Hai Chau 1',
+                province: 'Da Nang',
+              },
+            },
+          ],
+        },
+      }),
+      'Minh',
+    );
+    const targetRoomId = targetRes.rooms[0]!.id;
+    updateMockReservationRoom(targetRoomId, {
+      priceFromDate: tomorrow,
+      fixedPrice: true,
+      priceVnd: 900_000,
+    });
+
+    createMockDeposit({
+      reservationId: targetRes.id,
+      reservationRoomId: targetRoomId,
+      currencyCode: 'VND',
+      amount: 500_000,
+      amountUsd: '0.00',
+      exchangeRate: 1,
+      paymentMethodId: cashMethodId,
+    });
+
+    // Source booking for 300.000 transfer into targetRes
+    const sourceRes = createMockIndividualReservation(
+      CreateIndividualReservationRequest.parse({
+        bookerName: 'Source Transfer',
+        paymentMethodId: cashMethodId,
+        currency: 'VND',
+        exchangeRate: 1,
+        confirmed: true,
+        room: {
+          roomClassId: freeRoomW.roomClassId,
+          priceTypeId: stdPriceId,
+          arrivalAt: `${today}T14:00:00+07:00`,
+          departureAt: `${dayAfter}T12:00:00+07:00`,
+          fixedPrice: true,
+          priceVnd: 1_000_000,
+        },
+      }),
+      'Minh',
+    );
+    createMockPaymentTransfer({
+      fromReservationRoomId: sourceRes.rooms[0]!.id,
+      toReservationId: targetRes.id,
+      amountVnd: 300_000,
+    });
+
+    wrapFinanceView(<PaymentFolioView reservationId={targetRes.id} />);
+
+    // Payment 1: Night 1 (1.090.000) - Deposit (500.000) = 590.000 due; pay 100.000 + 20 USD (=600.000)
+    const nightBoxes = await screen.findAllByTestId(/^folio-night-checkbox-/);
+    expect(nightBoxes).toHaveLength(2);
+    await user.click(nightBoxes[0]!);
+
+    await user.click(screen.getByTestId('folio-tab-deposits'));
+    await user.click(await screen.findByTestId(/^apply-deposit-max-/));
+    expect(screen.getByTestId('invoice-total-due')).toHaveTextContent('590.000 ₫');
+
+    await user.click(screen.getByTestId('folio-tab-charges'));
+    await user.type(screen.getByTestId('payment-vnd-input-0'), '100000');
+    await user.click(screen.getByTestId('add-payment-row-btn'));
+    await user.click(screen.getByRole('combobox', { name: /Tiền tệ #2/ }));
+    await user.click(screen.getByRole('option', { name: 'USD' }));
+    const usdInput = await screen.findByTestId('payment-usd-input-1');
+    await user.clear(usdInput);
+    await user.type(usdInput, '20');
+    expect(screen.getByTestId('invoice-payments-total')).toHaveTextContent('600.000 ₫');
+
+    await user.click(screen.getByTestId('submit-invoice-btn'));
+    await screen.findByTestId('invoice-created-banner');
+
+    // Remaining folio balance after 10.000 overpayment = 1.190.000 ₫
+    await waitFor(() => {
+      expect(screen.getByTestId('folio-remaining-total')).toHaveTextContent('1.190.000 ₫');
+    });
+
+    // Payment 2: select Night 2 (900.000) + incoming transfer (300.000) = 1.200.000 gross
+    const freshNightBoxes = await screen.findAllByTestId(/^folio-night-checkbox-/);
+    expect(freshNightBoxes[0]).toBeDisabled();
+    expect(freshNightBoxes[1]).toBeEnabled();
+    await user.click(freshNightBoxes[1]!);
+    const transferBox = await screen.findByTestId(/^transfer-checkbox-/);
+    await user.click(transferBox);
+
+    expect(screen.getByTestId('invoice-selected-gross')).toHaveTextContent('1.200.000 ₫');
+    expect(screen.getByTestId('invoice-prior-balance-offset')).toHaveTextContent('-10.000 ₫');
+    expect(screen.getByTestId('invoice-total-due')).toHaveTextContent('1.190.000 ₫');
+
+    // Clicking "Điền đủ" fills true remainder 1.190.000 and shows 10.000 applied credit in payment summary
+    await user.click(screen.getByTestId('payment-fill-exact-0'));
+    const vndInput = screen.getByTestId('payment-vnd-input-0') as HTMLInputElement;
+    expect(vndInput.value).toBe('1.190.000');
+    expect(screen.getByTestId('invoice-applied-credit')).toHaveTextContent('10.000 ₫');
+    expect(screen.getByTestId('invoice-balance-delta')).toHaveTextContent('0 ₫');
+
+    // Submit 1.190.000 directly -> BE-12 applies 10.000 credit -> folio remaining becomes 0 ₫ without "Hoàn khách"
+    await user.click(screen.getByTestId('submit-invoice-btn'));
+    const banner2 = await screen.findByTestId('invoice-created-banner');
+    const code2 = banner2.textContent?.match(/P\d{6}/)?.[0];
+    expect(code2).toBeTruthy();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('folio-remaining-total')).toHaveTextContent('0 ₫');
+    });
+    expect(screen.queryByTestId('folio-overpayment-warning')).not.toBeInTheDocument();
+
+    // Cancelling Payment 2 restores the 10.000 credit on the reservation
+    await user.click(screen.getByTestId('folio-tab-invoices'));
+    await user.click(await screen.findByTestId(`cancel-invoice-${code2!}`));
+    const cancelDialog = await screen.findByTestId('cancel-invoice-dialog');
+    await user.type(
+      within(cancelDialog).getByTestId('cancel-invoice-dialog-reason'),
+      'Hủy kiểm tra hoàn tín dụng',
+    );
+    await user.click(within(cancelDialog).getByTestId('cancel-invoice-dialog-confirm'));
+    await waitFor(() => {
+      expect(screen.getByTestId('folio-remaining-total')).toHaveTextContent('1.190.000 ₫');
+    });
+
+    // Credit is back (10.000); paying 1.180.000 (sum+credit=1.190.000 < 1.200.000) is rejected with 422
+    await user.click(screen.getByTestId('folio-tab-charges'));
+    const restoredNightBoxes = await screen.findAllByTestId(/^folio-night-checkbox-/);
+    await user.click(restoredNightBoxes[1]!);
+    await user.click(await screen.findByTestId(/^transfer-checkbox-/));
+    expect(screen.getByTestId('invoice-prior-balance-offset')).toHaveTextContent('-10.000 ₫');
+    await user.type(screen.getByTestId('payment-vnd-input-0'), '1180000');
+    await user.click(screen.getByTestId('submit-invoice-btn'));
+    expect(await screen.findByTestId('invoice-submit-error')).toHaveTextContent(
+      'Thanh toán chưa đủ tổng hóa đơn.',
+    );
+
+    // Overpay by paying 1.250.000 -> folio becomes -60.000 and shows clear refund warning
+    const vndRetry = screen.getByTestId('payment-vnd-input-0') as HTMLInputElement;
+    await user.clear(vndRetry);
+    await user.type(vndRetry, '1250000');
+    await user.click(screen.getByTestId('submit-invoice-btn'));
+
+    const warning = await screen.findByTestId('folio-overpayment-warning');
+    expect(warning).toHaveTextContent('Khách đã trả thừa 60.000 ₫ — cần hoàn lại');
+    expect(screen.getByTestId('folio-remaining-total')).toHaveTextContent('-60.000 ₫');
+  }, 35_000);
+
+  it('removes technical GET path, opens new tab without noopener null bug, and warns only when window.open returns null', async () => {
+    const user = userEvent.setup();
+    const mockOpenedWindow = { opener: window } as unknown as Window;
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(mockOpenedWindow);
+
+    try {
+      const { rerender } = wrapFinanceView(
+        <PrintPreviewDialog
+          open
+          onOpenChange={() => {}}
+          title="Xem trước hóa đơn"
+          description="Bản in hóa đơn khổ A4 (chọn tùy chọn bên dưới trước khi in)."
+          pdfUrl="blob:http://localhost/sample.pdf"
+          testId="sample-print-dialog"
+        />,
+      );
+
+      expect(screen.queryByText(/GET \//)).not.toBeInTheDocument();
+
+      // Successful window.open must not pass 'noopener,noreferrer', must null opener, and must NOT show popup-blocked
+      await user.click(screen.getByTestId('sample-print-dialog-newtab-btn'));
+      expect(openSpy).toHaveBeenCalledWith('blob:http://localhost/sample.pdf', '_blank');
+      expect(mockOpenedWindow.opener).toBeNull();
+      expect(screen.queryByTestId('sample-print-dialog-popup-blocked')).not.toBeInTheDocument();
+
+      // Blocked window.open (null) shows popup-blocked alert
+      openSpy.mockReturnValue(null);
+      await user.click(screen.getByTestId('sample-print-dialog-newtab-btn'));
+      expect(await screen.findByTestId('sample-print-dialog-popup-blocked')).toHaveTextContent(
+        /chặn cửa sổ bật lên/,
+      );
+
+      // HTML preview via Blob URL keeps blobUrl alive when open succeeds (no immediate revoke)
+      const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+      const createSpy = vi
+        .spyOn(URL, 'createObjectURL')
+        .mockReturnValue('blob:http://localhost/html-preview');
+      try {
+        openSpy.mockReturnValue({ opener: window } as unknown as Window);
+        rerender(
+          <QueryClientProvider client={createAppQueryClient()}>
+            <LocaleProvider initialLocale="vi">
+              <TooltipProvider delayDuration={0}>
+                <PrintPreviewDialog
+                  open
+                  onOpenChange={() => {}}
+                  title="Xem trước hóa đơn"
+                  description="Bản in hóa đơn khổ A4 (chọn tùy chọn bên dưới trước khi in)."
+                  serverHtml="<html><body>Preview</body></html>"
+                  testId="sample-print-dialog"
+                />
+                <Toaster />
+              </TooltipProvider>
+            </LocaleProvider>
+          </QueryClientProvider>,
+        );
+        await user.click(screen.getByTestId('sample-print-dialog-newtab-btn'));
+        expect(openSpy).toHaveBeenLastCalledWith('blob:http://localhost/html-preview', '_blank');
+        expect(revokeSpy).not.toHaveBeenCalled();
+      } finally {
+        createSpy.mockRestore();
+        revokeSpy.mockRestore();
+      }
+    } finally {
+      openSpy.mockRestore();
+    }
+  });
 });

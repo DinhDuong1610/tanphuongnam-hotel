@@ -769,7 +769,7 @@
       },
       "registrationCard": {
         "title": "Phiếu đăng ký khách lưu trú — {code} ({room})",
-        "description": "Biểu mẫu A4 xuất từ GET /reservation-rooms/:rid/registration-card.",
+        "description": "Biểu mẫu phiếu đăng ký khách lưu trú khổ A4 sẵn sàng in.",
         "notFound": "Không tải được phiếu đăng ký khách lưu trú."
       },
       "header": {
@@ -1066,7 +1066,13 @@
       "emptyCheckedOutTitle": "Không có phòng đã check-out phù hợp",
       "emptyCheckedOutDesc": "Các phòng đã trả trong ngày có thể khôi phục check-in tại đây.",
       "summaryCount": "{count} phòng",
-      "totalBalanceBadge": "Tổng còn thu: {amount} ₫"
+      "totalBalanceBadge": "Tổng còn thu: {amount} ₫",
+      "refundDueShort": "Hoàn khách {amount}",
+      "overpaymentBannerTitle": "Lưu ý hoàn tiền thừa cho khách",
+      "overpaymentBannerItem": "Phòng {room} ({code}): Khách đã trả thừa {amount} — cần hoàn lại",
+      "overpaymentBannerHint": "Vẫn cho phép check-out các phòng đã trả thừa; vui lòng hoàn lại tiền thừa cho khách tại quầy.",
+      "overpaymentCompletedAlert": "Đã check-out phòng {room} ({code}). Khách đã trả thừa {amount} — cần hoàn lại.",
+      "openFolioLink": "Mở thanh toán"
     },
     "move": {
       "title": "Chuyển phòng",
@@ -1151,7 +1157,8 @@
       "cashierSignature": "Thu ngân / Lễ tân",
       "receiverSignature": "Người nhận tiền",
       "preparerSignature": "Người lập phiếu",
-      "openNewTab": "Mở tab mới"
+      "openNewTab": "Mở tab mới",
+      "popupBlockedNotice": "Trình duyệt đã chặn cửa sổ bật lên (pop-up). Vui lòng cho phép pop-up cho trang này để mở bản in trong tab mới."
     },
     "folio": {
       "pageTitle": "Thanh toán / CO Bill — {code}",
@@ -1159,6 +1166,9 @@
       "breadcrumbLabel": "Thanh toán / CO Bill",
       "headerRemainingBadge": "Còn lại: {amount} ₫",
       "headerRefundBadge": "Hoàn khách: {amount} ₫",
+      "overpaymentWarningText": "Khách đã trả thừa {amount} — cần hoàn lại",
+      "overpaymentWarningHint": "Vẫn cho phép trả phòng; vui lòng hoàn tiền thừa cho khách hoặc lập phiếu chi.",
+      "openVouchersBtn": "Lập phiếu chi",
       "openReservationBtn": "Chi tiết đặt phòng",
       "goToCheckoutBtn": "Sang Check-out",
       "loadErrorTitle": "Không tải được dữ liệu thanh toán",
@@ -1217,12 +1227,16 @@
       "selectedSummaryDesc": "Đang chọn {nights} đêm · {transfers} khoản chuyển",
       "selectedChargesLabel": "Tiền dòng đã chọn",
       "appliedDepositTotalLabel": "Đổi trừ đặt cọc",
+      "invoiceSubtotalLabel": "Tổng hóa đơn",
+      "priorOverpaymentLabel": "Đã trả thừa từ lần trước",
+      "priorUnderpaymentLabel": "Còn thiếu từ lần trước",
       "invoiceTotalDueLabel": "Tổng hóa đơn phải thu",
       "splitPaymentsTitle": "Hình thức thanh toán (VNĐ / USD)",
       "addPaymentRowBtn": "Thêm phương thức",
       "fillExactBtn": "Điền đủ",
       "removePaymentRowAria": "Xóa dòng thanh toán",
       "convertedVndLine": "Quy đổi VNĐ",
+      "appliedCreditLabel": "Tín dụng đã áp dụng",
       "totalPaidInputLabel": "Tổng khách thanh toán",
       "overpaymentRefundLabel": "Trả thừa (Số dư âm hoàn khách)",
       "underpaymentRemainingLabel": "Còn thiếu",
@@ -1337,7 +1351,7 @@
       "totalCountBadge": "{count} hóa đơn",
       "debtsBtn": "Công nợ công ty",
       "debtsDialogTitle": "Tổng hợp công nợ theo công ty",
-      "debtsDialogDesc": "Tổng hợp công nợ từ các đặt phòng công ty trả / nợ thanh toán và hóa đơn ghi nợ (GET /debts).",
+      "debtsDialogDesc": "Tổng hợp công nợ từ các đặt phòng công ty trả / nợ thanh toán và hóa đơn ghi nợ.",
       "debtsEmpty": "Hiện không có công nợ công ty nào.",
       "debtsAmountCol": "Số tiền còn nợ",
       "noCompanyLabel": "Khách lẻ / Chưa gắn công ty",
@@ -1433,8 +1447,8 @@
     },
     "print": {
       "invoiceTitle": "Xem trước bản in hóa đơn — {code}",
-      "invoicePreviewDesc": "Bản in khổ A4 từ GET /invoices/:id/print (chọn tùy chọn bên dưới trước khi in).",
-      "serverFallbackNotice": "Không tải được bản in HTML từ máy chủ — đang hiển thị bản xem trước dự phòng.",
+      "invoicePreviewDesc": "Bản in hóa đơn khổ A4 (chọn tùy chọn bên dưới trước khi in).",
+      "serverFallbackNotice": "Không tải được bản in từ máy chủ — đang hiển thị bản xem trước dự phòng.",
       "optionsLabel": "Tùy chọn bản in",
       "currencyLabel": "Hiển thị tiền tệ",
       "currencyVndOnly": "Chỉ VNĐ",
@@ -1650,10 +1664,11 @@
       "exportExcelSuccess": "Đã tải xuống tệp Excel {filename}.",
       "exportPdfSuccess": "Đã tải xuống tệp PDF {filename}.",
       "printPreviewTitle": "Xem trước In A4 — {title}",
-      "printPreviewDesc": "Bản PDF khổ A4 ngang được tạo trực tiếp từ máy chủ.",
+      "printPreviewDesc": "Bản PDF khổ A4 ngang sẵn sàng xem trước và in.",
       "groupCount": "{count} nhóm PT",
       "errorTitle": "Không tải được dữ liệu báo cáo",
       "emptyTitle": "Không có dữ liệu trong kỳ lọc",
+      "emptyFallbackTitle": "Không có dữ liệu",
       "emptyDesc": "Hãy thử đổi khoảng ngày hoặc xóa bớt bộ lọc để xem dữ liệu khác.",
       "notFoundTitle": "Không tìm thấy báo cáo",
       "notFoundDesc": "Đường dẫn báo cáo không hợp lệ hoặc không nằm trong danh sách 9 báo cáo F16."
@@ -1661,6 +1676,7 @@
     "filters": {
       "dateLabel": "Ngày báo cáo",
       "monthLabel": "Tháng",
+      "monthOption": "Tháng {month}",
       "yearLabel": "Năm",
       "fromLabel": "Từ ngày",
       "toLabel": "Đến ngày",

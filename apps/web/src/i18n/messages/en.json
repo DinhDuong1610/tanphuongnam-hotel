@@ -769,7 +769,7 @@
       },
       "registrationCard": {
         "title": "Guest Registration Card — {code} ({room})",
-        "description": "Server-rendered A4 card from GET /reservation-rooms/:rid/registration-card.",
+        "description": "A4 guest registration card ready to print.",
         "notFound": "Unable to load registration card."
       },
       "header": {
@@ -1066,7 +1066,13 @@
       "emptyCheckedOutTitle": "No matching checked-out rooms",
       "emptyCheckedOutDesc": "Same-day checked-out rooms can be restored to in-house from here.",
       "summaryCount": "{count} rooms",
-      "totalBalanceBadge": "Total balance: {amount} ₫"
+      "totalBalanceBadge": "Total balance: {amount} ₫",
+      "refundDueShort": "Refund {amount}",
+      "overpaymentBannerTitle": "Guest overpayment refund notice",
+      "overpaymentBannerItem": "Room {room} ({code}): Guest overpaid {amount} — refund required",
+      "overpaymentBannerHint": "Check-out remains allowed for overpaid rooms; please refund the guest at the front desk.",
+      "overpaymentCompletedAlert": "Checked out room {room} ({code}). Guest overpaid {amount} — refund required.",
+      "openFolioLink": "Open folio"
     },
     "move": {
       "title": "Move room",
@@ -1151,7 +1157,8 @@
       "cashierSignature": "Cashier / Front Desk",
       "receiverSignature": "Receiver Signature",
       "preparerSignature": "Prepared By",
-      "openNewTab": "Open in new tab"
+      "openNewTab": "Open in new tab",
+      "popupBlockedNotice": "Popup blocked by the browser. Please allow pop-ups for this site to open the print preview in a new tab."
     },
     "folio": {
       "pageTitle": "Payment / CO Bill — {code}",
@@ -1159,6 +1166,9 @@
       "breadcrumbLabel": "Payment / CO Bill",
       "headerRemainingBadge": "Remaining: {amount} ₫",
       "headerRefundBadge": "Refund due: {amount} ₫",
+      "overpaymentWarningText": "Guest overpaid {amount} — refund required",
+      "overpaymentWarningHint": "Check-out remains allowed; please refund the excess amount or create a payment voucher.",
+      "openVouchersBtn": "Payment vouchers",
       "openReservationBtn": "Booking Details",
       "goToCheckoutBtn": "Go to Check-out",
       "loadErrorTitle": "Failed to load payment folio",
@@ -1217,12 +1227,16 @@
       "selectedSummaryDesc": "Selected {nights} nights · {transfers} transfers",
       "selectedChargesLabel": "Selected lines gross",
       "appliedDepositTotalLabel": "Applied deposits",
+      "invoiceSubtotalLabel": "Invoice subtotal",
+      "priorOverpaymentLabel": "Prior overpayment credit",
+      "priorUnderpaymentLabel": "Prior unpaid balance",
       "invoiceTotalDueLabel": "Invoice total due",
       "splitPaymentsTitle": "Split Payments (VND / USD)",
       "addPaymentRowBtn": "Add payment",
       "fillExactBtn": "Exact",
       "removePaymentRowAria": "Remove payment row",
       "convertedVndLine": "Converted VND",
+      "appliedCreditLabel": "Applied credit",
       "totalPaidInputLabel": "Total payment tendered",
       "overpaymentRefundLabel": "Overpaid (Negative balance / refund)",
       "underpaymentRemainingLabel": "Shortfall",
@@ -1337,7 +1351,7 @@
       "totalCountBadge": "{count} invoices",
       "debtsBtn": "Company Debts",
       "debtsDialogTitle": "Outstanding Company Debts",
-      "debtsDialogDesc": "Aggregated debts from company-paid bookings and debt-method invoices (GET /debts).",
+      "debtsDialogDesc": "Aggregated debts from company-paid bookings and debt-method invoices.",
       "debtsEmpty": "No outstanding company debts.",
       "debtsAmountCol": "Debt Amount",
       "noCompanyLabel": "Walk-in / No company",
@@ -1433,8 +1447,8 @@
     },
     "print": {
       "invoiceTitle": "Invoice Print Preview — {code}",
-      "invoicePreviewDesc": "Server-rendered A4 print from GET /invoices/:id/print (adjust print options below).",
-      "serverFallbackNotice": "Unable to fetch server HTML print — displaying client fallback preview.",
+      "invoicePreviewDesc": "A4 invoice print preview (adjust print options below).",
+      "serverFallbackNotice": "Unable to fetch print layout from server — displaying fallback preview.",
       "optionsLabel": "Print options",
       "currencyLabel": "Currency display",
       "currencyVndOnly": "VND only",
@@ -1650,10 +1664,11 @@
       "exportExcelSuccess": "Downloaded Excel file {filename}.",
       "exportPdfSuccess": "Downloaded PDF file {filename}.",
       "printPreviewTitle": "A4 Print Preview — {title}",
-      "printPreviewDesc": "A4 landscape PDF generated directly from the server.",
+      "printPreviewDesc": "A4 landscape PDF ready to preview and print.",
       "groupCount": "{count} method group(s)",
       "errorTitle": "Failed to load report",
       "emptyTitle": "No records in selected period",
+      "emptyFallbackTitle": "No data",
       "emptyDesc": "Try widening the date range or clearing optional filters.",
       "notFoundTitle": "Report not found",
       "notFoundDesc": "The requested report slug is invalid or not among the 9 F16 reports."
@@ -1661,6 +1676,7 @@
     "filters": {
       "dateLabel": "Report date",
       "monthLabel": "Month",
+      "monthOption": "Month {month}",
       "yearLabel": "Year",
       "fromLabel": "From date",
       "toLabel": "To date",

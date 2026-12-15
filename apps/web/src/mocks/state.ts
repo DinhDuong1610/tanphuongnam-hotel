@@ -188,6 +188,7 @@ let invoicesState: Invoice[] = seedFinanceInitial.invoices.map((i) => ({
 }));
 let transfersState: PaymentTransfer[] = seedFinanceInitial.transfers.map((t) => ({ ...t }));
 let vouchersState: PaymentVoucher[] = seedFinanceInitial.vouchers.map((v) => ({ ...v }));
+let creditAppliedByInvoiceId = new Map<string, bigint>();
 let mutatedReservationIds = new Set<string>();
 let mockEntityCounter = 1;
 let nextIndividualCodeSeq = 32200;
@@ -293,6 +294,7 @@ export function resetMockState(options?: { authenticatedAs?: string | null }): v
   }));
   transfersState = seedFinanceInitial.transfers.map((t) => ({ ...t }));
   vouchersState = seedFinanceInitial.vouchers.map((v) => ({ ...v }));
+  creditAppliedByInvoiceId = new Map<string, bigint>();
   mutatedReservationIds = new Set<string>();
   mockEntityCounter = 1;
   nextIndividualCodeSeq = 32200;
@@ -1979,6 +1981,31 @@ function validateMockDateRange(from?: string, to?: string): void {
   }
 }
 
+/**
+ * Signed difference between what a PAID invoice settled (`payments + appliedDeposits`)
+ * and its gross lines: positive when overpaid (credit created), negative when prior credit
+ * or transfer offset consumed less cash than lines.
+ */
+function getInvoiceExtraPaidBigInt(inv: Invoice): bigint {
+  const lineTotal = inv.lines.reduce((acc, l) => acc + BigInt(l.amountVnd), BigInt(0));
+  const applied = inv.deposits.reduce((acc, d) => acc + BigInt(d.appliedVnd), BigInt(0));
+  const payments = inv.payments.reduce((acc, p) => acc + BigInt(p.amountVnd), BigInt(0));
+  const creditApplied = creditAppliedByInvoiceId.get(inv.id) ?? BigInt(0);
+  if (inv.payments.length === 0 && inv.deposits.length === 0 && creditApplied === BigInt(0)) {
+    return BigInt(0);
+  }
+  return payments + applied - lineTotal;
+}
+
+/** Computes available reservation credit from prior overpaid invoices (DECISIONS #45). */
+function computeAvailableCreditBigInt(paidInvoicesForRes: readonly Invoice[]): bigint {
+  const netBalance = paidInvoicesForRes.reduce(
+    (acc, inv) => acc + getInvoiceExtraPaidBigInt(inv),
+    BigInt(0),
+  );
+  return netBalance > BigInt(0) ? netBalance : BigInt(0);
+}
+
 export function computeMockFolio(reservationId: string, roomFilter?: string): Folio {
   const res = reservationsState.find((r) => r.id === reservationId);
   if (!res) {
@@ -2080,17 +2107,10 @@ export function computeMockFolio(reservationId: string, roomFilter?: string): Fo
 
     let anchorExtraPaid = BigInt(0);
     for (const inv of paidInvoices) {
-      const lineTotal = inv.lines.reduce((acc, l) => acc + BigInt(l.amountVnd), BigInt(0));
-      const applied = inv.deposits.reduce((acc, d) => acc + BigInt(d.appliedVnd), BigInt(0));
-      const payments = inv.payments.reduce((acc, p) => acc + BigInt(p.amountVnd), BigInt(0));
       const transferred = inv.lines
         .filter((l) => Boolean(l.paymentTransferId))
         .reduce((acc, l) => acc + BigInt(l.amountVnd), BigInt(0));
-      anchorExtraPaid +=
-        transferred +
-        (inv.payments.length > 0 || inv.deposits.length > 0
-          ? payments + applied - lineTotal
-          : BigInt(0));
+      anchorExtraPaid += transferred + getInvoiceExtraPaidBigInt(inv);
     }
     anchor.paidVnd += Number(anchorExtraPaid);
   }
@@ -2595,7 +2615,18 @@ export function createMockInvoice(input: z.infer<typeof CreateInvoice>): Invoice
   });
 
   const paidSum = payments.reduce((acc, p) => acc + BigInt(p.amountVnd), BigInt(0));
-  if (lineSum > BigInt(0) && payments.length === 0 && appliedSum === BigInt(0)) {
+  const availableCredit = computeAvailableCreditBigInt(paidInvoicesForRes);
+  if (paidSum + availableCredit < computedTotal) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Thanh toán chưa đủ tổng hóa đơn.');
+  }
+  const creditNeeded = computedTotal > paidSum ? computedTotal - paidSum : BigInt(0);
+  const creditApplied = creditNeeded < availableCredit ? creditNeeded : availableCredit;
+  if (
+    lineSum > BigInt(0) &&
+    payments.length === 0 &&
+    appliedSum === BigInt(0) &&
+    creditApplied === BigInt(0)
+  ) {
     throw new MockHttpError(
       422,
       'BUSINESS_RULE',
@@ -2627,7 +2658,7 @@ export function createMockInvoice(input: z.infer<typeof CreateInvoice>): Invoice
     deposits: input.deposits,
     totalVnd: Number(computedTotal),
     paidVnd: Number(paidSum),
-    remainingVnd: Number(computedTotal - paidSum),
+    remainingVnd: Number(computedTotal - paidSum - creditApplied),
     createdAt: now,
     createdBy: actor.id,
     createdByName: actor.fullName,
@@ -2637,6 +2668,9 @@ export function createMockInvoice(input: z.infer<typeof CreateInvoice>): Invoice
     cancelledByName: null,
   });
 
+  if (creditApplied > BigInt(0)) {
+    creditAppliedByInvoiceId.set(created.id, creditApplied);
+  }
   invoicesState = [created, ...invoicesState];
 
   for (const depId of seenDepositIds) {
@@ -2674,6 +2708,7 @@ export function cancelMockInvoice(id: string, reason: string): Invoice {
     cancelledByName: actor.fullName,
   });
   invoicesState[idx] = updated;
+  creditAppliedByInvoiceId.delete(updated.id);
 
   for (const depApp of row.deposits) {
     const depIdx = depositsState.findIndex((d) => d.id === depApp.depositId);

@@ -204,6 +204,53 @@ export function computeMaxTransferableVnd(
   return Number(availableUnbilled < remaining ? availableUnbilled : remaining);
 }
 
+/**
+ * Computes the net balance offset carried over from previously issued invoices
+ * (negative when prior payments exceeded invoiced totals; positive when underpaid).
+ * Uses `folio.remainingVnd` as the single authoritative source.
+ */
+export function computePriorInvoiceBalanceOffsetVnd(params: {
+  folio: Folio;
+  effectiveNightMap: ReadonlyMap<string, { effectiveAmountVnd: number; transferDeductionVnd: number }>;
+  paidInvoices: readonly Invoice[];
+  hasTransferOffsetError: boolean;
+}): number {
+  const { folio, effectiveNightMap, paidInvoices, hasTransferOffsetError } = params;
+  if (hasTransferOffsetError) {
+    return paidInvoices.reduce((acc, inv) => acc + inv.remainingVnd, 0);
+  }
+
+  let unbilledNightsVnd = BigInt(0);
+  for (const line of folio.lines) {
+    if (!line.invoiced) {
+      const eff = effectiveNightMap.get(line.roomNightId)?.effectiveAmountVnd ?? line.amountVnd;
+      unbilledNightsVnd += BigInt(eff);
+    }
+  }
+
+  const paidTransferIds = new Set<string>();
+  for (const inv of paidInvoices) {
+    for (const l of inv.lines) {
+      if (l.paymentTransferId) paidTransferIds.add(l.paymentTransferId);
+    }
+  }
+
+  let unbilledTransfersInVnd = BigInt(0);
+  for (const tr of folio.transfers) {
+    if (
+      tr.toReservationId === folio.reservationId &&
+      tr.status === 'ACTIVE' &&
+      !paidTransferIds.has(tr.id)
+    ) {
+      unbilledTransfersInVnd += BigInt(tr.amountVnd);
+    }
+  }
+
+  const unbilledTotalVnd = unbilledNightsVnd + unbilledTransfersInVnd;
+  const expectedRemainingWithoutPriorInvoices = unbilledTotalVnd - BigInt(folio.depositVnd);
+  return Number(BigInt(folio.remainingVnd) - expectedRemainingWithoutPriorInvoices);
+}
+
 export function isDepositApplicableToSelection(
   deposit: Deposit,
   selectedRoomIds: ReadonlySet<string>,

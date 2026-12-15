@@ -39,6 +39,7 @@ import {
 } from '@tpn/ui';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   ArrowRightLeft,
   Ban,
@@ -70,6 +71,7 @@ import { CollectDepositDialog, RefundDepositDialog } from './deposit-dialogs';
 import { DepositPrintDialog } from './deposit-print-sheet';
 import { FinanceCancelDialog } from './finance-cancel-dialog';
 import {
+  computePriorInvoiceBalanceOffsetVnd,
   computeRoomNightEffectiveAmounts,
   convertUsdToVndBigInt,
   getDepositStatusBadgeVariant,
@@ -467,6 +469,17 @@ function PaymentFolioWorkspace({
   const invoiceTotalVnd = Math.max(0, rawInvoiceTotalVnd);
   const depositExceedsSelected = rawInvoiceTotalVnd < 0;
 
+  const priorBalanceOffsetVnd = React.useMemo(
+    () =>
+      computePriorInvoiceBalanceOffsetVnd({
+        folio,
+        effectiveNightMap,
+        paidInvoices,
+        hasTransferOffsetError: Boolean(effectiveNightError),
+      }),
+    [effectiveNightError, effectiveNightMap, folio, paidInvoices],
+  );
+
   const paymentRowVnd = (row: PaymentDraftRow): number => {
     if (row.currencyCode === 'VND') {
       return Math.max(0, Math.trunc(row.amountVnd ?? 0));
@@ -480,9 +493,16 @@ function PaymentFolioWorkspace({
     [paymentRows],
   );
 
-  const invoiceRemainingDelta = invoiceTotalVnd - paymentsTotalVnd;
   const hasSelection =
     effectiveSelectedNightIds.size > 0 || effectiveSelectedTransferIds.size > 0;
+  const availableCreditVnd = priorBalanceOffsetVnd < 0 ? -priorBalanceOffsetVnd : 0;
+  const appliedCreditVnd = hasSelection
+    ? Math.min(availableCreditVnd, Math.max(0, invoiceTotalVnd - paymentsTotalVnd))
+    : 0;
+  const effectiveInvoiceDueVnd = hasSelection
+    ? Math.max(0, invoiceTotalVnd + priorBalanceOffsetVnd)
+    : 0;
+  const invoiceRemainingDelta = effectiveInvoiceDueVnd - paymentsTotalVnd;
 
   const toggleWholeGroup = (checked: boolean) => {
     setSubmitError(null);
@@ -547,7 +567,7 @@ function PaymentFolioWorkspace({
 
   const handleAddPaymentRow = () => {
     if (!catalog) return;
-    const remainingToCover = Math.max(0, invoiceTotalVnd - paymentsTotalVnd);
+    const remainingToCover = Math.max(0, effectiveInvoiceDueVnd - paymentsTotalVnd);
     setPaymentRows((prev) => [
       ...prev,
       {
@@ -565,7 +585,7 @@ function PaymentFolioWorkspace({
     const othersSum = paymentRows
       .filter((r) => r.key !== rowKey)
       .reduce((acc, r) => acc + paymentRowVnd(r), 0);
-    const needed = Math.max(0, invoiceTotalVnd - othersSum);
+    const needed = Math.max(0, effectiveInvoiceDueVnd - othersSum);
     setPaymentRows((prev) =>
       prev.map((row) =>
         row.key !== rowKey
@@ -770,6 +790,31 @@ function PaymentFolioWorkspace({
       />
 
       <div className="mx-auto w-full max-w-[1600px] space-y-4 px-4 py-4 sm:px-6">
+        {folio.remainingVnd < 0 ? (
+          <div
+            role="alert"
+            data-testid="folio-overpayment-warning"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-warning-200)] bg-[var(--color-warning-50)] px-4 py-3 text-sm text-[var(--color-warning-700)]"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div>
+                <div className="font-semibold">
+                  {t('overpaymentWarningText', {
+                    amount: `${formatVnd(Math.abs(folio.remainingVnd))} ₫`,
+                  })}
+                </div>
+                <div className="mt-0.5 text-xs">{t('overpaymentWarningHint')}</div>
+              </div>
+            </div>
+            <Button asChild size="xs" variant="outline">
+              <Link href="/vouchers">
+                <span>{t('openVouchersBtn')}</span>
+              </Link>
+            </Button>
+          </div>
+        ) : null}
+
         {lastCreatedInvoice ? (
           <div
             role="status"
@@ -1002,7 +1047,9 @@ function PaymentFolioWorkspace({
                                     'font-[var(--font-mono)] tabular-nums',
                                     room.remainingVnd > 0
                                       ? 'text-[var(--color-danger-700)]'
-                                      : 'text-[var(--color-success-700)]',
+                                      : room.remainingVnd < 0
+                                        ? 'text-[var(--color-warning-700)]'
+                                        : 'text-[var(--color-success-700)]',
                                   )}
                                 >
                                   {formatVnd(room.remainingVnd)} ₫
@@ -1699,13 +1746,49 @@ function PaymentFolioWorkspace({
                         {formatVnd(appliedDepositsTotalVnd)} ₫
                       </span>
                     </div>
+                    {priorBalanceOffsetVnd !== 0 ? (
+                      <>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[var(--color-text-muted)]">
+                            {t('invoiceSubtotalLabel')}
+                          </span>
+                          <span
+                            data-testid="invoice-subtotal-due"
+                            className="font-[var(--font-mono)] tabular-nums"
+                          >
+                            {formatVnd(invoiceTotalVnd)} ₫
+                          </span>
+                        </div>
+                        <div
+                          className={cn(
+                            'flex items-center justify-between',
+                            priorBalanceOffsetVnd < 0
+                              ? 'text-[var(--color-warning-700)]'
+                              : 'text-[var(--color-danger-700)]',
+                          )}
+                        >
+                          <span>
+                            {priorBalanceOffsetVnd < 0
+                              ? t('priorOverpaymentLabel')
+                              : t('priorUnderpaymentLabel')}
+                          </span>
+                          <span
+                            data-testid="invoice-prior-balance-offset"
+                            className="font-[var(--font-mono)] font-semibold tabular-nums"
+                          >
+                            {priorBalanceOffsetVnd > 0 ? '+' : ''}
+                            {formatVnd(priorBalanceOffsetVnd)} ₫
+                          </span>
+                        </div>
+                      </>
+                    ) : null}
                     <div className="flex items-center justify-between border-t border-[var(--color-border)] pt-1.5 text-sm font-bold">
                       <span>{t('invoiceTotalDueLabel')}</span>
                       <span
                         data-testid="invoice-total-due"
                         className="font-[var(--font-mono)] text-[var(--color-brand-700)] tabular-nums"
                       >
-                        {formatVnd(invoiceTotalVnd)} ₫
+                        {formatVnd(effectiveInvoiceDueVnd)} ₫
                       </span>
                     </div>
                   </div>
@@ -1939,6 +2022,17 @@ function PaymentFolioWorkspace({
                         {formatVnd(paymentsTotalVnd)} ₫
                       </span>
                     </div>
+                    {appliedCreditVnd > 0 ? (
+                      <div className="flex items-center justify-between text-[var(--color-brand-700)]">
+                        <span>{t('appliedCreditLabel')}</span>
+                        <span
+                          data-testid="invoice-applied-credit"
+                          className="font-[var(--font-mono)] font-semibold tabular-nums"
+                        >
+                          {formatVnd(appliedCreditVnd)} ₫
+                        </span>
+                      </div>
+                    ) : null}
                     <div className="flex items-center justify-between font-bold">
                       <span>
                         {invoiceRemainingDelta < 0
