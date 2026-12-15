@@ -72,3 +72,6 @@
 
 ## 2026-12-15 — Khách đổi phạm vi
 46. Khách yêu cầu **ẩn Khai báo lưu trú và Hóa đơn** (bỏ qua các câu hỏi #40–42, #44). Làm bằng feature flag, mặc định tắt, giữ code/API để bật lại: web `NEXT_PUBLIC_FEATURE_RESIDENCE`, `NEXT_PUBLIC_FEATURE_INVOICES`; API `RESIDENCE_REQUIRED_ON_CHECKIN` (mặc định false → check-in chỉ cần phòng + khách đại diện có họ tên, đúng F7; thay #42). "Ẩn hóa đơn" = ẩn chọn VAT/MST, mọi nút In hóa đơn và màn danh sách hóa đơn; thu tiền trong folio, đặt cọc, phiếu chi, các bản in khác giữ nguyên. FE-10 tạm dừng (WIP trên nhánh `feat/FE-10-residence`).
+
+## 2026-12-15 — PM-05 (nghiệm thu M3)
+47. Từ 15/12 Codex hết credit: task backend do Claude (subagent) làm trong worktree như Codex; quy trình review/verify giữ nguyên.

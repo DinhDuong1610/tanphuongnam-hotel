@@ -43,8 +43,9 @@
 | BE-12 | Codex | DONE — tín dụng khách trả thừa + bản in ẩn dòng trống, 2 vòng review (296+196 test) |
 | FE-10 | Gemini | PAUSED — xong UI trên nhánh `f38f901` chưa merge; nếu bật lại cần thêm API `PATCH /guests/:id` |
 | FE-13 | Gemini | DONE — cờ ẩn Khai báo lưu trú + Hóa đơn, mặc định tắt (94 test + 22 e2e) |
-| PM-05 | Claude-PM | IN_PROGRESS — nghiệm thu M3 (9 báo cáo + kiểm tra ẩn tính năng) |
-| FE-12 | Gemini | TODO — responsive, PWA, a11y, e2e toàn luồng (M4) |
+| PM-05 | Claude-PM | DONE — M3 ĐẠT CÓ ĐIỀU KIỆN (9 đạt, 2 có điều kiện; 1 major, 5 minor), `docs/reports/M3/` |
+| BE-15 | Claude (thay Codex) | TODO — sửa xuất báo cáo (cột USD PDF, nhãn, ngày, cộng theo nguồn) |
+| FE-12 | Gemini | IN_PROGRESS — responsive, PWA, a11y, e2e toàn luồng (M4) + lỗi web M3 |
 | BE-14 | Codex | DONE — check-in chỉ cần khách đại diện, cờ RESIDENCE_REQUIRED_ON_CHECKIN (299+198 test) |
 | BE-13 | Claude (thay Codex) | IN_PROGRESS — hiệu năng, bảo mật, backup (Codex hết credit) |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
