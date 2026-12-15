@@ -68,3 +68,4 @@
 42. Check-in **vẫn chặn** khi hồ sơ khách (phòng thật) thiếu trường khai báo lưu trú F12 — để dữ liệu khai báo công an luôn đủ; chặt hơn F7 nên `[cần xác nhận]` với khách.
 43. Khách trả thừa: cho phép trả phòng nhưng cảnh báo rõ số tiền cần hoàn (FE-11).
 44. Bản in chưa có điện thoại/MST khách sạn — chờ khách cung cấp; tạm ẩn dòng trống (Codex, sau BE-10).
+45. Khách trả thừa ở hóa đơn trước = **tín dụng của đặt phòng**, tự trừ vào hóa đơn kế tiếp (API chấp nhận thanh toán + tín dụng ≥ tổng HĐ); hủy hóa đơn trả lại tín dụng. Còn dư khi trả phòng → cảnh báo hoàn khách (DECISIONS #43).

@@ -39,6 +39,8 @@
 | FE-11 | Gemini | IN_PROGRESS — sửa lỗi M2 (trả thừa, chữ kỹ thuật, tràn bảng) + nit FE-09 |
 | BE-09 | Codex | DONE — 9 báo cáo JSON/xlsx/pdf, merge `46e1951` (271+176 test) |
 | BE-09b | Codex | DONE — khách quá hạn trả phòng trong báo cáo + board, hoàn cọc USD (272+177 test) |
-| BE-10 | Codex | IN_PROGRESS — Khai báo lưu trú API (M3) |
+| BE-10 | Codex | DONE — Khai báo lưu trú API, 2 vòng review (286+191 test) |
+| BE-12 | Codex | IN_PROGRESS — tín dụng khách trả thừa (#45) + bản in ẩn dòng trống (#44) |
+| FE-10 | Gemini | TODO — Màn hình khai báo lưu trú (sau FE-11) |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |
