@@ -41,7 +41,9 @@
 | BE-09b | Codex | DONE — khách quá hạn trả phòng trong báo cáo + board, hoàn cọc USD (272+177 test) |
 | BE-10 | Codex | DONE — Khai báo lưu trú API, 2 vòng review (286+191 test) |
 | BE-12 | Codex | DONE — tín dụng khách trả thừa + bản in ẩn dòng trống, 2 vòng review (296+196 test) |
-| FE-10 | Gemini | IN_PROGRESS — Màn hình khai báo lưu trú (M3) |
-| BE-13 | Codex | IN_PROGRESS — Hiệu năng, bảo mật, backup/restore (M4) |
+| FE-10 | Gemini | PAUSED — khách ẩn khai báo lưu trú (#46), WIP trên nhánh |
+| FE-13 | Gemini | IN_PROGRESS — feature flag ẩn Khai báo lưu trú + Hóa đơn |
+| BE-14 | Codex | TODO — check-in chỉ cần khách đại diện (#46) |
+| BE-13 | Codex | PAUSED — bị dừng do thiếu RAM, làm tiếp sau BE-14 |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |
