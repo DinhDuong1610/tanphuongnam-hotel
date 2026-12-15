@@ -42,8 +42,8 @@
 | BE-10 | Codex | DONE — Khai báo lưu trú API, 2 vòng review (286+191 test) |
 | BE-12 | Codex | DONE — tín dụng khách trả thừa + bản in ẩn dòng trống, 2 vòng review (296+196 test) |
 | FE-10 | Gemini | PAUSED — xong UI trên nhánh `f38f901` chưa merge; nếu bật lại cần thêm API `PATCH /guests/:id` |
-| FE-13 | Gemini | IN_PROGRESS — feature flag ẩn Khai báo lưu trú + Hóa đơn |
+| FE-13 | Gemini | DONE — cờ ẩn Khai báo lưu trú + Hóa đơn, mặc định tắt (94 test + 22 e2e) |
 | BE-14 | Codex | DONE — check-in chỉ cần khách đại diện, cờ RESIDENCE_REQUIRED_ON_CHECKIN (299+198 test) |
-| BE-13 | Codex | PAUSED — bị dừng do thiếu RAM, làm tiếp sau BE-14 |
+| BE-13 | Codex | PAUSED — Codex hết credit (15/12), worktree có phần dở |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |
