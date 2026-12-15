@@ -3,17 +3,25 @@ import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import type { Prisma } from "@prisma/client";
+import { PrismaClient, type Prisma } from "@prisma/client";
 import { BoardResponse, BoardStatus } from "@tpn/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { AppModule } from "../src/app.module";
 import { AuthService } from "../src/auth/auth.service";
 import { configureApp } from "../src/bootstrap";
-import { createDatabase } from "../src/database";
+import { databaseAdapter } from "../src/database";
+import { PrismaService } from "../src/prisma.module";
 import { seedPassword } from "../prisma/seed";
 
-const db = createDatabase(process.env.TEST_DATABASE_URL!);
+const db = new PrismaClient({
+  adapter: databaseAdapter(process.env.TEST_DATABASE_URL!),
+  log: [{ emit: "event", level: "query" }],
+});
+let sqlCount = 0;
+db.$on("query", () => {
+  sqlCount++;
+});
 const prefix = `BE04-${randomUUID()}`;
 const instant = (value: string) => new Date(`${value}+07:00`);
 let app: INestApplication;
@@ -33,7 +41,10 @@ beforeAll(async () => {
   vi.setSystemTime(instant("2026-12-13T23:45:00"));
   const module = await Test.createTestingModule({
     imports: [AppModule],
-  }).compile();
+  })
+    .overrideProvider(PrismaService)
+    .useValue(db)
+    .compile();
   app = configureApp(module.createNestApplication());
   await app.init();
   const session = await app
@@ -342,10 +353,16 @@ describe("GET /frontdesk/board", () => {
       [...BoardStatus.options, "EMPTY"].sort(),
     );
     const occupied = new Set(response.segments.map((row) => row.roomId));
-    expect(response.counters.EMPTY).toBe(response.rooms.filter((room) =>
-      !occupied.has(room.roomId) && !["REPAIR", "OUT_OF_ORDER", "LOCKED"].includes(room.hkStatus),
-    ).length);
-    expect(Object.values(response.counters).reduce((sum, count) => sum + count, 0)).toBe(44);
+    expect(response.counters.EMPTY).toBe(
+      response.rooms.filter(
+        (room) =>
+          !occupied.has(room.roomId) &&
+          !["REPAIR", "OUT_OF_ORDER", "LOCKED"].includes(room.hkStatus),
+      ).length,
+    );
+    expect(
+      Object.values(response.counters).reduce((sum, count) => sum + count, 0),
+    ).toBe(44);
     expect(response.counters.LOCK).toBe(
       response.rooms.filter((room) =>
         ["REPAIR", "OUT_OF_ORDER", "LOCKED"].includes(room.hkStatus),
@@ -355,9 +372,14 @@ describe("GET /frontdesk/board", () => {
       (value) => value !== "LOCK",
     ))
       expect(response.counters[status]).toBe(
-        response.segments.filter((row) => row.status === status &&
-          !response.rooms.some((room) => room.roomId === row.roomId &&
-            ["REPAIR", "OUT_OF_ORDER", "LOCKED"].includes(room.hkStatus)),
+        response.segments.filter(
+          (row) =>
+            row.status === status &&
+            !response.rooms.some(
+              (room) =>
+                room.roomId === row.roomId &&
+                ["REPAIR", "OUT_OF_ORDER", "LOCKED"].includes(room.hkStatus),
+            ),
         ).length,
       );
     expect((await board("from=2027-03-01&days=14")).counters).toEqual(
@@ -365,17 +387,26 @@ describe("GET /frontdesk/board", () => {
     );
   });
   it("counts blocked occupied rooms once and turnover by latest arrival", async () => {
-    const stay = await db.reservationRoom.findUniqueOrThrow({ where: { id: fixtures["day-use"]! } });
+    const stay = await db.reservationRoom.findUniqueOrThrow({
+      where: { id: fixtures["day-use"]! },
+    });
     const room = rooms.find((value) => value.id === stay.roomId)!;
-    const later = await db.reservationRoom.create({ data: {
-      reservationId, roomId: room.id, roomClassId: room.roomClassId,
-      priceTypeId: stay.priceTypeId, status: "NO_SHOW",
-      arrivalAt: instant("2026-12-13T18:00:00"),
-      departureAt: instant("2026-12-13T23:00:00"),
-    } });
+    const later = await db.reservationRoom.create({
+      data: {
+        reservationId,
+        roomId: room.id,
+        roomClassId: room.roomClassId,
+        priceTypeId: stay.priceTypeId,
+        status: "NO_SHOW",
+        arrivalAt: instant("2026-12-13T18:00:00"),
+        departureAt: instant("2026-12-13T23:00:00"),
+      },
+    });
     try {
       const before = await board();
-      expect(Object.values(before.counters).reduce((sum, count) => sum + count, 0)).toBe(44);
+      expect(
+        Object.values(before.counters).reduce((sum, count) => sum + count, 0),
+      ).toBe(44);
       expect(before.counters.NO_SHOW).toBe(2);
       for (const hkStatus of ["LOCKED", "OUT_OF_ORDER", "REPAIR"] as const) {
         await db.room.update({ where: { id: room.id }, data: { hkStatus } });
@@ -383,11 +414,19 @@ describe("GET /frontdesk/board", () => {
         expect(result.counters.LOCK).toBe(before.counters.LOCK + 1);
         expect(result.counters.NO_SHOW).toBe(before.counters.NO_SHOW - 1);
         expect(result.counters.EMPTY).toBe(before.counters.EMPTY);
-        expect(Object.values(result.counters).reduce((sum, count) => sum + count, 0)).toBe(44);
+        expect(
+          Object.values(result.counters).reduce((sum, count) => sum + count, 0),
+        ).toBe(44);
       }
     } finally {
-      await db.room.update({ where: { id: room.id }, data: { hkStatus: room.hkStatus } });
-      await db.reservationRoom.update({ where: { id: later.id }, data: { status: "CANCELLED" } });
+      await db.room.update({
+        where: { id: room.id },
+        data: { hkStatus: room.hkStatus },
+      });
+      await db.reservationRoom.update({
+        where: { id: later.id },
+        data: { status: "CANCELLED" },
+      });
     }
   });
   it("uses room-specific deposits only for that room, group deposits for every room", async () => {
@@ -453,23 +492,30 @@ describe("GET /frontdesk/board", () => {
       operation.responses["200"].content["application/json"].schema.properties,
     ).toHaveProperty("segments");
   });
-  it("serves 44 rooms × 31 days with 1,364 bars below 1.5 seconds", async () => {
+  it("serves 44 rooms x 31 days with 1,364 bars below one second and 50 SQL statements", async () => {
     expect(
       await db.reservationRoom.count({
         where: { reservationId: performanceReservationId },
       }),
     ).toBe(1364);
     const measurements: number[] = [];
+    const statements: number[] = [];
     for (let index = 0; index < 3; index++) {
+      sqlCount = 0;
       const start = performance.now();
       const response = await board("from=2027-01-01&days=31");
       measurements.push(performance.now() - start);
+      statements.push(sqlCount);
+      expect(sqlCount).toBeLessThan(50);
       expect(response.rooms).toHaveLength(44);
       expect(response.segments).toHaveLength(1364);
     }
     console.info(
       `BE-04 board HTTP + contract parse, 1364 bars: ${measurements.map((value) => value.toFixed(1)).join(", ")} ms`,
     );
-    expect(Math.max(...measurements)).toBeLessThan(1500);
+    console.info(
+      `BE-13 board SQL statements per request: ${statements.join(", ")}`,
+    );
+    expect(Math.max(...measurements)).toBeLessThan(1000);
   });
 });
