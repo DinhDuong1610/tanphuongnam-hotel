@@ -1,0 +1,54 @@
+{
+  "samples": 20,
+  "warmups": 2,
+  "results": [
+    {
+      "name": "board-31d",
+      "p95Ms": 223.85,
+      "budgetMs": 500,
+      "pass": true
+    },
+    {
+      "name": "availability",
+      "p95Ms": 34.94,
+      "budgetMs": 500,
+      "pass": true
+    },
+    {
+      "name": "guest-search",
+      "p95Ms": 1100.54,
+      "budgetMs": 500,
+      "pass": false
+    },
+    {
+      "name": "folio",
+      "p95Ms": 62.74,
+      "budgetMs": 500,
+      "pass": true
+    },
+    {
+      "name": "stay-list",
+      "p95Ms": 99.11,
+      "budgetMs": 500,
+      "pass": true
+    },
+    {
+      "name": "stay-list-report",
+      "p95Ms": 1511.47,
+      "budgetMs": 2000,
+      "pass": true
+    },
+    {
+      "name": "cashier-report",
+      "p95Ms": 90.37,
+      "budgetMs": 2000,
+      "pass": true
+    },
+    {
+      "name": "residence",
+      "p95Ms": 29.1,
+      "budgetMs": 500,
+      "pass": true
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+Limit  (cost=15794.57..15794.59 rows=8 width=24) (actual time=361.804..361.806 rows=20 loops=1)
+  Buffers: shared hit=335
+  ->  Sort  (cost=15794.57..15794.59 rows=8 width=24) (actual time=361.802..361.803 rows=20 loops=1)
+        Sort Key: updated_at DESC, id DESC
+        Sort Method: top-N heapsort  Memory: 27kB
+        Buffers: shared hit=335
+        ->  Seq Scan on guest  (cost=0.00..15794.45 rows=8 width=24) (actual time=0.243..354.754 rows=20020 loops=1)
+              Filter: (((guest_search_bigrams(guest_search_fold(full_name)) @> '{lu,me,ol,um,vo}'::text[]) AND (guest_search_fold(full_name) ~~ '%volume%'::text)) OR (phone ~~ 'Volume%'::text) OR (lower(id_number) ~~ 'volume%'::text))
+              Buffers: shared hit=329
+Planning:
+  Buffers: shared hit=481
+Planning Time: 4.522 ms
+Execution Time: 361.845 ms
