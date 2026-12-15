@@ -104,3 +104,9 @@ Chưa kiểm trong đợt này: báo cáo có nhiều công ty/nguồn khách v�
 ## 7. Kết luận
 
 **M3 ĐẠT CÓ ĐIỀU KIỆN.** Đủ 9 báo cáo F16: xem trên web có bộ lọc, header, tổng nhóm và tổng cuối; xuất Excel và PDF chạy với cả 9 báo cáo. Số liệu khớp với giao dịch tạo thật trong lần chạy. Khai báo lưu trú và hóa đơn đã ẩn đúng yêu cầu, thanh toán vẫn hoạt động. Check-in chỉ cần họ tên khách đại diện. Điều kiện trước khi tag `m3`: sửa lỗi #1 (PDF / In A4 thu ngân thiếu cột ngoại tệ). Lỗi #2 và #3 nên làm cùng đợt vì nhỏ.
+
+## Cập nhật 15/12/2026 — sau BE-15
+- Lỗi #1 (major): PDF/In A4 báo cáo thu ngân đã đủ cột (Loại tiền, Số tiền USD, Trạng thái…), dòng 20 USD hiện đầy đủ, vừa 1 trang A4 ngang (ảnh kiểm tra `.agents/outbox/done/BE-15/cashier-p1.png`).
+- #2 (Excel/PDF): trạng thái/loại hiện nhãn tiếng Việt; #3: kỳ báo cáo dd/MM/yyyy; #4: doanh thu hằng ngày có cộng theo nguồn.
+- Còn lại phía web (#2 phần web, #5, #6) đang sửa trong FE-12 (M4).
+- Kết luận M3: **ĐẠT**.
