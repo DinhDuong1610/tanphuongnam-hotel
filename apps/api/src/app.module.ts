@@ -40,15 +40,17 @@ import { GuestController } from "./guests/guest.controller";
 import { GuestService } from "./guests/guest.service";
 
 @Controller("health")
-class HealthController {
+export class HealthController {
   constructor(@Inject(PrismaService) private readonly db: PrismaService) {}
   @Public()
   @Get()
   @ApiOkResponse({
     schema: {
       type: "object",
-      required: ["status", "db"],
+      required: ["status", "db", "version", "commit"],
       properties: {
+        version: { type: "string" },
+        commit: { type: "string" },
         status: { type: "string", enum: ["ok"] },
         db: { type: "string", enum: ["ok"] },
       },
@@ -60,7 +62,12 @@ class HealthController {
     } catch {
       throw new ServiceUnavailableException();
     }
-    return { status: "ok", db: "ok" };
+    return {
+      status: "ok",
+      db: "ok",
+      version: "0.1.0",
+      commit: process.env.APP_COMMIT ?? "unknown",
+    };
   }
 }
 
