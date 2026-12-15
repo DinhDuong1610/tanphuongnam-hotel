@@ -1,6 +1,8 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  // Self-contained server bundle for the production Docker image (apps/web/Dockerfile).
+  output: 'standalone',
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
