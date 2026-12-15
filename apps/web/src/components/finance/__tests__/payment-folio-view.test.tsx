@@ -3,7 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CreateIndividualReservationRequest } from '@tpn/contracts';
 import { Toaster, TooltipProvider, addDaysIso, todayHotelIso } from '@tpn/ui';
 import { PaymentFolioView } from '@/components/finance/payment-folio-view';
@@ -44,7 +44,12 @@ describe('PaymentFolioView (FE-07)', () => {
     resetMockState({ authenticatedAs: 'minh' });
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('creates partial invoice per night, locks billed night, handles 409 conflict, prints, and cancels invoice', async () => {
+    vi.stubEnv('NEXT_PUBLIC_FEATURE_INVOICES', 'enabled');
     const user = userEvent.setup();
     wrapFinanceView(<PaymentFolioView reservationId={RES_W032103} />);
 
@@ -221,6 +226,7 @@ describe('PaymentFolioView (FE-07)', () => {
   }, 25_000);
 
   it('enforces BE-12 credit rule on underpayment without client block and handles non-HTML print fallback', async () => {
+    vi.stubEnv('NEXT_PUBLIC_FEATURE_INVOICES', 'enabled');
     const user = userEvent.setup();
     wrapFinanceView(<PaymentFolioView reservationId={RES_W032103} />);
 
@@ -512,4 +518,54 @@ describe('PaymentFolioView (FE-07)', () => {
       openSpy.mockRestore();
     }
   });
+
+  it('hides VAT/tax/address-for-invoice fields and all print-invoice actions when invoices flag is off, while payment still succeeds with receiptType NORMAL', async () => {
+    vi.stubEnv('NEXT_PUBLIC_FEATURE_INVOICES', '');
+    const user = userEvent.setup();
+    let capturedBody: Record<string, unknown> | null = null;
+    server.use(
+      http.post('*/api/v1/invoices', async ({ request }) => {
+        capturedBody = (await request.clone().json()) as Record<string, unknown>;
+        return undefined;
+      }),
+    );
+
+    wrapFinanceView(<PaymentFolioView reservationId={RES_W032103} />);
+
+    const nightBoxes = await screen.findAllByTestId(/^folio-night-checkbox-/);
+    expect(nightBoxes.length).toBeGreaterThanOrEqual(2);
+
+    // Receipt type, tax code, invoice address, and print option checkboxes are hidden
+    expect(screen.queryByLabelText(/Loại hóa đơn/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('invoice-tax-code')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('invoice-address')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ẩn đơn giá phòng')).not.toBeInTheDocument();
+
+    // Payer name & company remain visible
+    expect(screen.getByTestId('invoice-customer-name')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Công ty/)).toBeInTheDocument();
+
+    await user.click(nightBoxes[0]!);
+    await user.click(screen.getByTestId('payment-fill-exact-0'));
+    await user.click(screen.getByTestId('submit-invoice-btn'));
+
+    const banner = await screen.findByTestId('invoice-created-banner');
+    expect(banner).toHaveTextContent(/P\d{6}/);
+    const createdCode = banner.textContent?.match(/P\d{6}/)?.[0];
+    expect(createdCode).toBeTruthy();
+
+    // Print invoice button is hidden in the created banner
+    expect(screen.queryByTestId('print-last-invoice-btn')).not.toBeInTheDocument();
+    expect(capturedBody).not.toBeNull();
+    expect(capturedBody!.receiptType).toBe('NORMAL');
+    expect(capturedBody!.taxCode).toBeUndefined();
+    expect(capturedBody!.address).toBeUndefined();
+
+    // Paid history tab still works for reviewing/cancelling payments, without print action or receipt type column
+    await user.click(screen.getByTestId('folio-tab-invoices'));
+    const row = await screen.findByTestId(`folio-invoice-row-${createdCode!}`);
+    expect(row).toBeInTheDocument();
+    expect(within(row).queryByTestId(`print-invoice-${createdCode!}`)).not.toBeInTheDocument();
+    expect(within(row).getByTestId(`cancel-invoice-${createdCode!}`)).toBeInTheDocument();
+  }, 25_000);
 });

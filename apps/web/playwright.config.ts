@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: ['**/flags-off-*.spec.ts'],
   timeout: 60_000,
   expect: {
     timeout: 15_000,
@@ -29,6 +30,8 @@ export default defineConfig({
     env: {
       ...process.env,
       NEXT_PUBLIC_API_MOCKING: 'enabled',
+      NEXT_PUBLIC_FEATURE_RESIDENCE: 'enabled',
+      NEXT_PUBLIC_FEATURE_INVOICES: 'enabled',
     },
   },
 });

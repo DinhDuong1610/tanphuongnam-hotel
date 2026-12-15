@@ -44,6 +44,7 @@ import {
   useCreateIndividualReservation,
   usePricingQuote,
 } from '@/lib/api';
+import { features } from '@/lib/features';
 import { IndividualGuestsTab } from './individual-guests-tab';
 import { IndividualInfoTab } from './individual-info-tab';
 import { IndividualPricingTab } from './individual-pricing-tab';
@@ -658,19 +659,21 @@ export function IndividualReservationForm({
                     )}
                   />
 
-                  <Controller
-                    control={control}
-                    name="hidePriceOnInvoice"
-                    render={({ field }) => (
-                      <Checkbox
-                        id="flag-hide-price"
-                        data-testid="flag-hide-price"
-                        label={t('flags.hidePriceOnInvoice')}
-                        checked={field.value}
-                        onCheckedChange={(checked) => field.onChange(checked === true)}
-                      />
-                    )}
-                  />
+                  {features.invoices ? (
+                    <Controller
+                      control={control}
+                      name="hidePriceOnInvoice"
+                      render={({ field }) => (
+                        <Checkbox
+                          id="flag-hide-price"
+                          data-testid="flag-hide-price"
+                          label={t('flags.hidePriceOnInvoice')}
+                          checked={field.value}
+                          onCheckedChange={(checked) => field.onChange(checked === true)}
+                        />
+                      )}
+                    />
+                  ) : null}
 
                   <Controller
                     control={control}
