@@ -42,5 +42,6 @@
 | BE-10 | Codex | DONE — Khai báo lưu trú API, 2 vòng review (286+191 test) |
 | BE-12 | Codex | DONE — tín dụng khách trả thừa + bản in ẩn dòng trống, 2 vòng review (296+196 test) |
 | FE-10 | Gemini | IN_PROGRESS — Màn hình khai báo lưu trú (M3) |
+| BE-13 | Codex | IN_PROGRESS — Hiệu năng, bảo mật, backup/restore (M4) |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | … M1–M4 | | TODO |
