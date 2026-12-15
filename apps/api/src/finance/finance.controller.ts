@@ -150,7 +150,7 @@ export class FinanceController {
   @ApiCreatedResponse({ schema: schema(Invoice) })
   @ApiOperation({
     description:
-      "totalVnd = sum(lines) − applied deposits exactly. Payments may exceed total; the excess is guest credit. Print returns server-rendered A4 HTML.",
+      "totalVnd = sum(lines) − applied deposits exactly. Payments plus available reservation credit must cover total; excess payments become guest credit for subsequent invoices. Cancellation restores consumed credit. Print returns server-rendered A4 HTML.",
   })
   invoice(
     @Body(pipe(CreateInvoice)) body: CreateInvoice,

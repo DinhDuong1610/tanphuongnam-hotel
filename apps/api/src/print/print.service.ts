@@ -6,6 +6,7 @@ import { BusinessRuleException } from "../common/errors";
 import {
   cents,
   invoiceInclude,
+  invoiceCredit,
   moneyVnd,
   sum,
 } from "../finance/finance.helpers";
@@ -145,15 +146,10 @@ export class PrintService {
             .flatMap((b) => b.invoicePaymentInvoiceIdRecords)
             .map((p) => p.amountVnd),
         );
-        const remaining = sum(
-          bills.map((b) =>
-            b.invoicePaymentInvoiceIdRecords.length
-              ? sum(b.invoiceLineInvoiceIdRecords.map((l) => l.amountVnd)) -
-                sum(b.invoiceDepositInvoiceIdRecords.map((d) => d.appliedVnd)) -
-                sum(b.invoicePaymentInvoiceIdRecords.map((p) => p.amountVnd))
-              : 0n,
-          ),
-        );
+        const creditApplied = sum(bills.map((b) => b.creditAppliedVnd));
+        const remaining =
+          sum(bills.map((b) => -invoiceCredit(b))) -
+          (combined ? 0n : creditApplied);
         const rows = [...groups.values()].map((g) =>
           hidePrice
             ? [g.description, g.quantity]
@@ -191,6 +187,14 @@ export class PrintService {
               ["Cọc đã trừ", format(applied)],
               ["Tổng thanh toán", format(gross - applied)],
               ["Đã thanh toán", format(paid)],
+              ...(!combined && creditApplied > 0n
+                ? [
+                    ["Tín dụng đã trừ", format(creditApplied)] as [
+                      string,
+                      unknown,
+                    ],
+                  ]
+                : []),
               ["Còn lại", format(remaining)],
             ]);
         const payments = hidePrice

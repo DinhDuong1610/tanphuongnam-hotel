@@ -268,7 +268,7 @@ export class ReportsService {
           status: i.status,
         }),
       );
-      // A fully deposit-funded bill still belongs in the payment documents section.
+      // Deposit/credit-funded bills remain visible, but reused funds are not new receipts.
       if (!i.invoicePaymentInvoiceIdRecords.length) {
         const method =
           i.invoiceDepositInvoiceIdRecords[0]?.deposit.paymentMethod ??
@@ -286,9 +286,9 @@ export class ReportsService {
           amountUsd: "0.00",
           totalVnd: total,
           depositVnd: deposit,
-          paidVnd: total - deposit,
+          paidVnd: total - deposit - vnd(i.creditAppliedVnd),
           refundVnd: 0,
-          amountVnd: total - deposit,
+          amountVnd: total - deposit - vnd(i.creditAppliedVnd),
           status: i.status,
         });
       }

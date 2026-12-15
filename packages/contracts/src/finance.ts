@@ -244,6 +244,7 @@ export const Invoice = z.object({
   ),
   deposits: z.array(z.object({ depositId: Uuid, appliedVnd: Vnd })),
   totalVnd: Vnd,
+  creditAppliedVnd: Vnd.optional(),
   paidVnd: Vnd,
   remainingVnd: Vnd,
 });

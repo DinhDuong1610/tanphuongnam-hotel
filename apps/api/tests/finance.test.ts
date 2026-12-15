@@ -11,6 +11,7 @@ import {
   Invoice,
   PaymentVoucher,
   Reservation,
+  reportDefinitions,
 } from "@tpn/contracts";
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/prisma.module";
@@ -157,6 +158,275 @@ afterAll(async () => {
   }
 });
 describe("finance HTTP + PostgreSQL", () => {
+  it.each([
+    { actualPayment: 0, month: "03" },
+    { actualPayment: 50000, month: "04" },
+  ])(
+    "reports only $actualPayment new receipts when applying credit; revenue and debt agree",
+    async ({ actualPayment, month }) => {
+      const company = await db.company.create({
+        data: { code: `${prefix}-${month}`, name: `Credit reports ${month}` },
+      });
+      const from = `2046-${month}-01`,
+        to = `2046-${month}-03`;
+      const r = await create(
+        { companyId: company.id, companyPaysRoom: true },
+        {
+          arrivalAt: `${from}T14:00:00+07:00`,
+          departureAt: `2046-${month}-04T12:00:00+07:00`,
+        },
+      );
+      await db.reservationRoom.update({
+        where: { id: r.rooms[0]!.id },
+        data: {
+          status: "CHECKED_OUT",
+          checkedInAt: new Date(`${from}T14:00:00+07:00`),
+          checkedOutAt: new Date(`2046-${month}-04T12:00:00+07:00`),
+        },
+      });
+      const firstNight = (await folio(r.id)).lines[0]!;
+      const sourcePaid = 300003 - actualPayment;
+      const source = await invoice(r, 100001, {
+        wholeGroup: false,
+        lines: [
+          {
+            reservationRoomId: firstNight.reservationRoomId,
+            roomNightIds: [firstNight.roomNightId],
+          },
+        ],
+        payments: [payment(sourcePaid)],
+      });
+      await db.invoice.update({
+        where: { id: source.id },
+        data: { paidAt: new Date(`${from}T15:00:00+07:00`) },
+      });
+      const bill = await invoice(r, 200002, {
+        payments: actualPayment ? [payment(actualPayment)] : [],
+      });
+      expect(bill.creditAppliedVnd).toBe(200002 - actualPayment);
+      await db.invoice.update({
+        where: { id: bill.id },
+        data: { paidAt: new Date(`2046-${month}-02T15:00:00+07:00`) },
+      });
+      const sourceReport = reportDefinitions.cashier.response.parse(
+        (await get(`reports/cashier?date=${from}`).expect(200)).body,
+      );
+      expect(sourceReport.totals.paymentsVnd).toBe(sourcePaid);
+      const cashierReport = reportDefinitions.cashier.response.parse(
+        (await get(`reports/cashier?date=2046-${month}-02`).expect(200)).body,
+      );
+      expect(cashierReport.rows).toHaveLength(1);
+      expect(cashierReport.rows[0]).toMatchObject({
+        code: bill.code,
+        totalVnd: 200002,
+        paidVnd: actualPayment,
+        amountVnd: actualPayment,
+      });
+      expect(cashierReport.groups[0]).toMatchObject({
+        paidVnd: actualPayment,
+        amountVnd: actualPayment,
+      });
+      expect(cashierReport.totals).toMatchObject({
+        paymentsVnd: actualPayment,
+        grandTotalVnd: actualPayment,
+      });
+      expect(
+        sourceReport.totals.paymentsVnd + cashierReport.totals.paymentsVnd,
+      ).toBe(300003);
+      const query = `from=${from}&to=${to}&companyId=${company.id}`;
+      const revenue = reportDefinitions["daily-revenue"].response.parse(
+        (await get(`reports/daily-revenue?${query}`).expect(200)).body,
+      );
+      expect(revenue.totals).toEqual({ roomNights: 3, roomRevenueVnd: 300003 });
+      const stay = reportDefinitions["stay-list"].response.parse(
+        (await get(`reports/stay-list?${query}`).expect(200)).body,
+      );
+      expect(stay.rows).toHaveLength(1);
+      expect(stay.totals.remainingVnd).toBe(0);
+      expect((await folio(r.id)).remainingVnd).toBe(0);
+      const debt = reportDefinitions["company-debt"].response.parse(
+        (await get(`reports/company-debt?${query}`).expect(200)).body,
+      );
+      expect(debt.totals.debtVnd).toBe(0);
+      expect(
+        (await get(`debts?companyId=${company.id}`).expect(200)).body.items,
+      ).toEqual([]);
+
+      // Removing the source's receipts reopens debt even though the consuming bill stays PAID.
+      await post(`invoices/${source.id}/cancel`, {
+        reason: "Cancel consumed credit source",
+      }).expect(200);
+      expect((await folio(r.id)).remainingVnd).toBe(sourcePaid);
+      const reopenedStay = reportDefinitions["stay-list"].response.parse(
+        (await get(`reports/stay-list?${query}`).expect(200)).body,
+      );
+      expect(reopenedStay.totals.remainingVnd).toBe(sourcePaid);
+      const reopenedDebt = reportDefinitions["company-debt"].response.parse(
+        (await get(`reports/company-debt?${query}`).expect(200)).body,
+      );
+      expect(reopenedDebt.totals.debtVnd).toBe(sourcePaid);
+      expect(
+        (await get(`debts?companyId=${company.id}`).expect(200)).body.items[0]
+          .amountVnd,
+      ).toBe(sourcePaid);
+      expect(
+        (await get(`reports/cashier?date=${from}`).expect(200)).body.totals
+          .paymentsVnd,
+      ).toBe(0);
+      expect(
+        (await get(`reports/daily-revenue?${query}`).expect(200)).body.totals,
+      ).toEqual(revenue.totals);
+    },
+  );
+  it("uses mixed-currency overpayment on the next invoice and restores it on cancellation", async () => {
+    const r = await create();
+    const nights = await db.roomNight.findMany({
+      where: { reservationRoomId: r.rooms[0]!.id },
+      orderBy: { stayDate: "asc" },
+    });
+    for (const [index, night] of nights.entries())
+      await db.roomNight.update({
+        where: { id: night.id },
+        data: { priceVnd: index === 0 ? 590000n : 600000n },
+      });
+    await invoice(r, 590000, {
+      wholeGroup: false,
+      lines: [
+        { reservationRoomId: r.rooms[0]!.id, roomNightIds: [nights[0]!.id] },
+      ],
+      payments: [
+        payment(100000),
+        {
+          paymentMethodId: method,
+          currencyCode: "USD",
+          amountUsd: "20.00",
+          exchangeRate: 25000,
+        },
+      ],
+    });
+    expect((await folio(r.id)).remainingVnd).toBe(1190000);
+    await post("invoices", {
+      reservationId: r.id,
+      wholeGroup: true,
+      totalVnd: 1200000,
+      payments: [payment(1189999)],
+    }).expect(422);
+    const bill = await invoice(r, 1200000, { payments: [payment(1190000)] });
+    expect(bill.remainingVnd).toBe(0);
+    expect(
+      (await db.invoice.findUniqueOrThrow({ where: { id: bill.id } }))
+        .creditAppliedVnd,
+    ).toBe(10000n);
+    expect((await folio(r.id)).remainingVnd).toBe(0);
+    expect(
+      (await get(`reservations/${r.id}`).expect(200)).body.rooms[0]
+        .remainingVnd,
+    ).toBe(0);
+    const printed = await get(`invoices/${bill.id}/print`).expect(200);
+    expect(printed.text).toContain("<dt>Tín dụng đã trừ</dt><dd>10.000 ₫</dd>");
+    expect(printed.text).toContain("<dt>Còn lại</dt><dd>0 ₫</dd>");
+    await db.reservation.update({
+      where: { id: r.id },
+      data: { kind: "GROUP" },
+    });
+    const combined = await get(
+      `invoices/${bill.id}/print?combined=true`,
+    ).expect(200);
+    expect(combined.text).toContain("<dt>Còn lại</dt><dd>0 ₫</dd>");
+    expect(combined.text).not.toContain("Tín dụng đã trừ");
+    expect(bill.creditAppliedVnd).toBe(10000);
+    await post(`invoices/${bill.id}/cancel`, {
+      reason: "Restore credit",
+    }).expect(200);
+    expect((await folio(r.id)).remainingVnd).toBe(1190000);
+    await invoice(r, 1200000, { payments: [payment(1190000)] });
+    expect((await folio(r.id)).remainingVnd).toBe(0);
+  });
+  it("serializes competing uses of credit, including an invoice paid entirely by credit", async () => {
+    const r = await create();
+    const nights = (await folio(r.id)).lines;
+    const selection = (index: number) => [
+      {
+        reservationRoomId: r.rooms[0]!.id,
+        roomNightIds: [nights[index]!.roomNightId],
+      },
+    ];
+    const first = await invoice(r, 100001, {
+      wholeGroup: false,
+      lines: selection(0),
+      payments: [payment(200002)],
+    });
+    const results = await Promise.all(
+      [1, 2].map((index) =>
+        post("invoices", {
+          reservationId: r.id,
+          lines: selection(index),
+          totalVnd: 100001,
+          payments: [],
+        }),
+      ),
+    );
+    expect(results.map((response) => response.status).sort()).toEqual([
+      201, 422,
+    ]);
+    const consumed = results.find((response) => response.status === 201)!.body;
+    expect(consumed.remainingVnd).toBe(0);
+    expect((await folio(r.id)).remainingVnd).toBe(100001);
+    await post(`invoices/${consumed.id}/cancel`, {
+      reason: "Restore credit",
+    }).expect(200);
+    await invoice(r, 200002, { payments: [payment(100001)] });
+    expect((await folio(r.id)).remainingVnd).toBe(0);
+    // Cancelling the source overpayment removes its funds as well as its charges.
+    await post(`invoices/${first.id}/cancel`, {
+      reason: "Cancel source",
+    }).expect(200);
+    expect((await folio(r.id)).remainingVnd).toBe(200002);
+    expect(
+      (await get(`reservations/${r.id}`).expect(200)).body.rooms[0]
+        .remainingVnd,
+    ).toBe(200002);
+    await post("invoices", {
+      reservationId: r.id,
+      wholeGroup: true,
+      totalVnd: 100001,
+      payments: [],
+    }).expect(422);
+  });
+  it("counts applied deposits in credit without making unused deposits or other bookings spendable", async () => {
+    const r = await create();
+    const d = await deposit(r, 200000);
+    await post("invoices", {
+      reservationId: r.id,
+      wholeGroup: true,
+      totalVnd: 300003,
+      payments: [payment(100003)],
+    }).expect(422);
+    const first = (await folio(r.id)).lines[0]!;
+    await invoice(r, 1, {
+      wholeGroup: false,
+      lines: [
+        {
+          reservationRoomId: first.reservationRoomId,
+          roomNightIds: [first.roomNightId],
+        },
+      ],
+      deposits: [{ depositId: d.id, appliedVnd: 100000 }],
+      payments: [payment(10001)],
+    });
+    const other = await create();
+    await post("invoices", {
+      reservationId: other.id,
+      wholeGroup: true,
+      totalVnd: 300003,
+      payments: [payment(290003)],
+    }).expect(422);
+    await invoice(r, 100002, {
+      deposits: [{ depositId: d.id, appliedVnd: 100000 }],
+      payments: [payment(90002)],
+    });
+    expect((await folio(r.id)).remainingVnd).toBe(0);
+  });
   it("documents all routes, all 21 catalog reasons, validates and protects writes", async () => {
     await http().post("/api/v1/invoices").send({}).expect(401);
     const { body } = await http().get("/api/docs-json").expect(200);

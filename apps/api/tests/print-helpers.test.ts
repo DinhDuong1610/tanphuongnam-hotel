@@ -16,6 +16,22 @@ import {
 } from "../src/print/print.helpers";
 
 describe("print text and contract boundaries", () => {
+  it.each([
+    ["090123", "123456", "<p>Điện thoại: 090123 · MST: 123456</p>"],
+    ["090123", "", "<p>Điện thoại: 090123</p>"],
+    ["", "123456", "<p>MST: 123456</p>"],
+    ["", "", ""],
+    ["  ", " \t", ""],
+  ])("omits empty hotel contact fields (%s, %s)", (phone, taxCode, contact) => {
+    const html = documentHtml(
+      "Test",
+      { name: "Hotel", address: "Address", phone, taxCode },
+      "",
+    );
+    expect(html).toContain(
+      `<header><h2>Hotel</h2><p>Address</p>${contact}</header>`,
+    );
+  });
   it("escapes text including attribute delimiters", () => {
     expect(escapeHtml(`<script>"'&</script>`)).toBe(
       "&lt;script&gt;&quot;&#39;&amp;&lt;/script&gt;",
