@@ -17,6 +17,7 @@ describe("production foundation", () => {
       API_PORT: 4000,
       WEB_ORIGIN: "http://localhost:3000",
       TRUST_PROXY_HOPS: 0,
+      RESIDENCE_REQUIRED_ON_CHECKIN: false,
     });
     expect(() =>
       environmentSchema.parse({
@@ -24,6 +25,12 @@ describe("production foundation", () => {
         API_PORT: -1,
       }),
     ).toThrow();
+  });
+  it("parses the residence check-in flag as a strict boolean", () => {
+    const flag = environmentSchema.shape.RESIDENCE_REQUIRED_ON_CHECKIN;
+    expect(flag.parse("true")).toBe(true);
+    expect(flag.parse("false")).toBe(false);
+    expect(() => flag.parse("invalid")).toThrow();
   });
   it("sets Secure cookies only in production", () => {
     // Cookie options do not access the database.
