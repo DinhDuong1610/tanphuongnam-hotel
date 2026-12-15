@@ -41,6 +41,33 @@ export const titles: Record<ReportName, string> = {
   "company-debt": "Công nợ theo công ty",
 };
 const DAY = 86400000;
+export const WALK_IN = "Khách lẻ";
+type SourceRow = { source: string; roomRevenueVnd: number; totalVnd: number };
+/** Daily revenue subtotal per source (nguồn), sorted by source name. */
+export function sourceTotals(rows: SourceRow[]) {
+  const totals = new Map<
+    string,
+    {
+      source: string;
+      roomNights: number;
+      roomRevenueVnd: number;
+      totalVnd: number;
+    }
+  >();
+  for (const r of rows) {
+    const t = totals.get(r.source) ?? {
+      source: r.source,
+      roomNights: 0,
+      roomRevenueVnd: 0,
+      totalVnd: 0,
+    };
+    t.roomNights++;
+    t.roomRevenueVnd += r.roomRevenueVnd;
+    t.totalVnd += r.totalVnd;
+    totals.set(r.source, t);
+  }
+  return [...totals.values()].sort((a, b) => a.source.localeCompare(b.source));
+}
 export function period(q: ReportQuery) {
   if ("date" in q) return { from: q.date, to: q.date };
   if ("month" in q) {
@@ -514,7 +541,11 @@ export class ReportsService {
             ? {
                 ...base(r),
                 date,
-                source: r.reservation.market?.name ?? "WALKIN",
+                // Catalog name of the source; a booking without one is a walk-in.
+                source:
+                  r.reservation.market?.name ??
+                  r.reservation.company?.name ??
+                  WALK_IN,
                 roomRevenueVnd: amount,
                 totalVnd: amount,
               }
@@ -549,6 +580,13 @@ export class ReportsService {
             0,
           ),
         },
+        ...(name === "daily-revenue"
+          ? {
+              sources: sourceTotals(
+                rows.filter((r) => "source" in r) as SourceRow[],
+              ),
+            }
+          : {}),
       };
     }
     if (name === "guests-in-house") {
