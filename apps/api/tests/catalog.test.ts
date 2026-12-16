@@ -430,3 +430,70 @@ describe("catalog and pricing HTTP e2e", () => {
     }
   });
 });
+
+describe("BE-18 room visibility", () => {
+  it("seeds only the four unsold rooms hidden and still returns all rooms", async () => {
+    const catalog = CatalogResponse.parse(
+      (await get("/catalog").expect(200)).body,
+    );
+    expect(
+      catalog.rooms.filter((room) => room.hidden).map((room) => room.number),
+    ).toEqual(["801", "802", "9000", "9001"]);
+    expect(catalog.rooms).toHaveLength(44);
+  });
+  it("allows admin and front desk, validates strictly, rejects unauthenticated and unknown rooms", async () => {
+    const room = await db.room.findUniqueOrThrow({ where: { number: "801" } });
+    const path = `/api/v1/rooms/${room.id}/visibility`;
+    const staff = await app
+      .get(AuthService)
+      .login({ username: "hoa", password: seedPassword() });
+    try {
+      await request(app.getHttpServer())
+        .patch(path)
+        .send({ hidden: false })
+        .expect(401);
+      for (const body of [
+        {},
+        { hidden: "true" },
+        { hidden: true, number: "bad" },
+      ])
+        await request(app.getHttpServer())
+          .patch(path)
+          .set("Cookie", cookie)
+          .send(body)
+          .expect(400);
+      await request(app.getHttpServer())
+        .patch(`/api/v1/rooms/${missingId}/visibility`)
+        .set("Cookie", cookie)
+        .send({ hidden: false })
+        .expect(404);
+      for (const auth of [cookie, `tpn_session=${staff.token}`]) {
+        const result = await request(app.getHttpServer())
+          .patch(path)
+          .set("Cookie", auth)
+          .send({ hidden: false })
+          .expect(200);
+        expect(result.body).toMatchObject({
+          id: room.id,
+          hidden: false,
+          roomClassCode: expect.any(String),
+        });
+        expect(
+          CatalogResponse.parse((await get("/catalog")).body).rooms.find(
+            (r) => r.id === room.id,
+          )!.hidden,
+        ).toBe(false);
+        await request(app.getHttpServer())
+          .patch(path)
+          .set("Cookie", auth)
+          .send({ hidden: true })
+          .expect(200);
+      }
+    } finally {
+      await db.room.update({
+        where: { id: room.id },
+        data: { hidden: room.hidden },
+      });
+    }
+  });
+});

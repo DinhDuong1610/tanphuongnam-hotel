@@ -128,6 +128,7 @@ export async function seed(db: PrismaClient): Promise<void> {
           roomClassId: roomClass.id,
           floor: isVirtual ? 0 : Number(number.slice(0, -2)),
           isVirtual,
+          hidden: ["801", "802", "9000", "9001"].includes(number),
           hkStatus: ["206", "307"].includes(number) ? "REPAIR" : "CLEAN",
         },
       });

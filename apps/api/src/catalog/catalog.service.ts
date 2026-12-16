@@ -4,6 +4,8 @@ import {
   CatalogResponse,
   Company,
   RoomClass,
+  Room,
+  UpdateRoomVisibilityRequest,
   UpdateRoomClassPriceRequest,
   CreateCompanyRequest,
   CreateContactRequest,
@@ -43,6 +45,24 @@ function company(value: CompanyRecord): Company {
 @Injectable()
 export class CatalogService {
   constructor(@Inject(PrismaService) private readonly db: PrismaService) {}
+
+  async updateVisibility(id: string, input: UpdateRoomVisibilityRequest) {
+    try {
+      const room = await this.db.room.update({
+        where: { id },
+        data: input,
+        include: { roomClass: { select: { code: true } } },
+      });
+      return Room.parse({ ...room, roomClassCode: room.roomClass.code });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2025"
+      )
+        throw new NotFoundException();
+      throw error;
+    }
+  }
 
   async roomClasses() {
     return (

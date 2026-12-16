@@ -63,14 +63,51 @@ export class BoardService {
             select: { id: true },
           },
           reservationGuestReservationRoomIdRecords: {
-            where: { isRepresentative: true },
-            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            orderBy: [
+              { isRepresentative: "desc" },
+              { createdAt: "asc" },
+              { id: "asc" },
+            ],
             take: 1,
-            select: { guest: { select: { fullName: true } } },
+            select: {
+              isRepresentative: true,
+              guest: { select: { fullName: true } },
+            },
           },
         },
       }),
     ]);
+    const groupIds = [
+      ...new Set(
+        rows
+          .filter((row) => row.reservation.kind === "GROUP")
+          .map((row) => row.reservationId),
+      ),
+    ];
+    const representatives = groupIds.length
+      ? await this.db.reservationGuest.findMany({
+          where: {
+            isRepresentative: true,
+            reservationRoom: { reservationId: { in: groupIds } },
+          },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: {
+            guest: { select: { fullName: true } },
+            reservationRoom: { select: { reservationId: true } },
+          },
+        })
+      : [];
+    const groupGuests = new Map<string, string>();
+    for (const link of representatives) {
+      if (
+        link.guest.fullName.trim() &&
+        !groupGuests.has(link.reservationRoom.reservationId)
+      )
+        groupGuests.set(
+          link.reservationRoom.reservationId,
+          link.guest.fullName,
+        );
+    }
     rooms.sort(
       (a, b) =>
         a.roomClass.sort - b.roomClass.sort ||
@@ -115,6 +152,14 @@ export class BoardService {
       if (!inWindow(visible)) continue;
       const fallback =
         reservation.company?.name ?? reservation.bookerName ?? reservation.code;
+      const roomGuest = row.reservationGuestReservationRoomIdRecords[0];
+      const groupLabel = [
+        reservation.groupName,
+        roomGuest?.guest.fullName,
+        groupGuests.get(reservation.id),
+        reservation.bookerName,
+        reservation.code,
+      ].find((name) => name?.trim());
       const segment = {
         reservationRoomId: row.id,
         reservationId: reservation.id,
@@ -125,10 +170,11 @@ export class BoardService {
         status,
         label:
           reservation.kind === "GROUP"
-            ? (reservation.groupName ?? reservation.code)
+            ? groupLabel!
             : reservation.showGuestName
-              ? (row.reservationGuestReservationRoomIdRecords[0]?.guest
-                  .fullName ?? fallback)
+              ? roomGuest?.isRepresentative
+                ? roomGuest.guest.fullName
+                : fallback
               : fallback,
         groupName: reservation.groupName,
         companyName: reservation.company?.name ?? null,
@@ -139,7 +185,9 @@ export class BoardService {
       if (row.roomId) segments.push({ ...segment, roomId: row.roomId });
       else unassigned.push({ ...segment, roomClassCode: row.roomClass.code });
     }
+    const visibleRoomIds = new Set(segments.map((segment) => segment.roomId));
     for (const room of rooms) {
+      if (room.hidden) continue;
       if (["OUT_OF_ORDER", "REPAIR", "LOCKED"].includes(room.hkStatus))
         counters.LOCK++;
       else {
@@ -150,15 +198,17 @@ export class BoardService {
     }
     return BoardResponse.parse({
       ...query,
-      rooms: rooms.map((room) => ({
-        roomId: room.id,
-        number: room.number,
-        roomClassCode: room.roomClass.code,
-        roomClassName: room.roomClass.name,
-        floor: room.floor,
-        isVirtual: room.isVirtual,
-        hkStatus: room.hkStatus,
-      })),
+      rooms: rooms
+        .filter((room) => !room.hidden || visibleRoomIds.has(room.id))
+        .map((room) => ({
+          roomId: room.id,
+          number: room.number,
+          roomClassCode: room.roomClass.code,
+          roomClassName: room.roomClass.name,
+          floor: room.floor,
+          isVirtual: room.isVirtual,
+          hkStatus: room.hkStatus,
+        })),
       segments,
       counters,
       unassigned,

@@ -832,3 +832,40 @@ describe("BE-17 One Hotel HTTP + isolated PostgreSQL", () => {
     expect(result.skipped).toHaveLength(200);
   });
 });
+
+it.each(["code", "rooms", "assignments"])(
+  "BE-18 imports and refreshes group guest names (%s), preserves staff names and fills empty names",
+  async (source) => {
+    const b = booking();
+    if (source === "code") b.code = `G${b.code}`;
+    if (source === "rooms") b.roomCount = 2;
+    if (source === "assignments")
+      b.assignments.push({
+        ...b.assignments[0]!,
+        cellId: `${b.reservationId}-second`,
+        roomNumber: numbers[1]!,
+      });
+    b.guestName = "First group guest";
+    expect((await ingest([b])).created).toBe(1);
+    let parent = (await stays(b))[0]!.reservation;
+    expect(parent).toMatchObject({ kind: "GROUP", groupName: b.guestName });
+    b.guestName = "Updated group guest";
+    expect((await ingest([b])).updated).toBe(1);
+    parent = (await stays(b))[0]!.reservation;
+    expect(parent.groupName).toBe(b.guestName);
+    await db.reservation.update({
+      where: { id: parent.id },
+      data: { groupName: "Staff group name" },
+    });
+    b.guestName = "Another source name";
+    await ingest([b]);
+    await ingest([b]);
+    expect((await stays(b))[0]!.reservation.groupName).toBe("Staff group name");
+    await db.reservation.update({
+      where: { id: parent.id },
+      data: { groupName: " " },
+    });
+    await ingest([b]);
+    expect((await stays(b))[0]!.reservation.groupName).toBe(b.guestName);
+  },
+);
