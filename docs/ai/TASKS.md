@@ -46,7 +46,9 @@
 | PM-05 | Claude-PM | DONE — M3 ĐẠT CÓ ĐIỀU KIỆN (9 đạt, 2 có điều kiện; 1 major, 5 minor), `docs/reports/M3/` |
 | BE-15 | Claude (thay Codex) | DONE — sửa xuất báo cáo M3 (307+201 test) |
 | PM-06a | Claude (subagent) | DONE — Docker prod + Caddy + backup + RUNBOOK, chạy thử local đạt |
-| FE-12 | Gemini | IN_PROGRESS — responsive, PWA, a11y, e2e toàn luồng (M4) + lỗi web M3 |
+| FE-12 | Gemini | DONE — responsive/tablet, PWA, axe a11y, e2e toàn luồng, lỗi web M3 #2/#5/#6 (95 unit + 23 e2e; Lead sửa race e2e) |
+| DOC-01 | Claude (subagent) | DONE — hướng dẫn sử dụng lễ tân `docs/user-guide/huong-dan-su-dung.md` |
+| PM-06 | Claude-PM | IN_PROGRESS — nghiệm thu M4 + checklist UAT |
 | BE-14 | Codex | DONE — check-in chỉ cần khách đại diện, cờ RESIDENCE_REQUIRED_ON_CHECKIN (299+198 test) |
 | BE-13 | Claude (thay Codex) | DONE — hiệu năng, bảo mật, backup/restore (merge d138db3) |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
