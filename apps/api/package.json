@@ -14,7 +14,7 @@
     "prisma:generate": "prisma generate",
     "dev": "npm run prisma:generate && tsc-watch -p tsconfig.build.json --onSuccess \"node dist/src/main.js\"",
     "start": "node dist/src/main.js",
-    "e2e": "npm run prisma:generate && vitest run tests/auth.test.ts tests/catalog.test.ts tests/board.test.ts tests/reservations.test.ts tests/stays.test.ts tests/finance.test.ts tests/guests.test.ts tests/housekeeping-print.test.ts tests/reports.test.ts tests/residence.test.ts",
+    "e2e": "npm run prisma:generate && vitest run tests/auth.test.ts tests/catalog.test.ts tests/board.test.ts tests/reservations.test.ts tests/stays.test.ts tests/finance.test.ts tests/guests.test.ts tests/housekeeping-print.test.ts tests/reports.test.ts tests/residence.test.ts tests/portal-sync.test.ts",
     "seed:volume": "npm run build && node dist/scripts/seed-volume.js",
     "perf": "npm run build && node dist/scripts/measure-performance.js"
   },

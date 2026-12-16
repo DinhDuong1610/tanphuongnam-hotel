@@ -1,0 +1,646 @@
+import "reflect-metadata";
+import { randomUUID } from "node:crypto";
+import { Test } from "@nestjs/testing";
+import type { INestApplication } from "@nestjs/common";
+import { PrismaClient } from "@prisma/client";
+import {
+  PortalSyncRun,
+  PortalSyncBatchResponse,
+  PortalSyncStatus,
+  PortalDeclarationPage,
+  BoardResponse,
+  StayListResponse,
+} from "@tpn/contracts";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { AppModule } from "../src/app.module";
+import { PrismaService } from "../src/prisma.module";
+import { AuthService } from "../src/auth/auth.service";
+import { configureApp } from "../src/bootstrap";
+import { databaseAdapter } from "../src/database";
+import { seedPassword } from "../prisma/seed";
+
+const db = new PrismaClient({
+  adapter: databaseAdapter(process.env.TEST_DATABASE_URL!),
+});
+const base = "/api/v1/portal-sync";
+let sequences: Awaited<ReturnType<typeof db.codeSequence.findMany>> = [];
+const time = (day: string, hour = "10:00:00") => `${day}T${hour}+07:00`;
+const roomNumbers = ["B16-1", "B16-2", "B16-3", "B16-4", "B16-5"];
+let app: INestApplication,
+  cookie: string,
+  staffCookie: string,
+  user: string,
+  run: string,
+  manualId: string,
+  classId: string;
+const row = (
+  id: string,
+  room: string,
+  departed: string | null = "2043-01-04",
+) => ({
+  id,
+  hoTen: `Fake KBTT ${id}`,
+  soGiayTo: `TEST-BE16-${id}`,
+  loaiGiayTo: 1,
+  gioiTinh: "M",
+  ngayThangNamSinh: "1991-02-03",
+  soPhong: room,
+  ngayDenCslt: time("2043-01-01"),
+  ngayDiDuKien: time("2043-01-05"),
+  ngayDiCslt: departed ? time(departed) : null,
+  regDate: time("2043-01-01", "11:00:00"),
+  lastUpdate: time("2043-01-02"),
+  soDienThoai: "TEST-PHONE",
+  anhCCTruoc: "never-store-image",
+  nested: { imageFull: "never-store-image", noiDungXml: "never-store-xml" },
+});
+const vn = [
+  row("v1", roomNumbers[0]!),
+  row("v2", roomNumbers[0]!),
+  row("v3", roomNumbers[1]!, null),
+  row("v4", roomNumbers[1]!, null),
+  row("v5", roomNumbers[2]!),
+  row("v6", "UNKNOWN"),
+  row("v7", roomNumbers[3]!, "2043-01-01"),
+];
+const foreign = [
+  {
+    ...row("f1", roomNumbers[0]!),
+    soHoChieu: "TEST-PASSPORT-1",
+    quocTich: "USA",
+    regDate: time("2043-01-01", "09:00:00"),
+  },
+  {
+    ...row("f2", roomNumbers[1]!, null),
+    soHoChieu: "TEST-PASSPORT-2",
+    quocTich: "FRA",
+  },
+  {
+    ...row("f3", roomNumbers[4]!, "2043-01-03"),
+    soHoChieu: "TEST-PASSPORT-3",
+    quocTich: "GBR",
+  },
+];
+const post = (path: string, body: object, auth = cookie) =>
+  request(app.getHttpServer())
+    .post(`${base}/${path}`)
+    .set("Cookie", auth)
+    .send(body);
+const get = (path: string, q: object = {}) =>
+  request(app.getHttpServer())
+    .get(`${base}/${path}`)
+    .set("Cookie", cookie)
+    .query(q);
+const counts = async () => ({
+  reservations: await db.reservation.count(),
+  rooms: await db.reservationRoom.count(),
+  guests: await db.guest.count(),
+  links: await db.reservationGuest.count(),
+  residence: await db.residenceDeclaration.count(),
+  invoices: await db.invoice.count(),
+  payments: await db.invoicePayment.count(),
+  lines: await db.invoiceLine.count(),
+  nights: await db.roomNight.count(),
+  declarations: await db.portalDeclaration.count(),
+});
+beforeAll(async () => {
+  sequences = await db.codeSequence.findMany();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(time("2043-01-02"));
+  const module = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(PrismaService)
+    .useValue(db)
+    .compile();
+  app = configureApp(module.createNestApplication());
+  await app.init();
+  cookie = `tpn_session=${(await app.get(AuthService).login({ username: "admin", password: seedPassword() })).token}`;
+  staffCookie = `tpn_session=${(await app.get(AuthService).login({ username: "hoa", password: seedPassword() })).token}`;
+  user = (await db.user.findUniqueOrThrow({ where: { username: "admin" } })).id;
+  classId = (
+    await db.roomClass.create({
+      data: { code: "BE16-FAKE", name: "Fake KBTT class", rackRateVnd: 320000 },
+    })
+  ).id;
+  for (const number of roomNumbers)
+    await db.room.create({ data: { number, floor: 1, roomClassId: classId } });
+  const method = await db.paymentMethod.findUniqueOrThrow({
+    where: { code: "CASH" },
+  });
+  const price = await db.priceType.findUniqueOrThrow({ where: { code: "CB" } });
+  const reservation = await db.reservation.create({
+    data: {
+      code: `BE16-manual-${randomUUID()}`,
+      currencyCode: "VND",
+      paymentMethodId: method.id,
+    },
+  });
+  manualId = reservation.id;
+  const room = await db.room.findUniqueOrThrow({
+    where: { number: roomNumbers[2] },
+  });
+  await db.reservationRoom.create({
+    data: {
+      reservationId: manualId,
+      roomClassId: classId,
+      roomId: room.id,
+      priceTypeId: price.id,
+      arrivalAt: new Date(time("2043-01-01")),
+      departureAt: new Date(time("2043-01-04")),
+      status: "IN_HOUSE",
+      checkedInAt: new Date(time("2043-01-01")),
+      reservationGuestReservationRoomIdRecords: {
+        create: {
+          isRepresentative: true,
+          guest: {
+            create: {
+              fullName: "Fake Manual Guest",
+              dob: new Date("1991-02-03"),
+              idNumber: "TEST-BE16-v5",
+              phone: "KEEP-MANUAL",
+            },
+          },
+        },
+      },
+    },
+  });
+});
+afterAll(async () => {
+  await app?.close();
+  vi.useRealTimers();
+  const reservations = await db.reservation.findMany({
+    where: {
+      OR: [{ legacyCode: { startsWith: "KBTT:B16-" } }, { id: manualId }],
+    },
+    select: { id: true },
+  });
+  const ids = reservations.map((r) => r.id);
+  const stays = await db.reservationRoom.findMany({
+    where: { reservationId: { in: ids } },
+    select: { id: true },
+  });
+  const stayIds = stays.map((r) => r.id);
+  await db.portalDeclaration.deleteMany({
+    where: {
+      portalId: {
+        in: [...vn, ...foreign].map((r) => r.id).concat(["overlap", "invalid"]),
+      },
+    },
+  });
+  await db.portalSyncRun.deleteMany({ where: { startedBy: user } });
+  await db.residenceDeclaration.deleteMany({
+    where: { reservationGuest: { reservationRoomId: { in: stayIds } } },
+  });
+  await db.reservationGuest.deleteMany({
+    where: { reservationRoomId: { in: stayIds } },
+  });
+  // Safe only inside the ephemeral t_<pid> schema; financial DELETE guards stay enabled.
+  expect(new URL(process.env.TEST_DATABASE_URL!).pathname).toBe("/tpn_test");
+  expect(
+    new URL(process.env.TEST_DATABASE_URL!).searchParams.get("schema"),
+  ).toMatch(/^t_\d+_[a-f0-9]+$/);
+  await db.$executeRaw`TRUNCATE invoice CASCADE`;
+  await db.roomNight.deleteMany({
+    where: { reservationRoomId: { in: stayIds } },
+  });
+  await db.reservationRoom.deleteMany({ where: { id: { in: stayIds } } });
+  await db.reservation.deleteMany({ where: { id: { in: ids } } });
+  await db.guest.deleteMany({
+    where: {
+      OR: [
+        { legacyCode: { startsWith: "KBTT:" } },
+        { idNumber: "TEST-BE16-v5" },
+      ],
+    },
+  });
+  await db.room.deleteMany({ where: { number: { in: roomNumbers } } });
+  if (classId) await db.roomClass.delete({ where: { id: classId } });
+  for (const sequence of sequences)
+    await db.codeSequence.update({
+      where: { id: sequence.id },
+      data: { nextValue: sequence.nextValue },
+    });
+  await db.$disconnect();
+});
+describe("BE-16 portal sync HTTP + test database (fake fixtures only)", () => {
+  it("requires auth on all endpoints, validates contract bodies and allows front-desk staff", async () => {
+    for (const [method, path] of [
+      ["get", "status"],
+      ["get", "declarations"],
+      ["post", "runs"],
+      ["post", `runs/${randomUUID()}/batches`],
+      ["post", `runs/${randomUUID()}/finish`],
+    ] as const)
+      await request(app.getHttpServer())
+        [method](`${base}/${path}`)
+        .send({})
+        .expect(401);
+    await post("runs", { trigger: "BAD" }).expect(400);
+    const started = PortalSyncRun.parse(
+      (await post("runs", { trigger: "MANUAL" }, staffCookie).expect(201)).body,
+    );
+    await post(
+      `runs/${started.id}/finish`,
+      { status: "SUCCESS" },
+      staffCookie,
+    ).expect(200);
+    await db.portalSyncRun.delete({ where: { id: started.id } });
+    const status = PortalSyncStatus.parse(
+      (await get("status").expect(200)).body,
+    );
+    expect(status).toMatchObject({
+      lastRun: null,
+      lastSuccessAt: null,
+      fetchFrom: "2025-01-01",
+      intervalMinutes: 60,
+      counts: { VN: 0, FOREIGN: 0 },
+    });
+    run = PortalSyncRun.parse(
+      (await post("runs", { trigger: "AUTO" }).expect(201)).body,
+    ).id;
+    await post(`runs/${run}/batches`, {
+      kind: "VN",
+      rows: [{ id: "bad" }],
+    }).expect(400);
+    await post(`runs/not-a-uuid/batches`, { kind: "VN", rows: [] }).expect(400);
+    await get("declarations", { extra: "bad" }).expect(400);
+    await get("declarations", { from: "2043-02-30" }).expect(400);
+    await get("declarations", { from: "2043-03-01", to: "2043-02-01" }).expect(
+      400,
+    );
+  });
+  it("ingests ten VN/foreign rows, groups across batches, dedupes manual stay and strips images", async () => {
+    const first = PortalSyncBatchResponse.parse(
+      (await post(`runs/${run}/batches`, { kind: "VN", rows: vn }).expect(200))
+        .body,
+    );
+    expect(first).toEqual({
+      received: 7,
+      created: 6,
+      updated: 0,
+      staysCreated: 3,
+      skipped: [{ portalId: "v6", reason: "UNKNOWN_ROOM" }],
+    });
+    const second = PortalSyncBatchResponse.parse(
+      (
+        await post(`runs/${run}/batches`, {
+          kind: "FOREIGN",
+          rows: foreign,
+        }).expect(200)
+      ).body,
+    );
+    expect(second).toMatchObject({ created: 3, staysCreated: 1, skipped: [] });
+    const stored = await db.portalDeclaration.findMany();
+    expect(stored).toHaveLength(9);
+    expect(JSON.stringify(stored)).not.toContain("never-store");
+    expect(
+      await db.reservation.count({
+        where: { legacyCode: { startsWith: "KBTT:B16-" } },
+      }),
+    ).toBe(4);
+    const manual = await db.portalDeclaration.findUniqueOrThrow({
+      where: { kind_portalId: { kind: "VN", portalId: "v5" } },
+      include: { reservationGuest: { include: { reservationRoom: true } } },
+    });
+    expect(manual.reservationGuest!.reservationRoom.reservationId).toBe(
+      manualId,
+    );
+    expect(await db.invoice.count({ where: { reservationId: manualId } })).toBe(
+      0,
+    );
+    expect(
+      (await db.guest.findUniqueOrThrow({ where: { id: manual.guestId! } }))
+        .phone,
+    ).toBe("KEEP-MANUAL");
+    expect(
+      await db.residenceDeclaration.count({
+        where: {
+          status: "DECLARED",
+          reservationGuest: { reservationRoom: { roomClassId: classId } },
+        },
+      }),
+    ).toBe(9);
+    const rep = await db.reservationGuest.findFirstOrThrow({
+      where: {
+        reservationRoom: { legacyCode: "KBTT:B16-1:2043-01-01" },
+        isRepresentative: true,
+      },
+      include: { guest: true },
+    });
+    expect(rep.guest.legacyCode).toBe("KBTT:FOREIGN:f1");
+    const payment = await db.invoicePayment.findFirstOrThrow({
+      where: {
+        invoice: { reservation: { legacyCode: "KBTT:B16-1:2043-01-01" } },
+      },
+      include: { invoice: true },
+    });
+    const payments = await db.invoicePayment.findMany({
+      where: {
+        invoice: { reservation: { legacyCode: { startsWith: "KBTT:B16-" } } },
+      },
+      orderBy: { amountVnd: "asc" },
+    });
+    expect(payments.map((p) => p.amountVnd)).toEqual([
+      320000n,
+      640000n,
+      960000n,
+    ]);
+    expect(payment.note).toBe("KBTT");
+    expect(payment.currencyCode).toBe("VND");
+    expect(
+      (
+        await db.paymentMethod.findUniqueOrThrow({
+          where: { id: payment.paymentMethodId },
+        })
+      ).code,
+    ).toBe("CASH");
+    expect(payment.amountVnd).toBe(960000n); // 320,000 VND x 3 nights, hand computed.
+    expect(payment.invoice.paidAt.toISOString()).toBe(
+      "2043-01-04T03:00:00.000Z",
+    );
+    const folio = await request(app.getHttpServer())
+      .get(`/api/v1/reservations/${payment.invoice.reservationId}/folio`)
+      .set("Cookie", cookie)
+      .expect(200);
+    expect(folio.body).toMatchObject({
+      totalVnd: 960000,
+      paidVnd: 960000,
+      remainingVnd: 0,
+    });
+  });
+  it("replaying the full fixture creates no records and reports no declaration updates", async () => {
+    const before = await counts();
+    for (const [kind, rows] of [
+      ["VN", vn],
+      ["FOREIGN", foreign],
+    ] as const) {
+      const result = PortalSyncBatchResponse.parse(
+        (await post(`runs/${run}/batches`, { kind, rows }).expect(200)).body,
+      );
+      expect(result).toMatchObject({ created: 0, updated: 0, staysCreated: 0 });
+    }
+    expect(await counts()).toEqual(before);
+  });
+  it("shows KBTT in board/stay endpoints and cashier report", async () => {
+    const board = await request(app.getHttpServer())
+      .get("/api/v1/frontdesk/board")
+      .query({ from: "2043-01-01", days: 14 })
+      .set("Cookie", cookie)
+      .expect(200);
+    const stay = await db.reservationRoom.findUniqueOrThrow({
+      where: { legacyCode: "KBTT:B16-2:2043-01-01" },
+    });
+    expect(
+      BoardResponse.parse(board.body).segments.some(
+        (s) => s.reservationRoomId === stay.id,
+      ),
+    ).toBe(true);
+    const list = await request(app.getHttpServer())
+      .get("/api/v1/stays")
+      .query({ mode: "in-house", date: "2043-01-02", roomId: stay.roomId })
+      .set("Cookie", cookie)
+      .expect(200);
+    expect(
+      StayListResponse.parse(list.body).items.some(
+        (s) => s.reservationRoomId === stay.id,
+      ),
+    ).toBe(true);
+    const report = await request(app.getHttpServer())
+      .get("/api/v1/reports/cashier")
+      .query({ date: "2043-01-04" })
+      .set("Cookie", cookie)
+      .expect(200);
+    expect(report.body.totals.paymentsVnd).toBe(960000);
+  });
+  it("filters/paginates declarations with reservation codes, sorted by arrival", async () => {
+    const all = PortalDeclarationPage.parse(
+      (
+        await get("declarations", {
+          from: "2043-01-01",
+          to: "2043-01-01",
+          pageSize: 2,
+        }).expect(200)
+      ).body,
+    );
+    expect(all.total).toBe(9);
+    expect(all.items).toHaveLength(2);
+    expect(all.items.every((r) => r.reservationCode)).toBe(true);
+    expect(
+      (
+        await get("declarations", {
+          kind: "FOREIGN",
+          room: "B16-1",
+          q: "TEST-PASSPORT",
+          stayStatus: "CHECKED_OUT",
+        }).expect(200)
+      ).body.total,
+    ).toBe(1);
+    expect(
+      (await get("declarations", { from: "2043-01-02" }).expect(200)).body
+        .total,
+    ).toBe(0);
+  });
+  it("updates departure/payment without duplication, shortens stay, ignores older payloads", async () => {
+    const before = await db.invoicePayment.count();
+    const changed = foreign.map((r) => ({
+      ...r,
+      ...(r.id === "f1"
+        ? { ngayDiCslt: time("2043-01-06"), lastUpdate: time("2043-01-03") }
+        : {}),
+    }));
+    await post(`runs/${run}/batches`, {
+      kind: "FOREIGN",
+      rows: changed,
+    }).expect(200);
+    const payment = () =>
+      db.invoicePayment.findFirstOrThrow({
+        where: {
+          invoice: { reservation: { legacyCode: "KBTT:B16-1:2043-01-01" } },
+        },
+      });
+    expect((await payment()).amountVnd).toBe(1600000n);
+    expect(await db.invoicePayment.count()).toBe(before);
+    await post(`runs/${run}/batches`, {
+      kind: "FOREIGN",
+      rows: foreign,
+    }).expect(200);
+    expect((await payment()).amountVnd).toBe(1600000n);
+    changed[0]!.ngayDiCslt = time("2043-01-03");
+    changed[0]!.lastUpdate = time("2043-01-04");
+    await post(`runs/${run}/batches`, {
+      kind: "FOREIGN",
+      rows: changed,
+    }).expect(200);
+    expect((await payment()).amountVnd).toBe(960000n); // Other members still leave Jan 4.
+    expect(await db.invoicePayment.count()).toBe(before);
+  });
+  it("rolls back a conflicting group including declarations, guests and counters", async () => {
+    const before = await counts();
+    const statusBefore = (await get("status").expect(200)).body.lastRun;
+    await post(`runs/${run}/batches`, {
+      kind: "VN",
+      rows: [{ ...row("overlap", "B16-2"), ngayDenCslt: time("2043-01-02") }],
+    }).expect(409);
+    expect(await counts()).toEqual(before);
+    expect((await get("status").expect(200)).body.lastRun).toEqual(
+      statusBefore,
+    );
+    const invalid = await post(`runs/${run}/batches`, {
+      kind: "VN",
+      rows: [{ ...row("invalid", "B16-2"), ngayDenCslt: "bad-date" }],
+    }).expect(200);
+    expect(invalid.body.skipped).toEqual([
+      { portalId: "invalid", reason: "INVALID_DATE" },
+    ]);
+  });
+  it("finishes with accurate counters, fetchFrom minus three days, and rejects finished batches", async () => {
+    const finished = PortalSyncRun.parse(
+      (await post(`runs/${run}/finish`, { status: "SUCCESS" }).expect(200))
+        .body,
+    );
+    expect(finished).toMatchObject({
+      status: "SUCCESS",
+      created: 9,
+      staysCreated: 4,
+      skipped: 3,
+      received: 30,
+    });
+    const status = PortalSyncStatus.parse(
+      (await get("status").expect(200)).body,
+    );
+    expect(status).toMatchObject({
+      fetchFrom: "2042-12-30",
+      intervalMinutes: 60,
+      counts: { VN: 6, FOREIGN: 3 },
+    });
+    await post(`runs/${run}/batches`, { kind: "VN", rows: [] }).expect(409);
+    await post(`runs/${run}/finish`, { status: "FAILED" }).expect(409);
+  });
+  it("serializes concurrent replay requests without creating records", async () => {
+    const next = PortalSyncRun.parse(
+      (await post("runs", { trigger: "MANUAL" }).expect(201)).body,
+    );
+    const before = await counts();
+    const responses = await Promise.all(
+      [1, 2].map(() =>
+        post(`runs/${next.id}/batches`, { kind: "VN", rows: vn }),
+      ),
+    );
+    for (const response of responses) {
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ created: 0, staysCreated: 0 });
+    }
+    expect(await counts()).toEqual(before);
+    await post(`runs/${next.id}/finish`, { status: "SUCCESS" }).expect(200);
+  });
+  it("reopens a mixed group and restores the same payment on a later departure", async () => {
+    const next = PortalSyncRun.parse(
+      (await post("runs", { trigger: "MANUAL" }).expect(201)).body,
+    );
+    const reservation = await db.reservation.findUniqueOrThrow({
+      where: { legacyCode: "KBTT:B16-1:2043-01-01" },
+    });
+    const original = await db.invoice.findFirstOrThrow({
+      where: { reservationId: reservation.id },
+    });
+    const paymentCount = await db.invoicePayment.count();
+    const changed = {
+      ...foreign[0]!,
+      ngayDiCslt: null,
+      lastUpdate: time("2043-01-05"),
+    };
+    await post(`runs/${next.id}/batches`, {
+      kind: "FOREIGN",
+      rows: [changed],
+    }).expect(200);
+    expect(
+      (
+        await db.reservationRoom.findUniqueOrThrow({
+          where: { legacyCode: "KBTT:B16-1:2043-01-01" },
+        })
+      ).status,
+    ).toBe("IN_HOUSE");
+    expect(
+      (await db.invoice.findUniqueOrThrow({ where: { id: original.id } }))
+        .status,
+    ).toBe("CANCELLED");
+    const closed = {
+      ...changed,
+      ngayDiCslt: time("2043-01-02"),
+      lastUpdate: time("2043-01-06"),
+    };
+    await post(`runs/${next.id}/batches`, {
+      kind: "FOREIGN",
+      rows: [closed],
+    }).expect(200);
+    expect(
+      (await db.invoice.findUniqueOrThrow({ where: { id: original.id } }))
+        .status,
+    ).toBe("PAID");
+    expect(await db.invoicePayment.count()).toBe(paymentCount);
+    const stay = await db.reservationRoom.findUniqueOrThrow({
+      where: { legacyCode: "KBTT:B16-1:2043-01-01" },
+    });
+    expect(
+      await db.roomNight.count({ where: { reservationRoomId: stay.id } }),
+    ).toBe(3);
+    const folio = await request(app.getHttpServer())
+      .get(`/api/v1/reservations/${reservation.id}/folio`)
+      .set("Cookie", cookie)
+      .expect(200);
+    expect(folio.body).toMatchObject({
+      totalVnd: 960000,
+      paidVnd: 960000,
+      remainingVnd: 0,
+    });
+    await post(`runs/${next.id}/finish`, { status: "SUCCESS" }).expect(200);
+  });
+  it("accepts >100KB batches up to 1000 rows, and rejects 1001 rows", async () => {
+    const next = PortalSyncRun.parse(
+      (await post("runs", { trigger: "MANUAL" }).expect(201)).body,
+    );
+    const rows = Array.from({ length: 1000 }, (_, i) => ({
+      ...row(`bulk-${i}`, "UNKNOWN"),
+      ghiChu: "x".repeat(150),
+    }));
+    const batch = await post(`runs/${next.id}/batches`, {
+      kind: "VN",
+      rows,
+    }).expect(200);
+    expect(batch.body).toMatchObject({
+      received: 1000,
+      created: 0,
+      staysCreated: 0,
+    });
+    expect(batch.body.skipped).toHaveLength(1000);
+    await post(`runs/${next.id}/batches`, {
+      kind: "VN",
+      rows: [...rows, rows[0]],
+    }).expect(400);
+    await post(`runs/${next.id}/finish`, { status: "SUCCESS" }).expect(200);
+  });
+  it("expires abandoned runs after thirty minutes on next start", async () => {
+    const stale = await db.portalSyncRun.create({
+      data: {
+        trigger: "AUTO",
+        startedBy: user,
+        startedAt: new Date(Date.now() - 31 * 60_000),
+      },
+    });
+    const fresh = await db.portalSyncRun.create({
+      data: {
+        trigger: "AUTO",
+        startedBy: user,
+        startedAt: new Date(Date.now() - 29 * 60_000),
+      },
+    });
+    await post("runs", { trigger: "MANUAL" }).expect(201);
+    expect(
+      await db.portalSyncRun.findUniqueOrThrow({ where: { id: stale.id } }),
+    ).toMatchObject({ status: "FAILED", error: "SYNC_TIMEOUT" });
+    expect(
+      (await db.portalSyncRun.findUniqueOrThrow({ where: { id: fresh.id } }))
+        .status,
+    ).toBe("RUNNING");
+  });
+});

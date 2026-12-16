@@ -121,6 +121,125 @@ export class FinanceService {
     @Inject(PrismaService) private readonly db: PrismaService,
     @Inject(CodeSequenceService) private readonly codes: CodeSequenceService,
   ) {}
+  /** Retain immutable financial lines, but retire obsolete, derived pricing snapshots. */
+  async retirePortalNights(tx: Tx, stayId: string, dates: Date[]) {
+    const obsolete = await tx.roomNight.findMany({
+      where: { reservationRoomId: stayId, stayDate: { notIn: dates } },
+      select: { id: true },
+    });
+    const ids = obsolete.map((n) => n.id);
+    if (!ids.length) return;
+    if (
+      await tx.invoiceLine.count({
+        where: {
+          roomNightId: { in: ids },
+          OR: [
+            { legacyCode: null },
+            { NOT: { legacyCode: { startsWith: "KBTT:" } } },
+          ],
+        },
+      })
+    )
+      throw new ConflictException("Night has a manual financial allocation");
+    await tx.invoiceLine.updateMany({
+      where: { roomNightId: { in: ids } },
+      data: { amountVnd: 0, roomNightId: null },
+    });
+    await tx.roomNight.deleteMany({ where: { id: { in: ids } } });
+  }
+  /** Portal-owned settlement, inside the stay transaction. Uses the normal folio/payment model. */
+  async settlePortal(
+    tx: Tx,
+    stay: { id: string; reservationId: string },
+    paidAt: Date | null,
+    user: string,
+    method: string,
+  ) {
+    await lockParents(tx, [stay.reservationId]);
+    const legacyCode = `KBTT:${stay.id}`;
+    const existing = await tx.invoice.findUnique({ where: { legacyCode } });
+    if (!paidAt) {
+      if (existing?.status === "PAID")
+        await tx.invoice.update({
+          where: { id: existing.id },
+          data: {
+            status: "CANCELLED",
+            cancelledAt: new Date(),
+            cancelledBy: user,
+            cancelReason: "KBTT departure removed",
+          },
+        });
+      return;
+    }
+    await this.method(tx, method);
+    const nights = await tx.roomNight.findMany({
+      where: { reservationRoomId: stay.id },
+      orderBy: { stayDate: "asc" },
+    });
+    const amount = sum(nights.map((n) => n.priceVnd));
+    const invoice = existing
+      ? await tx.invoice.update({
+          where: { id: existing.id },
+          data: {
+            status: "PAID",
+            paidAt,
+            cancelledAt: null,
+            cancelledBy: null,
+            cancelReason: null,
+          },
+        })
+      : await tx.invoice.create({
+          data: {
+            legacyCode,
+            code: await this.codes.next("P", tx),
+            reservationId: stay.reservationId,
+            cashierId: user,
+            createdBy: user,
+            paidAt,
+          },
+        });
+    for (const night of nights) {
+      const key = `KBTT:${night.id}`;
+      await tx.invoiceLine.upsert({
+        where: { legacyCode: key },
+        create: {
+          legacyCode: key,
+          invoiceId: invoice.id,
+          reservationRoomId: stay.id,
+          roomNightId: night.id,
+          description: "KBTT",
+          amountVnd: night.priceVnd,
+          createdBy: user,
+        },
+        update: { amountVnd: night.priceVnd },
+      });
+    }
+    const payment = {
+      amount,
+      amountVnd: moneyVnd({
+        currencyCode: "VND",
+        amount,
+        amountUsd: "0.00",
+        exchangeRate: 1n,
+      }),
+    };
+    await tx.invoicePayment.upsert({
+      where: { legacyCode },
+      create: {
+        legacyCode,
+        note: "KBTT",
+        invoiceId: invoice.id,
+        paymentMethodId: method,
+        currencyCode: "VND",
+        createdBy: user,
+        ...payment,
+      },
+      update: payment,
+    });
+    const folio = await balance(tx, stay.reservationId);
+    if (folio.remainingVnd !== 0)
+      throw new ConflictException("KBTT folio is not settled");
+  }
   folio(id: string, rid?: string) {
     return this.db.$transaction((tx) => balance(tx, id, rid), {
       isolationLevel: "RepeatableRead",

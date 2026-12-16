@@ -1,3 +1,5 @@
+import { PortalSyncController } from "./portal-sync/portal-sync.controller";
+import { PortalSyncService } from "./portal-sync/portal-sync.service";
 import { ReportsController } from "./reports/reports.controller";
 import { ResidenceController } from "./residence/residence.controller";
 import { ResidenceService } from "./residence/residence.service";
@@ -82,6 +84,7 @@ export class HealthController {
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
   ],
   controllers: [
+    PortalSyncController,
     ResidenceController,
     ReportsController,
     AuthController,
@@ -96,6 +99,7 @@ export class HealthController {
     PrintController,
   ],
   providers: [
+    PortalSyncService,
     ResidenceService,
     ReportsService,
     AuthService,
