@@ -1,8 +1,8 @@
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
 import { Test } from "@nestjs/testing";
-import type { INestApplication } from "@nestjs/common";
-import { PrismaClient } from "@prisma/client";
+import { type INestApplication } from "@nestjs/common";
+import { Prisma, PrismaClient } from "@prisma/client";
 import {
   PortalSyncRun,
   PortalSyncBatchResponse,
@@ -13,6 +13,7 @@ import {
 } from "@tpn/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { FinanceService } from "../src/finance/finance.service";
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/prisma.module";
 import { AuthService } from "../src/auth/auth.service";
@@ -181,11 +182,7 @@ afterAll(async () => {
   });
   const stayIds = stays.map((r) => r.id);
   await db.portalDeclaration.deleteMany({
-    where: {
-      portalId: {
-        in: [...vn, ...foreign].map((r) => r.id).concat(["overlap", "invalid"]),
-      },
-    },
+    where: { roomNumber: { in: roomNumbers } },
   });
   await db.portalSyncRun.deleteMany({ where: { startedBy: user } });
   await db.residenceDeclaration.deleteMany({
@@ -474,23 +471,24 @@ describe("BE-16 portal sync HTTP + test database (fake fixtures only)", () => {
     expect((await payment()).amountVnd).toBe(960000n); // Other members still leave Jan 4.
     expect(await db.invoicePayment.count()).toBe(before);
   });
-  it("rolls back a conflicting group including declarations, guests and counters", async () => {
+  it("reports a changed-room group without failing the request", async () => {
     const before = await counts();
     const statusBefore = (await get("status").expect(200)).body.lastRun;
     await post(`runs/${run}/batches`, {
       kind: "VN",
-      rows: [{ ...row("overlap", "B16-2"), ngayDenCslt: time("2043-01-02") }],
-    }).expect(409);
+      rows: [{ ...vn[2]!, soPhong: "B16-5" }],
+    }).expect(200);
     expect(await counts()).toEqual(before);
-    expect((await get("status").expect(200)).body.lastRun).toEqual(
-      statusBefore,
-    );
+    expect((await get("status").expect(200)).body.lastRun).toMatchObject({
+      received: statusBefore.received + 1,
+      skipped: statusBefore.skipped + 1,
+    });
     const invalid = await post(`runs/${run}/batches`, {
       kind: "VN",
       rows: [{ ...row("invalid", "B16-2"), ngayDenCslt: "bad-date" }],
     }).expect(200);
     expect(invalid.body.skipped).toEqual([
-      { portalId: "invalid", reason: "INVALID_DATE" },
+      { portalId: "invalid", reason: "INVALID_DATES" },
     ]);
   });
   it("finishes with accurate counters, fetchFrom minus three days, and rejects finished batches", async () => {
@@ -502,8 +500,8 @@ describe("BE-16 portal sync HTTP + test database (fake fixtures only)", () => {
       status: "SUCCESS",
       created: 9,
       staysCreated: 4,
-      skipped: 3,
-      received: 30,
+      skipped: 4,
+      received: 31,
     });
     const status = PortalSyncStatus.parse(
       (await get("status").expect(200)).body,
@@ -595,6 +593,25 @@ describe("BE-16 portal sync HTTP + test database (fake fixtures only)", () => {
     });
     await post(`runs/${next.id}/finish`, { status: "SUCCESS" }).expect(200);
   });
+  it("does not reattach stale declarations when an older payload names another room", async () => {
+    const next = (await post("runs", { trigger: "MANUAL" }).expect(201)).body
+      .id;
+    const before = await db.portalDeclaration.findUniqueOrThrow({
+      where: { kind_portalId: { kind: "FOREIGN", portalId: "f1" } },
+    });
+    const snapshot = await counts();
+    await post(`runs/${next}/batches`, {
+      kind: "FOREIGN",
+      rows: [{ ...foreign[0]!, soPhong: "B16-2" }, foreign[1]!],
+    }).expect(200);
+    const after = await db.portalDeclaration.findUniqueOrThrow({
+      where: { id: before.id },
+    });
+    expect(after.reservationGuestId).toBe(before.reservationGuestId);
+    expect(after.roomNumber).toBe("B16-1");
+    expect(await counts()).toEqual(snapshot);
+    await post(`runs/${next}/finish`, { status: "SUCCESS" }).expect(200);
+  });
   it("accepts >100KB batches up to 1000 rows, and rejects 1001 rows", async () => {
     const next = PortalSyncRun.parse(
       (await post("runs", { trigger: "MANUAL" }).expect(201)).body,
@@ -618,6 +635,318 @@ describe("BE-16 portal sync HTTP + test database (fake fixtures only)", () => {
       rows: [...rows, rows[0]],
     }).expect(400);
     await post(`runs/${next.id}/finish`, { status: "SUCCESS" }).expect(200);
+  });
+  it("unions unsorted companions arriving two days apart and charges the entire stay once", async () => {
+    const next = (await post("runs", { trigger: "MANUAL" }).expect(201)).body
+      .id;
+    const early = {
+      ...row("union-early", "B16-4", "2043-02-04"),
+      ngayDenCslt: time("2043-02-01"),
+    };
+    const late = {
+      ...row("union-late", "B16-4", "2043-02-06"),
+      ngayDenCslt: time("2043-02-03"),
+    };
+    const batch = (
+      await post(`runs/${next}/batches`, {
+        kind: "VN",
+        rows: [late, early],
+      }).expect(200)
+    ).body;
+    expect(batch).toMatchObject({ created: 2, staysCreated: 1, skipped: [] });
+    const stay = await db.reservationRoom.findUniqueOrThrow({
+      where: { legacyCode: "KBTT:B16-4:2043-02-01" },
+    });
+    expect(
+      await db.reservationGuest.count({
+        where: { reservationRoomId: stay.id },
+      }),
+    ).toBe(2);
+    expect(stay.departureAt.toISOString()).toBe(
+      new Date(time("2043-02-06")).toISOString(),
+    );
+    const payment = await db.invoicePayment.findFirstOrThrow({
+      where: { invoice: { reservationId: stay.reservationId } },
+    });
+    expect(payment.amountVnd).toBe(1600000n); // Feb 1 -> Feb 6: 5 x 320,000.
+    const before = await counts();
+    expect(
+      (
+        await post(`runs/${next}/batches`, {
+          kind: "VN",
+          rows: [early, late],
+        }).expect(200)
+      ).body,
+    ).toMatchObject({ created: 0, staysCreated: 0, skipped: [] });
+    expect(await counts()).toEqual(before);
+    const extra = {
+      ...row("union-extra", "B16-4", "2043-02-08"),
+      ngayDenCslt: time("2043-02-05"),
+    };
+    expect(
+      (
+        await post(`runs/${next}/batches`, {
+          kind: "VN",
+          rows: [extra],
+        }).expect(200)
+      ).body,
+    ).toMatchObject({ created: 1, staysCreated: 0, skipped: [] });
+    expect(
+      (await db.invoicePayment.findUniqueOrThrow({ where: { id: payment.id } }))
+        .amountVnd,
+    ).toBe(2240000n);
+    expect(
+      await db.invoicePayment.count({
+        where: { invoice: { reservationId: stay.reservationId } },
+      }),
+    ).toBe(1);
+    await post(`runs/${next}/finish`, { status: "SUCCESS" }).expect(200);
+  });
+  it("extends arrival backwards across month batches and reuses the payment", async () => {
+    const next = (await post("runs", { trigger: "MANUAL" }).expect(201)).body
+      .id;
+    const late = {
+      ...row("month-late", "B16-5", "2043-03-04"),
+      ngayDenCslt: time("2043-03-01"),
+    };
+    const early = {
+      ...row("month-early", "B16-5", "2043-03-02"),
+      ngayDenCslt: time("2043-02-27"),
+    };
+    await post(`runs/${next}/batches`, { kind: "VN", rows: [late] }).expect(
+      200,
+    );
+    const stay = await db.reservationRoom.findUniqueOrThrow({
+      where: { legacyCode: "KBTT:B16-5:2043-03-01" },
+    });
+    const payment = await db.invoicePayment.findFirstOrThrow({
+      where: { invoice: { reservationId: stay.reservationId } },
+    });
+    expect(
+      (
+        await post(`runs/${next}/batches`, {
+          kind: "VN",
+          rows: [early],
+        }).expect(200)
+      ).body,
+    ).toMatchObject({ staysCreated: 0, skipped: [] });
+    const changed = await db.reservationRoom.findUniqueOrThrow({
+      where: { id: stay.id },
+    });
+    expect(changed.arrivalAt.toISOString()).toBe(
+      new Date(time("2043-02-27")).toISOString(),
+    );
+    expect(
+      await db.reservationGuest.count({
+        where: { reservationRoomId: stay.id },
+      }),
+    ).toBe(2);
+    expect(
+      (await db.invoicePayment.findUniqueOrThrow({ where: { id: payment.id } }))
+        .amountVnd,
+    ).toBe(1600000n);
+    const before = await counts();
+    await post(`runs/${next}/batches`, {
+      kind: "VN",
+      rows: [late, early],
+    }).expect(200);
+    expect(await counts()).toEqual(before);
+    await post(`runs/${next}/finish`, { status: "SUCCESS" }).expect(200);
+  });
+  it("attaches unrelated guests to any overlapping manual stay without a KBTT payment", async () => {
+    const next = (await post("runs", { trigger: "MANUAL" }).expect(201)).body
+      .id;
+    const manual = await db.reservationRoom.findFirstOrThrow({
+      where: { reservationId: manualId },
+    });
+    const before = await counts();
+    const declaration = {
+      ...row("manual-unrelated", "B16-3", "2043-01-07"),
+      ngayDenCslt: time("2043-01-03"),
+      hoTen: "Fake Unrelated Companion",
+      soGiayTo: "TEST-UNRELATED",
+    };
+    expect(
+      (
+        await post(`runs/${next}/batches`, {
+          kind: "VN",
+          rows: [declaration],
+        }).expect(200)
+      ).body,
+    ).toMatchObject({ created: 1, staysCreated: 0, skipped: [] });
+    const stored = await db.portalDeclaration.findUniqueOrThrow({
+      where: { kind_portalId: { kind: "VN", portalId: declaration.id } },
+      include: { reservationGuest: true },
+    });
+    expect(stored.reservationGuest!.reservationRoomId).toBe(manual.id);
+    expect(await db.invoice.count({ where: { reservationId: manualId } })).toBe(
+      0,
+    );
+    const after = await counts();
+    expect(after.reservations).toBe(before.reservations);
+    expect(after.payments).toBe(before.payments);
+    expect(
+      (await db.reservationRoom.findUniqueOrThrow({ where: { id: manual.id } }))
+        .departureAt,
+    ).toEqual(manual.departureAt);
+    await post(`runs/${next}/finish`, { status: "SUCCESS" }).expect(200);
+  });
+  it("attaches a bridge to the earliest KBTT stay and repeatedly reports MERGE_REQUIRED without altering finance", async () => {
+    const next = (await post("runs", { trigger: "MANUAL" }).expect(201)).body
+      .id;
+    const first = {
+      ...row("bridge-first", "B16-4", "2043-04-03"),
+      ngayDenCslt: time("2043-04-01"),
+    };
+    const second = {
+      ...row("bridge-second", "B16-4", "2043-04-07"),
+      ngayDenCslt: time("2043-04-05"),
+    };
+    await post(`runs/${next}/batches`, {
+      kind: "VN",
+      rows: [second, first],
+    }).expect(200);
+    const earliest = await db.reservationRoom.findUniqueOrThrow({
+      where: { legacyCode: "KBTT:B16-4:2043-04-01" },
+    });
+    const originalPayments = await db.invoicePayment.findMany({
+      where: {
+        invoice: {
+          reservation: { legacyCode: { startsWith: "KBTT:B16-4:2043-04" } },
+        },
+      },
+      orderBy: { id: "asc" },
+    });
+    const bridge = {
+      ...row("bridge-link", "B16-4", "2043-04-06"),
+      ngayDenCslt: time("2043-04-02"),
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const batch = (
+        await post(`runs/${next}/batches`, {
+          kind: "VN",
+          rows: [bridge],
+        }).expect(200)
+      ).body;
+      expect(batch).toMatchObject({
+        created: attempt === 0 ? 1 : 0,
+        staysCreated: 0,
+        skipped: [{ portalId: bridge.id, reason: "MERGE_REQUIRED" }],
+      });
+      const stored = await db.portalDeclaration.findUniqueOrThrow({
+        where: { kind_portalId: { kind: "VN", portalId: bridge.id } },
+        include: { reservationGuest: true },
+      });
+      expect(stored.reservationGuest!.reservationRoomId).toBe(earliest.id);
+      expect(
+        (
+          await db.reservationRoom.findUniqueOrThrow({
+            where: { id: earliest.id },
+          })
+        ).departureAt,
+      ).toEqual(earliest.departureAt);
+      expect(
+        await db.invoicePayment.findMany({
+          where: { id: { in: originalPayments.map((p) => p.id) } },
+          orderBy: { id: "asc" },
+        }),
+      ).toEqual(originalPayments);
+    }
+    const finished = (
+      await post(`runs/${next}/finish`, { status: "SUCCESS" }).expect(200)
+    ).body;
+    expect(finished).toMatchObject({
+      received: 4,
+      created: 3,
+      staysCreated: 2,
+      skipped: 2,
+    });
+  });
+  it("rolls back only the failing group, reports ROOM_OVERLAP, and commits the next group", async () => {
+    const next = (await post("runs", { trigger: "MANUAL" }).expect(201)).body
+      .id;
+    const bad = {
+      ...row("failure-bad", "B16-4", "2043-05-03"),
+      ngayDenCslt: time("2043-05-01"),
+    };
+    const good = {
+      ...row("failure-good", "B16-5", "2043-05-04"),
+      ngayDenCslt: time("2043-05-02"),
+    };
+    const spy = vi
+      .spyOn(app.get(FinanceService), "settlePortal")
+      .mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError("Fake room constraint", {
+          code: "P2010",
+          clientVersion: "test",
+          meta: { code: "23P01" },
+        }),
+      );
+    try {
+      const batch = (
+        await post(`runs/${next}/batches`, {
+          kind: "VN",
+          rows: [good, bad],
+        }).expect(200)
+      ).body;
+      expect(batch).toMatchObject({
+        received: 2,
+        created: 1,
+        staysCreated: 1,
+        skipped: [{ portalId: bad.id, reason: "ROOM_OVERLAP" }],
+      });
+      expect(
+        await db.portalDeclaration.findUnique({
+          where: { kind_portalId: { kind: "VN", portalId: bad.id } },
+        }),
+      ).toBeNull();
+      expect(
+        await db.reservation.findUnique({
+          where: { legacyCode: "KBTT:B16-4:2043-05-01" },
+        }),
+      ).toBeNull();
+      expect(
+        await db.guest.findUnique({
+          where: { legacyCode: `KBTT:VN:${bad.id}` },
+        }),
+      ).toBeNull();
+      const finished = (
+        await post(`runs/${next}/finish`, { status: "SUCCESS" }).expect(200)
+      ).body;
+      expect(finished).toMatchObject({
+        received: 2,
+        created: 1,
+        staysCreated: 1,
+        skipped: 1,
+        status: "SUCCESS",
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+  it("propagates infrastructure failures instead of treating them as skipped rows", async () => {
+    const next = (await post("runs", { trigger: "MANUAL" }).expect(201)).body
+      .id;
+    const spy = vi
+      .spyOn(app.get(FinanceService), "settlePortal")
+      .mockRejectedValueOnce(new Error("Fake infrastructure failure"));
+    try {
+      await post(`runs/${next}/batches`, {
+        kind: "VN",
+        rows: [
+          {
+            ...row("infra-failure", "B16-5", "2043-06-03"),
+            ngayDenCslt: time("2043-06-01"),
+          },
+        ],
+      }).expect(500);
+    } finally {
+      spy.mockRestore();
+    }
+    await post(`runs/${next}/finish`, {
+      status: "FAILED",
+      error: "INFRA_ERROR",
+    }).expect(200);
   });
   it("expires abandoned runs after thirty minutes on next start", async () => {
     const stale = await db.portalSyncRun.create({

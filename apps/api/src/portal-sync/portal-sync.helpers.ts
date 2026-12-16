@@ -60,7 +60,7 @@ export function normalize(
     documentType:
       kind === "FOREIGN"
         ? ("PASSPORT" as const)
-        : row.loaiGiayTo === 1
+        : Number(row.loaiGiayTo) === 1
           ? ("CCCD" as const)
           : ("OTHER" as const),
     documentNumber: clean(kind === "FOREIGN" ? row.soHoChieu : row.soGiayTo),
@@ -98,4 +98,70 @@ export function canonicalJson(value: unknown): string {
       .map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`)
       .join(",")}}`;
   return JSON.stringify(value);
+}
+
+export type IntervalDeclaration = {
+  arrivalAt: Date | null;
+  departedAt: Date | null;
+  expectedDepartureAt: Date | null;
+};
+/** End-exclusive overlap; same business-day stays occupy at least one night for matching. */
+export function declarationInterval(row: IntervalDeclaration) {
+  if (!row.arrivalAt) throw new RangeError("Missing arrival");
+  const start = row.arrivalAt.getTime();
+  const departure =
+    row.departedAt ?? row.expectedDepartureAt ?? new Date(start + DAY);
+  const end =
+    serializeHotelDate(departure) === serializeHotelDate(row.arrivalAt)
+      ? Math.max(departure.getTime(), start + DAY)
+      : departure.getTime();
+  return { start, end };
+}
+export function overlaps(
+  a: { start: number; end: number },
+  b: { start: number; end: number },
+) {
+  return a.start < b.end && b.start < a.end;
+}
+export function intervalGroups<
+  T extends IntervalDeclaration & { roomNumber: string | null },
+>(rows: T[]): T[][] {
+  const groups: {
+    room: string | null;
+    start: number;
+    end: number;
+    rows: T[];
+  }[] = [];
+  for (const row of [...rows].sort(
+    (a, b) => a.arrivalAt!.getTime() - b.arrivalAt!.getTime(),
+  )) {
+    const interval = declarationInterval(row);
+    const previous = [...groups]
+      .reverse()
+      .find((g) => g.room === row.roomNumber && overlaps(g, interval));
+    if (previous) {
+      previous.end = Math.max(previous.end, interval.end);
+      previous.rows.push(row);
+    } else groups.push({ room: row.roomNumber, ...interval, rows: [row] });
+  }
+  return groups.map((g) => g.rows);
+}
+/** Never expose database error messages, which can contain personal data. */
+export function groupFailureReason(error: unknown): string | null {
+  const codes = new Set<string>();
+  const visit = (value: unknown, depth = 0) => {
+    if (!value || typeof value !== "object" || depth > 6) return;
+    const record = value as Record<string, unknown>;
+    for (const key of ["code", "originalCode"])
+      if (typeof record[key] === "string") codes.add(record[key]);
+    for (const key of ["meta", "cause", "driverAdapterError"])
+      visit(record[key], depth + 1);
+  };
+  visit(error);
+  if (codes.has("23P01")) return "ROOM_OVERLAP";
+  if (codes.has("P2002") || codes.has("23505")) return "CONFLICT";
+  if (codes.has("P2025") || codes.has("P2003") || codes.has("23503"))
+    return "INVALID_REFERENCE";
+  if (codes.has("23514")) return "INVALID_DATES";
+  return null;
 }

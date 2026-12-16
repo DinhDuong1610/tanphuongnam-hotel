@@ -16,14 +16,29 @@ import {
   type PortalSyncRunStartRequest,
   type PortalSyncBatchResponse,
 } from "@tpn/contracts";
+import { BusinessRuleException } from "../common/errors";
 import { PrismaService } from "../prisma.module";
 import { CodeSequenceService } from "../code-sequence.service";
 import { FinanceService } from "../finance/finance.service";
 import { PricingService } from "../pricing/pricing.service";
 import { serializeHotelDate } from "../common/serialize";
 import { DAY, dayStart, validDate } from "../reservations/reservation.helpers";
-import { canonicalJson, groupKey, normalize } from "./portal-sync.helpers";
+import {
+  canonicalJson,
+  declarationInterval,
+  groupFailureReason,
+  groupKey,
+  intervalGroups,
+  normalize,
+  overlaps,
+} from "./portal-sync.helpers";
 
+class RunNotRunningException extends ConflictException {}
+class PortalGroupException extends Error {
+  constructor(readonly reason: string) {
+    super(reason);
+  }
+}
 type Tx = Prisma.TransactionClient;
 type Normalized = ReturnType<typeof normalize>;
 const runInclude = { startedByUser: { select: { fullName: true } } } as const;
@@ -76,7 +91,7 @@ export class PortalSyncService {
       { status: string }[]
     >`SELECT status FROM portal_sync_run WHERE id=${id}::uuid FOR UPDATE`;
     if (!rows.length) throw new NotFoundException();
-    if (rows[0]!.status !== "RUNNING") throw new ConflictException();
+    if (rows[0]!.status !== "RUNNING") throw new RunNotRunningException();
   }
   async finish(id: string, input: PortalSyncFinishRequest) {
     return this.db.$transaction(async (tx) => {
@@ -197,7 +212,7 @@ export class PortalSyncService {
       staysCreated: 0,
       skipped: [],
     };
-    const groups = new Map<string, Normalized[]>();
+    const accepted: Normalized[] = [];
     const rooms = new Set(
       (await this.db.room.findMany({ select: { number: true } })).map(
         (r) => r.number,
@@ -217,109 +232,123 @@ export class PortalSyncService {
         !row.roomNumber || !rooms.has(row.roomNumber)
           ? "UNKNOWN_ROOM"
           : !row.arrivalAt || invalidDate
-            ? "INVALID_DATE"
+            ? "INVALID_DATES"
             : !row.fullName
               ? "INVALID_NAME"
               : (row.departedAt && row.departedAt < row.arrivalAt) ||
                   (!row.departedAt &&
                     row.expectedDepartureAt &&
                     row.expectedDepartureAt < row.arrivalAt)
-                ? "INVALID_INTERVAL"
+                ? "INVALID_DATES"
                 : null;
       if (reason) {
         result.skipped.push({ portalId: row.portalId, reason });
         continue;
       }
-      const key = groupKey(row.roomNumber!, row.arrivalAt!);
-      groups.set(key, [...(groups.get(key) ?? []), row]);
+      accepted.push(row);
     }
-    // Each group and its counters commit together, so a later failed group can be retried safely.
-    for (const [key, rows] of [...groups].sort(([a], [b]) =>
-      a.localeCompare(b),
-    )) {
-      const counts = await this.db.$transaction(
-        async (tx) => {
-          await this.running(tx, id);
-          // Serialize groups across runs, including guest matching and finance updates.
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(741117)`;
-          let created = 0,
-            updated = 0;
-          for (const row of rows) {
-            const where = {
-              kind_portalId: { kind: row.kind, portalId: row.portalId },
-            };
-            const old = await tx.portalDeclaration.findUnique({ where });
-            if (
-              old?.portalLastUpdate &&
-              (!row.portalLastUpdate ||
-                row.portalLastUpdate < old.portalLastUpdate)
-            )
-              continue;
-            if (
-              old?.reservationGuestId &&
-              (old.roomNumber !== row.roomNumber ||
-                (old.arrivalAt &&
-                  groupKey(old.roomNumber!, old.arrivalAt) !== key))
-            )
-              throw new ConflictException("KBTT group changed");
-            if (!old) {
-              await tx.portalDeclaration.create({ data: row });
-              created++;
-            } else {
-              if (canonicalJson(old.raw) !== canonicalJson(row.raw)) updated++;
-              await tx.portalDeclaration.update({
-                where,
-                data: { ...row, syncedAt: new Date() },
-              });
+    let unaccountedSkipped = result.skipped.length;
+    for (const rows of intervalGroups(accepted)) {
+      try {
+        const counts = await this.db.$transaction(
+          async (tx) => {
+            await this.running(tx, id);
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(741117)`;
+            let created = 0,
+              updated = 0;
+            const activePortalIds: string[] = [];
+            for (const row of rows) {
+              const where = {
+                kind_portalId: { kind: row.kind, portalId: row.portalId },
+              };
+              const old = await tx.portalDeclaration.findUnique({ where });
+              if (
+                old?.portalLastUpdate &&
+                (!row.portalLastUpdate ||
+                  row.portalLastUpdate < old.portalLastUpdate)
+              )
+                continue;
+              activePortalIds.push(row.portalId);
+              if (old?.reservationGuestId && old.roomNumber !== row.roomNumber)
+                throw new PortalGroupException("GROUP_CHANGED");
+              if (!old) {
+                await tx.portalDeclaration.create({ data: row });
+                created++;
+              } else {
+                if (canonicalJson(old.raw) !== canonicalJson(row.raw))
+                  updated++;
+                await tx.portalDeclaration.update({
+                  where,
+                  data: { ...row, syncedAt: new Date() },
+                });
+              }
             }
-          }
-          const staysCreated = await this.build(
-            tx,
-            key,
-            rows[0]!.roomNumber!,
-            rows[0]!.arrivalAt!,
-            user,
+            const declarations = await tx.portalDeclaration.findMany({
+              where: {
+                kind: input.kind,
+                portalId: { in: activePortalIds },
+              },
+            });
+            const built = declarations.length
+              ? await this.build(tx, declarations, user)
+              : { staysCreated: 0, reason: null };
+            await tx.portalSyncRun.update({
+              where: { id },
+              data: {
+                received: { increment: rows.length },
+                created: { increment: created },
+                updated: { increment: updated },
+                staysCreated: { increment: built.staysCreated },
+                skipped: { increment: built.reason ? rows.length : 0 },
+              },
+            });
+            return { created, updated, ...built };
+          },
+          { timeout: 120_000 },
+        );
+        result.created += counts.created; // declaration count, not stay count
+        result.updated += counts.updated;
+        result.staysCreated += counts.staysCreated;
+        if (counts.reason)
+          result.skipped.push(
+            ...rows.map((row) => ({
+              portalId: row.portalId,
+              reason: counts.reason!,
+            })),
           );
-          await tx.portalSyncRun.update({
-            where: { id },
-            data: {
-              received: { increment: rows.length },
-              created: { increment: created },
-              updated: { increment: updated },
-              staysCreated: { increment: staysCreated },
-            },
-          });
-          return { created, updated, staysCreated };
-        },
-        { timeout: 120_000 },
-      );
-      result.created += counts.created;
-      result.updated += counts.updated;
-      result.staysCreated += counts.staysCreated;
+      } catch (error) {
+        if (
+          error instanceof RunNotRunningException ||
+          error instanceof NotFoundException
+        )
+          throw error;
+        const reason =
+          error instanceof PortalGroupException
+            ? error.reason
+            : (groupFailureReason(error) ??
+              (error instanceof ConflictException ||
+              error instanceof BusinessRuleException
+                ? "GROUP_CONFLICT"
+                : null));
+        if (!reason) throw error; // connection errors, timeouts and programming failures are not row rejections.
+        result.skipped.push(
+          ...rows.map((row) => ({ portalId: row.portalId, reason })),
+        );
+        unaccountedSkipped += rows.length;
+      }
     }
-    if (result.skipped.length)
+    if (unaccountedSkipped)
       await this.db.$transaction(async (tx) => {
         await this.running(tx, id);
         await tx.portalSyncRun.update({
           where: { id },
           data: {
-            received: { increment: result.skipped.length },
-            skipped: { increment: result.skipped.length },
+            received: { increment: unaccountedSkipped },
+            skipped: { increment: unaccountedSkipped },
           },
         });
       });
     return result;
-  }
-  private identity(row: PortalDeclaration): Prisma.GuestWhereInput {
-    return {
-      OR: [
-        ...(row.documentNumber ? [{ idNumber: row.documentNumber }] : []),
-        {
-          fullName: { equals: row.fullName, mode: "insensitive" },
-          dob: row.dob,
-        },
-      ],
-    };
   }
   private async guest(tx: Tx, row: PortalDeclaration, user: string) {
     // Prefer document+dob, then name+dob; source key also protects guests with incomplete identities.
@@ -362,74 +391,126 @@ export class PortalSyncService {
     );
     return tx.guest.update({ where: { id: guest.id }, data: empty });
   }
-  private async build(
-    tx: Tx,
-    key: string,
-    number: string,
-    arrival: Date,
-    user: string,
-  ) {
-    const start = dayStart(serializeHotelDate(arrival)),
-      end = new Date(start.getTime() + DAY);
-    const members = await tx.portalDeclaration.findMany({
-      where: { roomNumber: number, arrivalAt: { gte: start, lt: end } },
-      orderBy: [
-        { registeredAt: { sort: "asc", nulls: "last" } },
-        { portalId: "asc" },
-      ],
-    });
+  private async build(tx: Tx, incoming: PortalDeclaration[], user: string) {
+    const number = incoming[0]!.roomNumber!;
     const room = await tx.room.findUniqueOrThrow({
       where: { number },
       include: { roomClass: true },
     });
-    const method = await tx.paymentMethod.findUniqueOrThrow({
-      where: { code: "CASH" },
+    const candidates = await tx.reservationRoom.findMany({
+      where: { roomId: room.id, status: { notIn: ["CANCELLED", "NO_SHOW"] } },
+      include: { reservation: true },
+      orderBy: [{ arrivalAt: "asc" }, { id: "asc" }],
     });
-    const price = await tx.priceType.findUniqueOrThrow({
-      where: { code: "CB" },
+    const intervalOfStay = (stay: (typeof candidates)[number]) =>
+      declarationInterval({
+        arrivalAt: stay.arrivalAt,
+        departedAt: stay.departureAt,
+        expectedDepartureAt: null,
+      });
+    const incomingIntervals = incoming.map(declarationInterval);
+    const linked = await tx.reservationGuest.findMany({
+      where: {
+        id: {
+          in: incoming.flatMap((m) =>
+            m.reservationGuestId ? [m.reservationGuestId] : [],
+          ),
+        },
+      },
     });
+    const bound = new Set(linked.map((r) => r.reservationRoomId));
+    const manual = candidates.find(
+      (stay) =>
+        !stay.reservation.legacyCode?.startsWith("KBTT:") &&
+        (bound.has(stay.id) ||
+          incomingIntervals.some((i) => overlaps(i, intervalOfStay(stay)))),
+    );
+    let extent = {
+      start: Math.min(...incomingIntervals.map((i) => i.start)),
+      end: Math.max(...incomingIntervals.map((i) => i.end)),
+    };
+    const matches = new Set<string>();
+    if (!manual) {
+      let expanded = true;
+      while (expanded) {
+        expanded = false;
+        for (const candidate of candidates.filter((s) =>
+          s.reservation.legacyCode?.startsWith("KBTT:"),
+        )) {
+          const interval = intervalOfStay(candidate);
+          if (
+            !matches.has(candidate.id) &&
+            (bound.has(candidate.id) || overlaps(extent, interval))
+          ) {
+            matches.add(candidate.id);
+            extent = {
+              start: Math.min(extent.start, interval.start),
+              end: Math.max(extent.end, interval.end),
+            };
+            expanded = true;
+          }
+        }
+      }
+    }
+    let stay = manual ?? candidates.find((s) => matches.has(s.id));
+    const own = !manual;
+    let members = incoming;
+    if (stay) {
+      const attached = await tx.portalDeclaration.findMany({
+        where: { reservationGuest: { reservationRoomId: stay.id } },
+      });
+      members = [
+        ...new Map([...attached, ...incoming].map((m) => [m.id, m])).values(),
+      ];
+    }
+    members.sort(
+      (a, b) =>
+        (a.registeredAt?.getTime() ?? Infinity) -
+          (b.registeredAt?.getTime() ?? Infinity) ||
+        a.portalId.localeCompare(b.portalId) ||
+        a.kind.localeCompare(b.kind),
+    );
     const arrivalAt = new Date(
       Math.min(...members.map((m) => m.arrivalAt!.getTime())),
     );
     const departed = members.every((m) => m.departedAt)
       ? new Date(Math.max(...members.map((m) => m.departedAt!.getTime())))
       : null;
-    const expected = members
-      .filter((m) => !m.departedAt && m.expectedDepartureAt)
-      .map((m) => m.expectedDepartureAt!.getTime());
-    const departureAt =
-      departed ??
-      new Date(
-        expected.length ? Math.max(...expected) : arrivalAt.getTime() + DAY,
+    const departureAt = new Date(
+      Math.max(
+        ...members.map((m) =>
+          (
+            m.departedAt ??
+            m.expectedDepartureAt ??
+            new Date(m.arrivalAt!.getTime() + DAY)
+          ).getTime(),
+        ),
+      ),
+    );
+    // Re-evaluate the aggregate before touching pricing; a correction can bridge another stay.
+    const aggregate = members.map(declarationInterval);
+    const proposed = {
+      start: Math.min(...aggregate.map((i) => i.start)),
+      end: Math.max(...aggregate.map((i) => i.end)),
+    };
+    const mergeRequired =
+      own &&
+      candidates.some(
+        (candidate) =>
+          candidate.id !== stay?.id &&
+          overlaps(proposed, intervalOfStay(candidate)),
       );
-    let stay = await tx.reservationRoom.findFirst({
-      where: { reservation: { legacyCode: key } },
-    });
-    if (!stay) {
-      const attached = members.find((m) => m.reservationGuestId);
-      if (attached)
-        stay = (
-          await tx.reservationGuest.findUniqueOrThrow({
-            where: { id: attached.reservationGuestId! },
-            include: { reservationRoom: true },
-          })
-        ).reservationRoom;
-    }
-    if (!stay)
-      stay = await tx.reservationRoom.findFirst({
-        where: {
-          roomId: room.id,
-          arrivalAt: { lt: end },
-          departureAt: { gt: start },
-          status: { notIn: ["CANCELLED", "NO_SHOW"] },
-          reservationGuestReservationRoomIdRecords: {
-            some: { guest: { OR: members.map((m) => this.identity(m)) } },
-          },
-        },
-        orderBy: { arrivalAt: "asc" },
-      });
     let created = 0;
     if (!stay) {
+      const method = await tx.paymentMethod.findUniqueOrThrow({
+        where: { code: "CASH" },
+      });
+      const price = await tx.priceType.findUniqueOrThrow({
+        where: { code: "CB" },
+      });
+      let key = groupKey(number, arrivalAt);
+      if (await tx.reservation.findUnique({ where: { legacyCode: key } }))
+        key += `:${incoming[0]!.id}`;
       const reservation = await tx.reservation.create({
         data: {
           legacyCode: key,
@@ -452,15 +533,10 @@ export class PortalSyncService {
           departureAt,
           createdBy: user,
         },
+        include: { reservation: true },
       });
       created = 1;
     }
-    const own =
-      (
-        await tx.reservation.findUniqueOrThrow({
-          where: { id: stay.reservationId },
-        })
-      ).legacyCode === key;
     const registrationByGuest = new Map<string, Date | null>();
     for (const member of members) {
       const guest = await this.guest(tx, member, user);
@@ -503,7 +579,11 @@ export class PortalSyncService {
         data: { guestId: guest.id, reservationGuestId: rg.id },
       });
     }
-    if (!own) return created; // Front-desk stays retain their status, pricing, representative and payments.
+    if (!own || mergeRequired)
+      return {
+        staysCreated: created,
+        reason: mergeRequired ? "MERGE_REQUIRED" : null,
+      }; // Front-desk stays retain their status, pricing, representative and payments.
     const first = members[0]!;
     await tx.reservationGuest.updateMany({
       where: { reservationRoomId: stay.id },
@@ -526,6 +606,7 @@ export class PortalSyncService {
         status: departed ? "CHECKED_OUT" : "IN_HOUSE",
         adults: members.length,
       },
+      include: { reservation: true },
     });
     const quote = this.pricing.calculate({
       roomClass: {
@@ -558,11 +639,14 @@ export class PortalSyncService {
         },
         update: { priceVnd: night.priceVnd, priceUsd: night.priceUsd },
       });
+    const method = await tx.paymentMethod.findUniqueOrThrow({
+      where: { code: "CASH" },
+    });
     await this.finance.settlePortal(tx, stay, departed, user, method.id);
     await tx.reservation.update({
       where: { id: stay.reservationId },
       data: { bookerName: first.fullName },
     });
-    return created;
+    return { staysCreated: created, reason: null };
   }
 }
