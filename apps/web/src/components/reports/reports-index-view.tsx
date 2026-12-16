@@ -109,7 +109,7 @@ export function ReportsIndexView() {
                     href={`/reports/${meta.slug}`}
                     data-testid={`report-card-${meta.slug}`}
                     aria-describedby={`${titleId} ${descId}`}
-                    className="inline-flex w-full items-center justify-between focus-visible:outline-none after:absolute after:inset-0 after:content-['']"
+                    className="inline-flex w-full max-xl:min-h-[44px] items-center justify-between focus-visible:outline-none after:absolute after:inset-0 after:content-['']"
                   >
                     <span>{t('index.openReport')}</span>
                     <ArrowRight

@@ -17,7 +17,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          'border-[var(--color-brand)] bg-[var(--color-brand)] text-[var(--color-brand-foreground)] shadow-[var(--shadow-xs)] hover:bg-[var(--color-brand-hover)] hover:border-[var(--color-brand-hover)]',
+          'border-[var(--color-brand)] bg-[var(--color-brand)] text-white shadow-[var(--shadow-xs)] hover:bg-[var(--color-brand-hover)] hover:border-[var(--color-brand-hover)]',
         secondary:
           'border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-text)] hover:bg-[var(--color-border-subtle)]',
         outline:
@@ -28,10 +28,10 @@ export const buttonVariants = cva(
           'border-[var(--color-danger-600)] bg-[var(--color-danger-600)] text-white shadow-[var(--shadow-xs)] hover:bg-[var(--color-danger-700)] hover:border-[var(--color-danger-700)]',
       },
       size: {
-        xs: 'h-6 px-2 text-xs',
-        sm: 'h-7 px-2.5 text-[var(--text-sm)]',
-        md: 'h-8 px-3 text-[var(--text-base)]',
-        lg: 'h-9 px-4 text-[var(--text-md)]',
+        xs: 'h-6 max-xl:min-h-[44px] max-xl:min-w-[44px] px-2 text-xs',
+        sm: 'h-7 max-xl:min-h-[44px] max-xl:min-w-[44px] px-2.5 text-[var(--text-sm)]',
+        md: 'h-8 max-xl:min-h-[44px] max-xl:min-w-[44px] px-3 text-[var(--text-base)]',
+        lg: 'h-9 max-xl:min-h-[44px] max-xl:min-w-[44px] px-4 text-[var(--text-md)]',
       },
     },
     defaultVariants: {
@@ -108,10 +108,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 Button.displayName = 'Button';
 
 const iconSizeClasses: Record<NonNullable<VariantProps<typeof buttonVariants>['size']>, string> = {
-  xs: 'h-6 w-6 p-0',
-  sm: 'h-7 w-7 p-0',
-  md: 'h-8 w-8 p-0',
-  lg: 'h-9 w-9 p-0',
+  xs: 'h-6 w-6 max-xl:h-[44px] max-xl:w-[44px] p-0',
+  sm: 'h-7 w-7 max-xl:h-[44px] max-xl:w-[44px] p-0',
+  md: 'h-8 w-8 max-xl:h-[44px] max-xl:w-[44px] p-0',
+  lg: 'h-9 w-9 max-xl:h-[44px] max-xl:w-[44px] p-0',
 };
 
 export interface IconButtonProps

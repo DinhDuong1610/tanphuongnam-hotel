@@ -8,9 +8,9 @@ import { formatVnd, parseVnd } from '../lib/money.js';
 export type ControlSize = 'sm' | 'md' | 'lg';
 
 const sizeClasses: Record<ControlSize, string> = {
-  sm: 'h-7 px-2 text-[var(--text-sm)]',
-  md: 'h-8 px-2.5 text-[var(--text-base)]',
-  lg: 'h-9 px-3 text-[var(--text-md)]',
+  sm: 'h-7 max-xl:min-h-[44px] px-2 text-[var(--text-sm)]',
+  md: 'h-8 max-xl:min-h-[44px] px-2.5 text-[var(--text-base)]',
+  lg: 'h-9 max-xl:min-h-[44px] px-3 text-[var(--text-md)]',
 };
 
 const baseInputClasses = [
@@ -61,13 +61,13 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             sizeClasses[size],
             errorClass,
             leftAddon ? 'pl-8' : '',
-            rightAddon ? 'pr-9' : '',
+            rightAddon ? 'pr-9 max-xl:pr-12' : '',
             className,
           )}
           {...props}
         />
         {rightAddon ? (
-          <span className="absolute right-2.5 flex items-center text-xs font-medium text-[var(--color-text-muted)]">
+          <span className="absolute right-2.5 max-xl:right-0.5 flex items-center text-xs font-medium text-[var(--color-text-muted)]">
             {rightAddon}
           </span>
         ) : null}
@@ -221,7 +221,7 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
           disabled={Boolean(disabled || readOnly || (min !== undefined && (currentValue ?? 0) <= min))}
           onClick={() => adjustBy(-step)}
           className={cn(
-            'inline-flex items-center justify-center rounded-l-[var(--radius-sm)] border border-r-0 border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] px-2 text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] disabled:opacity-50',
+            'inline-flex items-center justify-center rounded-l-[var(--radius-sm)] border border-r-0 border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] px-2 text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] disabled:opacity-50 max-xl:min-h-[44px] max-xl:min-w-[44px]',
             size === 'sm' ? 'h-7' : size === 'lg' ? 'h-9' : 'h-8',
           )}
         >
@@ -253,7 +253,7 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
           disabled={Boolean(disabled || readOnly || (max !== undefined && (currentValue ?? 0) >= max))}
           onClick={() => adjustBy(step)}
           className={cn(
-            'inline-flex items-center justify-center rounded-r-[var(--radius-sm)] border border-l-0 border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] px-2 text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] disabled:opacity-50',
+            'inline-flex items-center justify-center rounded-r-[var(--radius-sm)] border border-l-0 border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] px-2 text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] disabled:opacity-50 max-xl:min-h-[44px] max-xl:min-w-[44px]',
             size === 'sm' ? 'h-7' : size === 'lg' ? 'h-9' : 'h-8',
           )}
         >

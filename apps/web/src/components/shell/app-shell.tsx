@@ -169,7 +169,7 @@ function MobileNavGroup({
           aria-current={active ? 'page' : undefined}
           aria-disabled={disabled || undefined}
           className={cn(
-            'flex items-center rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-base)] font-medium transition-colors',
+            'flex max-xl:min-h-[44px] items-center rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-base)] font-medium transition-colors',
             disabled && 'pointer-events-none opacity-50',
             active
               ? 'bg-[var(--color-brand-50)] text-[var(--color-brand-700)] font-semibold'
@@ -199,7 +199,7 @@ function MobileNavGroup({
               aria-current={itemActive ? 'page' : undefined}
               aria-disabled={disabled || undefined}
               className={cn(
-                'flex items-center rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-base)] transition-colors',
+                'flex max-xl:min-h-[44px] items-center rounded-[var(--radius-sm)] px-3 py-2 text-[var(--text-base)] transition-colors',
                 disabled && 'pointer-events-none opacity-50',
                 itemActive
                   ? 'bg-[var(--color-brand-50)] font-semibold text-[var(--color-brand-700)]'
@@ -248,7 +248,7 @@ function AppShellInner({
     <div className="flex min-h-screen flex-col bg-[var(--color-bg)]">
       <header className="sticky top-0 z-[var(--z-sticky)] border-b border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-xs)]">
         <div className="h-1 bg-[var(--color-brand)]" aria-hidden="true" />
-        <div className="mx-auto flex h-12 max-w-[1600px] items-center justify-between gap-3 px-3 sm:px-5">
+        <div className="mx-auto flex h-12 max-xl:min-h-[56px] max-w-[1600px] items-center justify-between gap-3 px-3 sm:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
             <IconButton
               aria-label={t('nav.openMenu')}
@@ -262,7 +262,7 @@ function AppShellInner({
 
             <Link
               href={user.mustChangePassword ? '/account/change-password' : '/frontdesk'}
-              className="flex min-w-0 items-center gap-2 rounded-[var(--radius-sm)] py-1 pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]"
+              className="flex max-xl:min-h-[44px] min-w-0 items-center gap-2 rounded-[var(--radius-sm)] py-1 pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]"
             >
               <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-brand)] text-white shadow-[var(--shadow-xs)]">
                 <Building2 className="h-4 w-4" aria-hidden="true" />
@@ -292,7 +292,6 @@ function AppShellInner({
                   size="md"
                   className="px-1.5 sm:px-2.5"
                   data-testid="user-menu-trigger"
-                  aria-label={t('nav.userMenuLabel')}
                   leftIcon={<UserAvatarInitial fullName={user.fullName} />}
                   rightIcon={
                     <ChevronDown
@@ -304,6 +303,7 @@ function AppShellInner({
                   <span className="hidden sm:inline max-w-[9rem] truncate font-medium">
                     {user.fullName}
                   </span>
+                  <span className="sr-only sm:hidden">{t('nav.userMenuLabel')}</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-[13rem]">

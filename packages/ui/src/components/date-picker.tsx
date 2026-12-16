@@ -90,7 +90,7 @@ function CalendarMonth({
             type="button"
             aria-label={locale === 'en' ? 'Previous month' : 'Tháng trước'}
             onClick={goPrev}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] cursor-pointer"
+            className="inline-flex h-7 w-7 max-xl:h-[44px] max-xl:w-[44px] items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] cursor-pointer"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -104,7 +104,7 @@ function CalendarMonth({
               aria-label={locale === 'en' ? 'Month' : 'Tháng'}
               value={monthIndex}
               onChange={(e) => onMonthChange(year, Number.parseInt(e.target.value, 10))}
-              className="h-7 rounded-[var(--radius-xs)] border border-[var(--color-border)] bg-[var(--color-surface)] px-1.5 text-xs font-semibold text-[var(--color-text)] focus-visible:outline-none focus-visible:border-[var(--color-brand)]"
+              className="h-7 max-xl:min-h-[44px] rounded-[var(--radius-xs)] border border-[var(--color-border)] bg-[var(--color-surface)] px-1.5 text-xs font-semibold text-[var(--color-text)] focus-visible:outline-none focus-visible:border-[var(--color-brand)]"
             >
               {months.map((m, idx) => (
                 <option key={m} value={idx}>
@@ -116,7 +116,7 @@ function CalendarMonth({
               aria-label={locale === 'en' ? 'Year' : 'Năm'}
               value={year}
               onChange={(e) => onMonthChange(Number.parseInt(e.target.value, 10), monthIndex)}
-              className="h-7 rounded-[var(--radius-xs)] border border-[var(--color-border)] bg-[var(--color-surface)] px-1.5 text-xs font-semibold text-[var(--color-text)] focus-visible:outline-none focus-visible:border-[var(--color-brand)]"
+              className="h-7 max-xl:min-h-[44px] rounded-[var(--radius-xs)] border border-[var(--color-border)] bg-[var(--color-surface)] px-1.5 text-xs font-semibold text-[var(--color-text)] focus-visible:outline-none focus-visible:border-[var(--color-brand)]"
             >
               {yearOptions.map((y) => (
                 <option key={y} value={y}>
@@ -136,7 +136,7 @@ function CalendarMonth({
             type="button"
             aria-label={locale === 'en' ? 'Next month' : 'Tháng sau'}
             onClick={goNext}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] cursor-pointer"
+            className="inline-flex h-7 w-7 max-xl:h-[44px] max-xl:w-[44px] items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] cursor-pointer"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -174,10 +174,10 @@ function CalendarMonth({
               aria-pressed={isSelected}
               onClick={() => onSelectIso(cell.iso)}
               className={cn(
-                'flex h-8 w-full items-center justify-center rounded-[var(--radius-sm)] text-xs tabular-nums transition-colors cursor-pointer',
-                !cell.inCurrentMonth && 'text-[var(--color-text-placeholder)]',
+                'flex h-8 max-xl:min-h-[44px] w-full items-center justify-center rounded-[var(--radius-sm)] text-xs tabular-nums transition-colors cursor-pointer',
+                !cell.inCurrentMonth && 'text-[var(--color-text-muted)]',
                 cell.inCurrentMonth && 'text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]',
-                cell.isToday && !isSelected && 'border border-[var(--color-brand)] font-semibold text-[var(--color-brand)]',
+                cell.isToday && !isSelected && 'border border-[var(--color-brand)] font-semibold text-[var(--color-brand-700)]',
                 isInRange && 'rounded-none bg-[var(--color-brand-50)] text-[var(--color-brand-800)]',
                 isSelected &&
                   'bg-[var(--color-brand)] font-semibold text-white hover:bg-[var(--color-brand-hover)]',
@@ -321,7 +321,7 @@ export function DatePicker({
             }}
             className={cn(
               'font-[var(--font-mono)] tabular-nums',
-              clearable && currentIso ? 'pr-14' : 'pr-9',
+              clearable && currentIso ? 'pr-14 max-xl:pr-24' : 'pr-9 max-xl:pr-12',
             )}
           />
           {clearable && currentIso && !disabled ? (
@@ -329,7 +329,7 @@ export function DatePicker({
               type="button"
               aria-label={locale === 'en' ? 'Clear date' : 'Xóa ngày'}
               onClick={() => commit(null)}
-              className="absolute right-8 inline-flex h-5 w-5 items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] cursor-pointer"
+              className="absolute right-8 max-xl:right-[44px] inline-flex h-5 w-5 max-xl:h-[44px] max-xl:w-[44px] items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -339,7 +339,7 @@ export function DatePicker({
               type="button"
               disabled={disabled}
               aria-label={locale === 'en' ? 'Open calendar' : 'Chọn ngày trên lịch'}
-              className="absolute right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] disabled:opacity-50 cursor-pointer"
+              className="absolute right-1.5 max-xl:right-0 inline-flex h-6 w-6 max-xl:h-[44px] max-xl:w-[44px] items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] disabled:opacity-50 cursor-pointer"
             >
               <CalendarIcon className="h-3.5 w-3.5" />
             </button>
@@ -419,9 +419,9 @@ export interface DateRangePickerProps {
 }
 
 const rangeButtonSizes = {
-  sm: 'h-7 px-2 text-[var(--text-sm)]',
-  md: 'h-8 px-2.5 text-[var(--text-base)]',
-  lg: 'h-9 px-3 text-[var(--text-md)]',
+  sm: 'h-7 max-xl:min-h-[44px] px-2 text-[var(--text-sm)]',
+  md: 'h-8 max-xl:min-h-[44px] px-2.5 text-[var(--text-base)]',
+  lg: 'h-9 max-xl:min-h-[44px] px-3 text-[var(--text-md)]',
 } as const;
 
 export function DateRangePicker({
@@ -516,7 +516,7 @@ export function DateRangePicker({
               'focus-visible:outline-none focus-visible:border-[var(--color-brand)] focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]',
               'disabled:cursor-not-allowed disabled:bg-[var(--color-surface-subtle)] disabled:text-[var(--color-text-muted)]',
               rangeButtonSizes[size],
-              showClear ? 'pr-8' : 'pr-3',
+              showClear ? 'pr-8 max-xl:pr-12' : 'pr-3',
               error && 'border-[var(--color-danger-600)]',
             )}
           >
@@ -524,7 +524,7 @@ export function DateRangePicker({
             <span
               className={cn(
                 'truncate font-[var(--font-mono)] tabular-nums',
-                !displayLabel && 'font-[var(--font-sans)] text-[var(--color-text-placeholder)]',
+                !displayLabel && 'font-[var(--font-sans)] text-[var(--color-text-muted)]',
               )}
             >
               {displayLabel || placeholder}
@@ -540,7 +540,7 @@ export function DateRangePicker({
               e.stopPropagation();
               commit({ from: null, to: null });
             }}
-            className="absolute right-2 inline-flex h-5 w-5 items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] cursor-pointer"
+            className="absolute right-2 max-xl:right-0 inline-flex h-5 w-5 max-xl:h-[44px] max-xl:w-[44px] items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -724,7 +724,7 @@ export function DateTimePicker({
             }}
             className={cn(
               'font-[var(--font-mono)] tabular-nums',
-              clearable && currentIsoDateTime ? 'pr-14' : 'pr-9',
+              clearable && currentIsoDateTime ? 'pr-14 max-xl:pr-24' : 'pr-9 max-xl:pr-12',
             )}
           />
           {clearable && currentIsoDateTime && !disabled ? (
@@ -732,7 +732,7 @@ export function DateTimePicker({
               type="button"
               aria-label={locale === 'en' ? 'Clear date and time' : 'Xóa ngày giờ'}
               onClick={() => commit(null)}
-              className="absolute right-8 inline-flex h-5 w-5 items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] cursor-pointer"
+              className="absolute right-8 max-xl:right-[44px] inline-flex h-5 w-5 max-xl:h-[44px] max-xl:w-[44px] items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -742,7 +742,7 @@ export function DateTimePicker({
               type="button"
               disabled={disabled}
               aria-label={locale === 'en' ? 'Open date and time picker' : 'Chọn ngày và giờ'}
-              className="absolute right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] disabled:opacity-50 cursor-pointer"
+              className="absolute right-1.5 max-xl:right-0 inline-flex h-6 w-6 max-xl:h-[44px] max-xl:w-[44px] items-center justify-center rounded-[var(--radius-xs)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] disabled:opacity-50 cursor-pointer"
             >
               <Clock className="h-3.5 w-3.5" />
             </button>
@@ -780,7 +780,7 @@ export function DateTimePicker({
                         selectedMinute,
                       )
                     }
-                    className="h-8 rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-1.5 font-[var(--font-mono)] text-xs tabular-nums"
+                    className="h-8 max-xl:min-h-[44px] rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-1.5 font-[var(--font-mono)] text-xs tabular-nums"
                   >
                     {hoursList.map((h) => (
                       <option key={h} value={h}>
@@ -798,7 +798,7 @@ export function DateTimePicker({
                         Number.parseInt(e.target.value, 10),
                       )
                     }
-                    className="h-8 rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-1.5 font-[var(--font-mono)] text-xs tabular-nums"
+                    className="h-8 max-xl:min-h-[44px] rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-1.5 font-[var(--font-mono)] text-xs tabular-nums"
                   >
                     {minutesList.map((m) => (
                       <option key={m} value={m}>

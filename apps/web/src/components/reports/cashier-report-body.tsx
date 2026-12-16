@@ -6,6 +6,7 @@ import type { CashierReportResponse } from '@tpn/contracts';
 import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState } from '@tpn/ui';
 import { Receipt } from 'lucide-react';
 import {
+  formatReportCompanyValue,
   formatReportDateTimeValue,
   formatReportDateValue,
   formatReportUsd,
@@ -47,6 +48,15 @@ export function CashierReportBody({ report }: CashierReportBodyProps) {
   const t = useTranslations('reports.cashier');
   const tCol = useTranslations('reports.columns');
   const tCommon = useTranslations('reports.detail');
+  const tSource = useTranslations('reports.sources');
+
+  const formatCompany = React.useCallback(
+    (raw: string | null | undefined) =>
+      formatReportCompanyValue(raw, {
+        translateSource: (key) => tSource(key as 'WALKIN'),
+      }),
+    [tSource],
+  );
 
   const formatDocStatus = React.useCallback(
     (status: string) => {
@@ -73,6 +83,7 @@ export function CashierReportBody({ report }: CashierReportBodyProps) {
         nowrap: true,
         cell: (_row, idx) => idx + 1,
         footerCell: () => t('groupSubtotalLabel', { method: group.methodName }),
+        footerColSpan: 2,
       };
 
       const statusCol: ReportTableColumn<CashierRowItem> = {
@@ -126,12 +137,19 @@ export function CashierReportBody({ report }: CashierReportBodyProps) {
           {
             id: 'guestName',
             header: tCol('guestName'),
-            cell: (row) => row.guestName || '—',
+            cellClassName: 'max-w-[140px] truncate',
+            cell: (row) => (
+              <span title={row.guestName || undefined}>{row.guestName || '—'}</span>
+            ),
           },
           {
             id: 'companyName',
             header: tCol('companyName'),
-            cell: (row) => row.companyName || '—',
+            cellClassName: 'max-w-[140px] truncate',
+            cell: (row) => {
+              const display = formatCompany(row.companyName);
+              return <span title={row.companyName ? display : undefined}>{display}</span>;
+            },
           },
           {
             id: 'arrivalDate',
@@ -220,12 +238,19 @@ export function CashierReportBody({ report }: CashierReportBodyProps) {
           {
             id: 'guestName',
             header: tCol('guestName'),
-            cell: (row) => row.guestName || '—',
+            cellClassName: 'max-w-[140px] truncate',
+            cell: (row) => (
+              <span title={row.guestName || undefined}>{row.guestName || '—'}</span>
+            ),
           },
           {
             id: 'companyName',
             header: tCol('companyName'),
-            cell: (row) => row.companyName || '—',
+            cellClassName: 'max-w-[140px] truncate',
+            cell: (row) => {
+              const display = formatCompany(row.companyName);
+              return <span title={row.companyName ? display : undefined}>{display}</span>;
+            },
           },
           {
             id: 'staffName',
@@ -324,7 +349,7 @@ export function CashierReportBody({ report }: CashierReportBodyProps) {
         statusCol,
       ];
     },
-    [formatDocStatus, t, tCol],
+    [formatCompany, formatDocStatus, t, tCol],
   );
 
   const summaryItems = [
@@ -436,6 +461,8 @@ export function CashierReportBody({ report }: CashierReportBodyProps) {
                         rows={groupRows}
                         getRowKey={(row, idx) => `${row.code}-${row.documentDate}-${idx}`}
                         hasFooter
+                        dense
+                        stickyFirstColumn
                         maxHeightClassName="max-h-[48vh]"
                         testId={`cashier-table-${section}-${group.methodId}`}
                       />

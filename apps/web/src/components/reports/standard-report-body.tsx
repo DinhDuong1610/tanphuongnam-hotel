@@ -1,6 +1,7 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import * as React from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import type {
   CompanyDebtReportResponse,
   DailyRevenueReportResponse,
@@ -15,6 +16,7 @@ import type {
 } from '@tpn/contracts';
 import { Card, CardContent } from '@tpn/ui';
 import { AlertTriangle } from 'lucide-react';
+import { useCatalog } from '@/lib/api';
 import {
   buildCompanyDebtColumns,
   buildDailyRevenueColumns,
@@ -25,7 +27,13 @@ import {
   buildRoomStatusDailyColumns,
   buildStayListColumns,
 } from './report-columns';
-import { formatReportPercent, formatReportVnd } from './report-formatters';
+import {
+  formatReportCompanyValue,
+  formatReportNationalityValue,
+  formatReportPercent,
+  formatReportSourceValue,
+  formatReportVnd,
+} from './report-formatters';
 import { ReportTable } from './report-table';
 
 type NonCashierReportName = Exclude<ReportName, 'cashier'>;
@@ -43,11 +51,37 @@ interface SummaryStatItem {
 }
 
 export function StandardReportBody({ slug, report }: StandardReportBodyProps) {
+  const locale = useLocale();
   const t = useTranslations('reports');
   const tCol = useTranslations('reports.columns');
   const tTotals = useTranslations('reports.totals');
   const tResStatus = useTranslations('reservations.detail.statuses');
   const tKind = useTranslations('reports.bookingKinds');
+  const tSource = useTranslations('reports.sources');
+  const catalogQuery = useCatalog();
+  const catalog = catalogQuery.data;
+
+  const formatSource = React.useCallback(
+    (raw: string | null | undefined) =>
+      formatReportSourceValue(raw, {
+        translateSource: (key) => tSource(key as 'WALKIN'),
+        catalog,
+      }),
+    [catalog, tSource],
+  );
+
+  const formatNationality = React.useCallback(
+    (raw: string | null | undefined) => formatReportNationalityValue(raw, { catalog, locale }),
+    [catalog, locale],
+  );
+
+  const formatCompany = React.useCallback(
+    (raw: string | null | undefined) =>
+      formatReportCompanyValue(raw, {
+        translateSource: (key) => tSource(key as 'WALKIN'),
+      }),
+    [tSource],
+  );
 
   const emptyTitle = t('detail.emptyTitle');
   const emptyDescription = t('detail.emptyDesc');
@@ -109,7 +143,7 @@ export function StandardReportBody({ slug, report }: StandardReportBodyProps) {
           { id: 'roomNights', label: tTotals('roomNights'), value: String(r.totals.roomNights), tone: 'text-[var(--color-brand-700)]' },
         ])}
         <ReportTable
-          columns={buildMonthlyBookingsColumns(r, tCol, tResStatus, tKind)}
+          columns={buildMonthlyBookingsColumns(r, tCol, tResStatus, tKind, formatCompany)}
           rows={r.rows}
           getRowKey={(row) => row.reservationRoomId}
           hasFooter
@@ -130,7 +164,7 @@ export function StandardReportBody({ slug, report }: StandardReportBodyProps) {
           { id: 'roomRevenueVnd', label: tTotals('roomRevenueVnd'), value: `${formatReportVnd(r.totals.roomRevenueVnd)} ₫`, tone: 'text-[var(--color-brand-700)]' },
         ])}
         <ReportTable
-          columns={buildFrontDeskRoomRevenueColumns(r, tCol)}
+          columns={buildFrontDeskRoomRevenueColumns(r, tCol, formatSource, formatCompany)}
           rows={r.rows}
           getRowKey={(row, idx) => `${row.reservationRoomId}-${row.date}-${idx}`}
           hasFooter
@@ -151,7 +185,7 @@ export function StandardReportBody({ slug, report }: StandardReportBodyProps) {
           { id: 'roomRevenueVnd', label: tTotals('roomRevenueVnd'), value: `${formatReportVnd(r.totals.roomRevenueVnd)} ₫`, tone: 'text-[var(--color-brand-700)]' },
         ])}
         <ReportTable
-          columns={buildDailyRevenueColumns(r, tCol)}
+          columns={buildDailyRevenueColumns(r, tCol, formatSource)}
           rows={r.rows}
           getRowKey={(row, idx) => `${row.reservationRoomId}-${row.date}-${idx}`}
           hasFooter
@@ -172,7 +206,7 @@ export function StandardReportBody({ slug, report }: StandardReportBodyProps) {
           { id: 'remainingVnd', label: tTotals('remainingVnd'), value: `${formatReportVnd(r.totals.remainingVnd)} ₫`, tone: 'text-[var(--color-brand-700)]' },
         ])}
         <ReportTable
-          columns={buildStayListColumns(r, tCol, tResStatus)}
+          columns={buildStayListColumns(r, tCol, tResStatus, formatCompany)}
           rows={r.rows}
           getRowKey={(row) => row.reservationRoomId}
           hasFooter
@@ -192,7 +226,7 @@ export function StandardReportBody({ slug, report }: StandardReportBodyProps) {
           { id: 'guests', label: tTotals('guests'), value: String(r.totals.guests), tone: 'text-[var(--color-brand-700)]' },
         ])}
         <ReportTable
-          columns={buildGuestsInHouseColumns(r, tCol, tResStatus)}
+          columns={buildGuestsInHouseColumns(r, tCol, tResStatus, formatNationality, formatCompany)}
           rows={r.rows}
           getRowKey={(row) => `${row.reservationRoomId}-${row.guestId}`}
           hasFooter
@@ -249,7 +283,7 @@ export function StandardReportBody({ slug, report }: StandardReportBodyProps) {
       ])}
 
       <ReportTable
-        columns={buildCompanyDebtColumns(r, tCol)}
+        columns={buildCompanyDebtColumns(r, tCol, formatCompany)}
         rows={r.rows}
         getRowKey={(row, idx) => `${row.companyId ?? 'none'}-${row.bookingCode}-${idx}`}
         hasFooter

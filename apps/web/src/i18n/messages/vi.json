@@ -1348,7 +1348,7 @@
       "filtersTitle": "Bộ lọc tìm kiếm",
       "filterCodeLabel": "Số phiếu cọc",
       "filterReservationCodeLabel": "Mã đặt phòng / CO Bill",
-      "filterInvoiceCodeLabel": "Số hóa đơn",
+      "filterInvoiceCodeLabel": "Mã chứng từ thu (P...)",
       "statusAll": "Tất cả trạng thái",
       "filterCancelledLabel": "Trạng thái hủy",
       "cancelledAll": "Tất cả",
@@ -1761,6 +1761,17 @@
     "bookingKinds": {
       "INDIVIDUAL": "Khách lẻ",
       "GROUP": "Đoàn"
+    },
+    "sources": {
+      "WALKIN": "Khách vãng lai",
+      "OTA": "Khách lẻ OTA",
+      "TA": "Công ty du lịch",
+      "CORP": "Khách công ty",
+      "AGE": "Đại lý",
+      "FIT": "Khách tự do (FIT)",
+      "KHACHQUEN": "Khách quen",
+      "MARKET_EUROPE": "Thị trường Châu Âu",
+      "MARKET_ASIA": "Thị trường Châu Á"
     },
     "totals": {
       "bookings": "Số booking",

@@ -406,7 +406,7 @@ export function CheckOutListView() {
             cell: (row) => (
               <Link
                 href={`/reservations/${row.reservationId}`}
-                className="font-[var(--font-mono)] font-bold text-[var(--color-brand-700)] hover:underline"
+                className="inline-flex max-xl:min-h-[44px] max-xl:min-w-[44px] items-center font-[var(--font-mono)] font-bold text-[var(--color-brand-700)] hover:underline"
               >
                 {row.code}
               </Link>

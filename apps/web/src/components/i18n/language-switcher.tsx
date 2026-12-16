@@ -20,7 +20,7 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
       role="group"
       aria-label={t('language')}
       className={cn(
-        'inline-flex h-8 items-center gap-0.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-0.5',
+        'inline-flex h-8 max-xl:h-auto items-center gap-0.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-0.5',
         className,
       )}
     >
@@ -30,19 +30,21 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
       />
       {LOCALE_OPTIONS.map((code) => {
         const active = locale === code;
+        const actionLabel = code === 'vi' ? t('switchToVi') : t('switchToEn');
         return (
           <button
             key={code}
             type="button"
             onClick={() => setLocale(code)}
             aria-pressed={active}
-            aria-label={code === 'vi' ? t('switchToVi') : t('switchToEn')}
+            aria-label={`${code.toUpperCase()} — ${actionLabel}`}
+            title={actionLabel}
             data-testid={`lang-switch-${code}`}
             className={cn(
-              'inline-flex h-6 items-center justify-center rounded-[calc(var(--radius-sm)-2px)] px-2 text-xs font-semibold uppercase tracking-wide transition-colors cursor-pointer',
+              'inline-flex h-6 max-xl:min-h-[44px] max-xl:min-w-[44px] items-center justify-center rounded-[calc(var(--radius-sm)-2px)] px-2 text-xs font-semibold uppercase tracking-wide transition-colors cursor-pointer',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]',
               active
-                ? 'bg-[var(--color-surface)] text-[var(--color-brand)] shadow-[var(--shadow-xs)]'
+                ? 'bg-[var(--color-surface)] text-[var(--color-brand-700)] shadow-[var(--shadow-xs)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]',
             )}
           >

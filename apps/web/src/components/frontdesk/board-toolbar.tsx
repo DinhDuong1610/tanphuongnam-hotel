@@ -118,7 +118,7 @@ export function BoardToolbar({
                 aria-pressed={active}
                 onClick={() => onDaysChange(opt.days)}
                 className={cn(
-                  'inline-flex h-6 items-center rounded-[var(--radius-xs)] px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
+                  'inline-flex h-6 max-xl:min-h-[44px] max-xl:min-w-[44px] items-center justify-center rounded-[var(--radius-xs)] px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]',
                   active
                     ? 'bg-[var(--color-surface)] font-semibold text-[var(--color-brand-700)] shadow-[var(--shadow-xs)]'
@@ -142,7 +142,7 @@ export function BoardToolbar({
             aria-pressed={activeSort === 'class'}
             onClick={() => onSortChange('class')}
             className={cn(
-              'inline-flex h-6 items-center rounded-[var(--radius-xs)] px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
+              'inline-flex h-6 max-xl:min-h-[44px] max-xl:min-w-[44px] items-center justify-center rounded-[var(--radius-xs)] px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]',
               activeSort === 'class'
                 ? 'bg-[var(--color-surface)] font-semibold text-[var(--color-brand-700)] shadow-[var(--shadow-xs)]'
@@ -157,7 +157,7 @@ export function BoardToolbar({
             aria-pressed={activeSort === 'number'}
             onClick={() => onSortChange('number')}
             className={cn(
-              'inline-flex h-6 items-center rounded-[var(--radius-xs)] px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
+              'inline-flex h-6 max-xl:min-h-[44px] max-xl:min-w-[44px] items-center justify-center rounded-[var(--radius-xs)] px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]',
               activeSort === 'number'
                 ? 'bg-[var(--color-surface)] font-semibold text-[var(--color-brand-700)] shadow-[var(--shadow-xs)]'

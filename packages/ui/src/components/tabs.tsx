@@ -19,7 +19,7 @@ export const TabsList = React.forwardRef<
     ref={ref}
     data-variant={variant}
     className={cn(
-      'inline-flex items-center',
+      'inline-flex max-w-full items-center overflow-x-auto',
       variant === 'line'
         ? 'w-full gap-1 border-b border-[var(--color-border)] bg-transparent'
         : 'gap-1 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-1',
@@ -42,12 +42,12 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-colors cursor-pointer select-none',
+      'inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-colors cursor-pointer select-none max-xl:min-h-[44px]',
       'text-[var(--text-base)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]',
       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]',
       'disabled:pointer-events-none disabled:opacity-50',
       variant === 'line'
-        ? 'relative -mb-px border-b-2 border-transparent px-3 py-2 data-[state=active]:border-[var(--color-brand)] data-[state=active]:text-[var(--color-brand)]'
+        ? 'relative -mb-px border-b-2 border-transparent px-3 py-2 data-[state=active]:border-[var(--color-brand)] data-[state=active]:text-[var(--color-brand-700)]'
         : 'rounded-[var(--radius-sm)] px-3 py-1.5 text-[var(--text-sm)] data-[state=active]:bg-[var(--color-surface)] data-[state=active]:text-[var(--color-text)] data-[state=active]:shadow-[var(--shadow-xs)]',
       className,
     )}

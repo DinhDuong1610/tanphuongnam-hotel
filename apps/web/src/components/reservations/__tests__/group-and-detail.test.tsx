@@ -3,7 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CreateGroupReservationRequest } from '@tpn/contracts';
 import { Toaster, TooltipProvider, addDaysIso, formatDisplayDate, todayHotelIso } from '@tpn/ui';
 import { GroupReservationForm } from '@/components/reservations/group-reservation-form';
@@ -43,6 +43,10 @@ describe('GroupReservationForm & ReservationDetailView (FE-05)', () => {
     mockPush.mockReset();
     window.localStorage.clear();
     resetMockState({ authenticatedAs: 'minh' });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('creates a group reservation with 2 room class lines and redirects to /frontdesk with B-code toast', async () => {
@@ -183,6 +187,7 @@ describe('GroupReservationForm & ReservationDetailView (FE-05)', () => {
   }, 15_000);
 
   it('shows 422 missing F12 fields on check-in and jumps to highlighted Guest tab, and checks in/out valid rooms', async () => {
+    vi.stubEnv('NEXT_PUBLIC_FEATURE_RESIDENCE', 'enabled');
     const user = userEvent.setup();
     setActiveMockUser('minh');
 
