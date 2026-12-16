@@ -3,7 +3,7 @@
     "hotelName": "Tân Phương Nam Hotel",
     "shortName": "TPN Front Desk",
     "subtitle": "Front Desk & Cashier Management System",
-    "location": "Da Nang · 44 rooms",
+    "location": "Da Nang",
     "loadingSession": "Loading session...",
     "mockHint": "Mock mode (MSW): minh / ChangeMe@123 (or huyen for first-login password change)"
   },
@@ -199,7 +199,7 @@
     "placeholderHint": "The application shell and authentication guard are ready. Detailed workflows for this screen will be built in the scheduled milestone.",
     "frontdesk": {
       "title": "Front Desk",
-      "description": "Interactive 44-room Gantt board (2w / 3w / month), live status counters, and quick reception actions."
+      "description": "Interactive room Gantt board (2w / 3w / month), live status counters, and quick reception actions."
     },
     "housekeeping": {
       "title": "Housekeeping",
@@ -939,7 +939,19 @@
     "validationUsd": "Invalid USD amount (non-negative, max 2 decimal places).",
     "validationStdPersons": "Standard guests must be between 1 and 10.",
     "neverUpdated": "Never updated",
-    "updatedByAt": "{user} · {time}"
+    "updatedByAt": "{user} · {time}",
+    "visibility": {
+      "title": "Visible Rooms",
+      "description": "Toggle rooms on to show them on the Front Desk board, availability, housekeeping, and room pickers. Turn off to hide unused or virtual rooms.",
+      "summaryBadge": "{visible} / {total} rooms shown",
+      "classCount": "{visible}/{total} shown",
+      "virtualBadge": "Virtual",
+      "hiddenBadge": "Hidden",
+      "switchAria": "Show room {room} ({roomClass})",
+      "shownToast": "Room {room} is now visible.",
+      "hiddenToast": "Room {room} is now hidden.",
+      "errorToast": "Could not update room visibility."
+    }
   },
   "apiErrors": {
     "ROOM_OVERLAP": "This room already has an overlapping booking in the selected period.",

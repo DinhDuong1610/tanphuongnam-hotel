@@ -102,6 +102,7 @@ function MoveRoomDialogForm({
         if (freeRoom.roomId === slot.roomId) return false;
         if (inHouseOccupiedRoomIds.has(freeRoom.roomId)) return false;
         const meta = roomMetaById.get(freeRoom.roomId);
+        if (meta?.hidden) return false;
         if (
           meta &&
           (meta.hkStatus === 'OUT_OF_ORDER' ||

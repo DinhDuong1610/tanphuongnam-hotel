@@ -33,6 +33,7 @@ import {
   isApiClientError,
   parseHousekeepingConflictDetails,
   useBulkSetHkStatus,
+  useCatalog,
   useCleanFloor,
   useHousekeepingBoard,
   useSetRoomHkStatus,
@@ -68,6 +69,7 @@ export function HousekeepingView({ autoRefreshMs = 20_000 }: HousekeepingViewPro
   const { locale } = useAppLocale();
 
   const boardQuery = useHousekeepingBoard({}, { refetchInterval: autoRefreshMs });
+  const catalogQuery = useCatalog();
   const setStatusMutation = useSetRoomHkStatus();
   const bulkStatusMutation = useBulkSetHkStatus();
   const cleanFloorMutation = useCleanFloor();
@@ -87,7 +89,20 @@ export function HousekeepingView({ autoRefreshMs = 20_000 }: HousekeepingViewPro
   const [cleanFloorError, setCleanFloorError] = React.useState<string | null>(null);
   const [pageError, setPageError] = React.useState<HousekeepingErrorModel | null>(null);
 
-  const allRooms = React.useMemo(() => boardQuery.data?.rooms ?? [], [boardQuery.data?.rooms]);
+  const hiddenRoomIds = React.useMemo(
+    () =>
+      new Set(
+        (catalogQuery.data?.rooms ?? [])
+          .filter((room) => room.hidden)
+          .map((room) => room.id),
+      ),
+    [catalogQuery.data?.rooms],
+  );
+
+  const allRooms = React.useMemo(
+    () => (boardQuery.data?.rooms ?? []).filter((room) => !hiddenRoomIds.has(room.roomId)),
+    [boardQuery.data?.rooms, hiddenRoomIds],
+  );
 
   const roomById = React.useMemo(() => {
     const map = new Map<string, HousekeepingRoomData>();

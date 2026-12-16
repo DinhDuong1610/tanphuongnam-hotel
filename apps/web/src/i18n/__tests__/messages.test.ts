@@ -39,5 +39,12 @@ describe('i18n messages & mock catalog parity', () => {
     expect(parsed.success).toBe(true);
     expect(mockCatalog.roomClasses).toHaveLength(9);
     expect(mockCatalog.rooms).toHaveLength(44);
+    expect(mockCatalog.rooms.filter((r) => r.hidden).map((r) => r.number)).toEqual([
+      '801',
+      '802',
+      '9000',
+      '9001',
+    ]);
+    expect(mockCatalog.rooms.filter((r) => !r.hidden)).toHaveLength(40);
   });
 });

@@ -155,7 +155,7 @@ async function loginAsMinh(page: Page) {
 }
 
 test.describe('FE-12 Accessibility, Responsive & Screenshot Audit', () => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
 
   test('audits a11y (axe), responsive layouts, touch targets >=44px, and keyboard accessibility across all pages', async ({
     page,

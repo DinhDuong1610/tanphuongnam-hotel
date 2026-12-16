@@ -43,6 +43,7 @@ export {
   reportsApi,
   reservationsApi,
   roomClassesApi,
+  roomsApi,
   staysApi,
   type AvailabilityData,
   type AvailabilityQueryInput,
@@ -94,6 +95,7 @@ export {
   type UpdateReservationHeaderInput,
   type UpdateReservationRoomInput,
   type UpdateRoomClassPriceInput,
+  type UpdateRoomVisibilityInput,
 } from './endpoints';
 export {
   createAppQueryClient,
@@ -162,6 +164,7 @@ export {
   useUpdateReservationHeader,
   useUpdateReservationRoom,
   useUpdateRoomClassPrice,
+  useUpdateRoomVisibility,
   useVoucherPrintHtml,
   type BoardRangeDays,
 } from './hooks';

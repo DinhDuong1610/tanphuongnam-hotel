@@ -165,7 +165,7 @@ describe('MoveRoomDialog & ChangePriceFromDateDialog (FE-06)', () => {
       'Không thể chuyển phòng vì phòng đích đang có khách ở hoặc bị trùng lịch.',
     );
 
-    // Toggle allow different class -> expands available rooms across classes
+    // Toggle allow different class -> expands available rooms across classes while excluding hidden rooms (801, 802, 9000, 9001)
     reject409 = false;
     await user.click(screen.getByTestId('move-allow-diff-class'));
     await user.click(screen.getByRole('combobox', { name: /Phòng đích/ }));
@@ -173,5 +173,9 @@ describe('MoveRoomDialog & ChangePriceFromDateDialog (FE-06)', () => {
     await waitFor(() => {
       expect(within(diffListbox).getByText(/201 \(TWJUI\)/)).toBeInTheDocument();
     });
+    expect(within(diffListbox).queryByText(/801/)).not.toBeInTheDocument();
+    expect(within(diffListbox).queryByText(/802/)).not.toBeInTheDocument();
+    expect(within(diffListbox).queryByText(/9000/)).not.toBeInTheDocument();
+    expect(within(diffListbox).queryByText(/9001/)).not.toBeInTheDocument();
   }, 15_000);
 });

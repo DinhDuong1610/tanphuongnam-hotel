@@ -337,4 +337,34 @@ describe('GroupReservationForm & ReservationDetailView (FE-05)', () => {
     expect(regFrame.getAttribute('srcdoc')).toContain('B000043');
     await user.click(within(regDialog).getByTestId('registration-card-print-dialog-close'));
   }, 20_000);
+
+  it('excludes hidden rooms from reservation room assignment picker', async () => {
+    const user = userEvent.setup();
+    setActiveMockUser('minh');
+
+    // Mock room 205 (DLXFAM) as hidden in catalog while 207 remains visible
+    server.use(
+      http.get(/\/api\/v1\/catalog(?:\?.*)?$/, () =>
+        HttpResponse.json({
+          ...mockCatalog,
+          rooms: mockCatalog.rooms.map((r) =>
+            r.number === '205' ? { ...r, hidden: true } : r,
+          ),
+        }),
+      ),
+    );
+
+    wrapUi(
+      <ReservationDetailView
+        reservationId="00000000-0202-4000-8000-000000000002"
+        initialTab="assign"
+      />,
+    );
+
+    await screen.findByTestId('auto-assign-button');
+    const row0 = screen.getByTestId('assign-row-00000000-0102-4000-8000-000000000002');
+    await user.click(within(row0).getByRole('combobox'));
+    const listbox = await screen.findByRole('listbox');
+    expect(within(listbox).queryByText(/Phòng 205/)).not.toBeInTheDocument();
+  }, 15_000);
 });

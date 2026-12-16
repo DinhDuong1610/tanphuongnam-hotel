@@ -88,5 +88,9 @@ describe('ReservationsSearchView & AvailabilityDialog (FE-05)', () => {
       expect(within(dialog).getAllByText('TWJUI').length).toBeGreaterThan(0);
       expect(within(dialog).getByText('201')).toBeInTheDocument();
     });
+    expect(within(dialog).queryByText('801')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('802')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('9000')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('9001')).not.toBeInTheDocument();
   }, 15_000);
 });

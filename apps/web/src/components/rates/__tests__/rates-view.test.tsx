@@ -2,16 +2,17 @@ import * as React from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { HttpResponse, http } from 'msw';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Toaster, TooltipProvider } from '@tpn/ui';
 import { RatesView } from '@/components/rates/rates-view';
 import { LocaleProvider } from '@/i18n/locale-provider';
 import { createAppQueryClient } from '@/lib/api';
+import { server } from '@/mocks/node';
 import { resetMockState } from '@/mocks/state';
 
-function renderRatesView() {
-  const queryClient = createAppQueryClient();
-  return render(
+function renderRatesView(queryClient = createAppQueryClient()) {
+  const rendered = render(
     <QueryClientProvider client={queryClient}>
       <LocaleProvider initialLocale="vi">
         <TooltipProvider delayDuration={0}>
@@ -21,6 +22,7 @@ function renderRatesView() {
       </LocaleProvider>
     </QueryClientProvider>,
   );
+  return { ...rendered, queryClient };
 }
 
 describe('RatesView (F10)', () => {
@@ -74,5 +76,74 @@ describe('RatesView (F10)', () => {
       expect(screen.getByTestId('rate-usd-value-TWJUI')).toHaveTextContent('$48.00');
     });
     expect(await screen.findByText('Đã cập nhật giá hạng TWJUI thành công.')).toBeVisible();
+  }, 15_000);
+
+  it('lists all rooms grouped by class with visibility switches, toggles optimistically with toast and query invalidation, and rolls back on error', async () => {
+    const user = userEvent.setup();
+    const { queryClient } = renderRatesView();
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    await screen.findByTestId('room-visibility-section');
+    expect(await screen.findByTestId('room-visibility-summary-badge')).toHaveTextContent(
+      '40 / 44 phòng hiển thị',
+    );
+    expect(screen.getByTestId('room-visibility-group-TWJUI')).toBeInTheDocument();
+    expect(screen.getByTestId('room-visibility-group-SINGLE')).toBeInTheDocument();
+    expect(screen.getByTestId('room-visibility-group-DOOM')).toBeInTheDocument();
+
+    const switch201 = screen.getByTestId('room-visibility-switch-201');
+    const switch801 = screen.getByTestId('room-visibility-switch-801');
+    const switch9000 = screen.getByTestId('room-visibility-switch-9000');
+    expect(switch201).toHaveAttribute('data-state', 'checked');
+    expect(switch801).toHaveAttribute('data-state', 'unchecked');
+    expect(switch9000).toHaveAttribute('data-state', 'unchecked');
+
+    // Toggle 201 hidden -> calls PATCH /rooms/:id/visibility, shows toast, invalidates catalog/board/availability
+    await user.click(switch201);
+    expect(await screen.findByText('Đã ẩn phòng 201.')).toBeVisible();
+    expect(screen.getByTestId('room-visibility-switch-201')).toHaveAttribute(
+      'data-state',
+      'unchecked',
+    );
+    expect(screen.getByTestId('room-visibility-summary-badge')).toHaveTextContent(
+      '39 / 44 phòng hiển thị',
+    );
+
+    expect(invalidateSpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['catalog'] }));
+    expect(invalidateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ['frontdesk', 'board'] }),
+    );
+    expect(invalidateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ['availability'] }),
+    );
+
+    // Toggle 801 visible -> calls PATCH with hidden=false
+    await user.click(screen.getByTestId('room-visibility-switch-801'));
+    expect(await screen.findByText('Đã bật hiển thị phòng 801.')).toBeVisible();
+    expect(screen.getByTestId('room-visibility-switch-801')).toHaveAttribute(
+      'data-state',
+      'checked',
+    );
+    expect(screen.getByTestId('room-visibility-summary-badge')).toHaveTextContent(
+      '40 / 44 phòng hiển thị',
+    );
+
+    // Error rollback
+    server.use(
+      http.patch(/\/api\/v1\/rooms\/([^/]+)\/visibility$/, () =>
+        HttpResponse.json(
+          { code: 'INTERNAL_ERROR', message: 'Lỗi lưu trạng thái phòng' },
+          { status: 500 },
+        ),
+      ),
+    );
+    await user.click(screen.getByTestId('room-visibility-switch-801'));
+    expect(await screen.findByText('Lỗi lưu trạng thái phòng')).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByTestId('room-visibility-switch-801')).toHaveAttribute(
+        'data-state',
+        'checked',
+      );
+    });
   }, 15_000);
 });

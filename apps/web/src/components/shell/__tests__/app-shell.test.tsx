@@ -42,7 +42,7 @@ describe('AppShell navigation feature flags', () => {
     vi.unstubAllEnvs();
   });
 
-  it('hides residence and invoices nav items when flags are off (default)', async () => {
+  it('hides residence group completely and keeps invoices hidden when flags are off (default)', async () => {
     const user = userEvent.setup();
     vi.stubEnv('NEXT_PUBLIC_FEATURE_RESIDENCE', '');
     vi.stubEnv('NEXT_PUBLIC_FEATURE_INVOICES', '');
@@ -51,21 +51,19 @@ describe('AppShell navigation feature flags', () => {
 
     const desktopNav = await screen.findByRole('navigation');
     expect(within(desktopNav).getByRole('link', { name: 'Báo cáo' })).toBeInTheDocument();
-    expect(within(desktopNav).queryByRole('link', { name: 'Khai báo lưu trú' })).not.toBeInTheDocument();
-    expect(screen.getByTestId('portal-sync-header-indicator')).toHaveAttribute(
-      'href',
-      '/residence/portal-sync',
-    );
+    expect(
+      within(desktopNav).queryByRole('button', { name: 'Khai báo lưu trú' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(desktopNav).queryByRole('link', { name: 'Khai báo lưu trú' }),
+    ).not.toBeInTheDocument();
 
-    // "Khai báo lưu trú" dropdown exposes "Đồng bộ dữ liệu" even when residence flag is off,
-    // while hiding the flagged "/residence" link.
-    await user.click(within(desktopNav).getByRole('button', { name: 'Khai báo lưu trú' }));
-    expect(await screen.findByRole('menuitem', { name: 'Đồng bộ dữ liệu' })).toHaveAttribute(
-      'href',
-      '/residence/portal-sync',
-    );
-    expect(screen.queryByRole('menuitem', { name: 'Khai báo lưu trú' })).not.toBeInTheDocument();
-    await user.keyboard('{Escape}');
+    const syncIndicator = screen.getByTestId('portal-sync-header-indicator');
+    expect(syncIndicator).toHaveAttribute('href', '/residence/portal-sync');
+    expect(syncIndicator).toHaveAttribute('aria-label', 'Đồng bộ dữ liệu');
+    await user.hover(syncIndicator);
+    const tooltips = await screen.findAllByRole('tooltip');
+    expect(tooltips.some((el) => el.textContent?.includes('Đồng bộ dữ liệu'))).toBe(true);
 
     // Open "Quản lý thanh toán" dropdown in desktop nav
     await user.click(within(desktopNav).getByRole('button', { name: 'Quản lý thanh toán' }));
@@ -74,21 +72,20 @@ describe('AppShell navigation feature flags', () => {
     expect(screen.queryByRole('menuitem', { name: 'Danh sách thanh toán' })).not.toBeInTheDocument();
     await user.keyboard('{Escape}');
 
-    // Open mobile drawer and verify both hidden there too, while portal sync remains visible
+    // Open mobile drawer and verify residence group and both residence items are absent
     await user.click(screen.getByTestId('mobile-menu-trigger'));
     const drawer = await screen.findByRole('dialog');
     expect(within(drawer).getByRole('link', { name: 'Đặt cọc' })).toBeInTheDocument();
     expect(within(drawer).getByRole('link', { name: 'Phiếu chi' })).toBeInTheDocument();
-    expect(within(drawer).getByRole('link', { name: 'Đồng bộ dữ liệu' })).toHaveAttribute(
-      'href',
-      '/residence/portal-sync',
-    );
     expect(within(drawer).getByRole('link', { name: 'Báo cáo' })).toBeInTheDocument();
-    expect(within(drawer).queryByRole('link', { name: 'Khai báo lưu trú' })).not.toBeInTheDocument();
-    expect(within(drawer).queryByRole('link', { name: 'Danh sách thanh toán' })).not.toBeInTheDocument();
+    expect(within(drawer).queryByText('Khai báo lưu trú')).not.toBeInTheDocument();
+    expect(within(drawer).queryByRole('link', { name: 'Đồng bộ dữ liệu' })).not.toBeInTheDocument();
+    expect(
+      within(drawer).queryByRole('link', { name: 'Danh sách thanh toán' }),
+    ).not.toBeInTheDocument();
   });
 
-  it('shows residence and invoices nav items when both flags are "enabled"', async () => {
+  it('keeps residence nav group hidden even when residence flag is "enabled", while showing invoices', async () => {
     const user = userEvent.setup();
     vi.stubEnv('NEXT_PUBLIC_FEATURE_RESIDENCE', 'enabled');
     vi.stubEnv('NEXT_PUBLIC_FEATURE_INVOICES', 'enabled');
@@ -96,14 +93,16 @@ describe('AppShell navigation feature flags', () => {
     renderShell();
 
     const desktopNav = await screen.findByRole('navigation');
-    await user.click(within(desktopNav).getByRole('button', { name: 'Khai báo lưu trú' }));
-    const residenceItem = await screen.findByRole('menuitem', { name: 'Khai báo lưu trú' });
-    expect(residenceItem).toHaveAttribute('href', '/residence');
-    expect(screen.getByRole('menuitem', { name: 'Đồng bộ dữ liệu' })).toHaveAttribute(
+    expect(
+      within(desktopNav).queryByRole('button', { name: 'Khai báo lưu trú' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(desktopNav).queryByRole('link', { name: 'Khai báo lưu trú' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('portal-sync-header-indicator')).toHaveAttribute(
       'href',
       '/residence/portal-sync',
     );
-    await user.keyboard('{Escape}');
 
     await user.click(within(desktopNav).getByRole('button', { name: 'Quản lý thanh toán' }));
     const invoicesItem = await screen.findByRole('menuitem', { name: 'Danh sách thanh toán' });
@@ -112,14 +111,8 @@ describe('AppShell navigation feature flags', () => {
 
     await user.click(screen.getByTestId('mobile-menu-trigger'));
     const drawer = await screen.findByRole('dialog');
-    expect(within(drawer).getByRole('link', { name: 'Khai báo lưu trú' })).toHaveAttribute(
-      'href',
-      '/residence',
-    );
-    expect(within(drawer).getByRole('link', { name: 'Đồng bộ dữ liệu' })).toHaveAttribute(
-      'href',
-      '/residence/portal-sync',
-    );
+    expect(within(drawer).queryByText('Khai báo lưu trú')).not.toBeInTheDocument();
+    expect(within(drawer).queryByRole('link', { name: 'Đồng bộ dữ liệu' })).not.toBeInTheDocument();
     expect(within(drawer).getByRole('link', { name: 'Danh sách thanh toán' })).toHaveAttribute(
       'href',
       '/invoices',

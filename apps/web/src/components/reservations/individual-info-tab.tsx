@@ -85,6 +85,16 @@ export function IndividualInfoTab({
     [catalog.rooms, roomId],
   );
 
+  const hiddenRoomIds = React.useMemo(
+    () => new Set(catalog.rooms.filter((r) => r.hidden).map((r) => r.id)),
+    [catalog.rooms],
+  );
+
+  const visibleClassIds = React.useMemo(
+    () => new Set(catalog.rooms.filter((r) => !r.hidden).map((r) => r.roomClassId)),
+    [catalog.rooms],
+  );
+
   const roomClassOptions = React.useMemo<SelectOption[]>(() => {
     if (availability) {
       const availableClasses = availability.byClass.filter((item) => item.free > 0);
@@ -100,13 +110,15 @@ export function IndividualInfoTab({
       }));
     }
 
-    return catalog.roomClasses.map((rc) => ({
-      value: rc.id,
-      label: `${rc.code} — ${rc.name}`,
-      description: `${formatVnd(rc.rackRateVnd)} ₫`,
-      keywords: `${rc.code} ${rc.name}`,
-    }));
-  }, [availability, catalog.roomClasses, t]);
+    return catalog.roomClasses
+      .filter((rc) => catalog.rooms.length === 0 || visibleClassIds.has(rc.id))
+      .map((rc) => ({
+        value: rc.id,
+        label: `${rc.code} — ${rc.name}`,
+        description: `${formatVnd(rc.rackRateVnd)} ₫`,
+        keywords: `${rc.code} ${rc.name}`,
+      }));
+  }, [availability, catalog.roomClasses, catalog.rooms.length, t, visibleClassIds]);
 
   const roomOptions = React.useMemo<SelectOption[]>(() => {
     const classCode = selectedRoomClass?.code;
@@ -114,7 +126,7 @@ export function IndividualInfoTab({
 
     if (availability) {
       return availability.freeRooms
-        .filter((room) => room.roomClassCode === classCode)
+        .filter((room) => room.roomClassCode === classCode && !hiddenRoomIds.has(room.roomId))
         .map((room) => {
           const catalogRoom = catalog.rooms.find((r) => r.id === room.roomId);
           return {
@@ -132,6 +144,7 @@ export function IndividualInfoTab({
     return catalog.rooms
       .filter(
         (room) =>
+          !room.hidden &&
           room.roomClassCode === classCode &&
           room.hkStatus !== 'OUT_OF_ORDER' &&
           room.hkStatus !== 'REPAIR' &&
@@ -146,7 +159,7 @@ export function IndividualInfoTab({
         }),
         keywords: `${room.number} ${room.floor}`,
       }));
-  }, [availability, catalog.rooms, selectedRoomClass?.code, t]);
+  }, [availability, catalog.rooms, hiddenRoomIds, selectedRoomClass?.code, t]);
 
   const companyOptions = React.useMemo<SelectOption[]>(
     () =>

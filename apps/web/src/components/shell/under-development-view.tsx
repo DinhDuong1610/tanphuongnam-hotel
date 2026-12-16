@@ -109,8 +109,9 @@ export function UnderDevelopmentView({
   ];
 
   const catalog = catalogQuery.data;
-  const realRoomsCount = catalog ? catalog.rooms.filter((r) => !r.isVirtual).length : 0;
-  const virtualRoomsCount = catalog ? catalog.rooms.filter((r) => r.isVirtual).length : 0;
+  const visibleRooms = catalog ? catalog.rooms.filter((r) => !r.hidden) : [];
+  const realRoomsCount = visibleRooms.filter((r) => !r.isVirtual).length;
+  const virtualRoomsCount = visibleRooms.filter((r) => r.isVirtual).length;
 
   return (
     <div className="flex flex-col">
@@ -174,7 +175,7 @@ export function UnderDevelopmentView({
                   </Badge>
                   <Badge variant="default">
                     {t('common.catalogRoomsCount', {
-                      count: catalog.rooms.length,
+                      count: visibleRooms.length,
                       realCount: realRoomsCount,
                       virtualCount: virtualRoomsCount,
                     })}

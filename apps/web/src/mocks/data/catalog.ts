@@ -72,6 +72,8 @@ const ROOM_CLASS_SEEDS = [
   },
 ] as const;
 
+const HIDDEN_ROOM_NUMBERS = new Set(['801', '802', '9000', '9001']);
+
 const roomClasses: RoomClass[] = [];
 const rooms: Room[] = [];
 let roomIndex = 1;
@@ -106,6 +108,7 @@ for (const [sortIndex, rc] of ROOM_CLASS_SEEDS.entries()) {
       isVirtual,
       hkStatus: isRepair ? 'REPAIR' : isCleaning ? 'CLEANING' : isDirty ? 'DIRTY' : 'CLEAN',
       hkNote: isRepair ? 'Bảo trì thiết bị phòng' : null,
+      hidden: HIDDEN_ROOM_NUMBERS.has(number),
     });
     roomIndex += 1;
   }

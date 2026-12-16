@@ -48,9 +48,9 @@ test.describe('Frontdesk Gantt Board (MSW enabled)', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await loginAsMinh(page);
 
-    // 1. Verify 44 rooms, 14 day headers, and zero horizontal page overflow at 1440 & 1366
+    // 1. Verify 40 visible rooms (801, 802, 9000, 9001 hidden), 14 day headers, and zero horizontal page overflow at 1440 & 1366
     const grid = page.getByTestId('board-grid');
-    await expect(grid.locator('[role="row"]')).toHaveCount(45);
+    await expect(grid.locator('[role="row"]')).toHaveCount(41);
 
     for (const width of [1440, 1366]) {
       await page.setViewportSize({ width, height: 900 });
@@ -75,7 +75,7 @@ test.describe('Frontdesk Gantt Board (MSW enabled)', () => {
       CHECKED_OUT: 1,
       LATE_CHECKED_OUT: 1,
       LOCK: 1,
-      EMPTY: 30,
+      EMPTY: 26,
     };
     for (const [status, expectedCount] of Object.entries(expectedLegendCounts)) {
       const badge = legend.locator(`[data-status="${status}"]`);

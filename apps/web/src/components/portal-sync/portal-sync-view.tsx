@@ -427,7 +427,6 @@ function PortalSyncViewContent({ sync }: { sync: PortalSyncContextValue }) {
         description={tPages('description')}
         breadcrumbs={[
           { label: tCommon('home'), href: '/frontdesk' },
-          { label: tNav('groups.residence') },
           { label: tNav('items.portalSync') },
         ]}
         badge={

@@ -47,8 +47,10 @@ describe('HousekeepingView (FE-08)', () => {
     wrapUi(<HousekeepingView />);
 
     await screen.findByTestId('hk-floor-section-2');
-    expect(screen.getByTestId('hk-floor-section-8')).toBeInTheDocument();
-    expect(screen.getByTestId('hk-floor-section-0')).toBeInTheDocument();
+    expect(screen.queryByTestId('hk-floor-section-8')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('hk-floor-section-0')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('hk-room-card-801')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('hk-room-card-9000')).not.toBeInTheDocument();
 
     // Room 202: DIRTY + IN_HOUSE + Nguyễn Văn An
     const card202 = screen.getByTestId('hk-room-card-202');
@@ -62,11 +64,11 @@ describe('HousekeepingView (FE-08)', () => {
     expect(screen.getByTestId('hk-room-card-204')).toHaveAttribute('data-occupancy', 'ARRIVAL');
     expect(screen.getByTestId('hk-room-note-206')).toHaveTextContent('Bảo trì thiết bị phòng');
 
-    // Counters match seed (35 CLEAN, 3 DIRTY, 1 CLEANING, 0 OUT_OF_ORDER, 2 REPAIR, 0 LOCKED -> wait: 44 total)
+    // Counters match visible rooms (34 CLEAN, 3 DIRTY, 1 CLEANING, 0 OUT_OF_ORDER, 2 REPAIR, 0 LOCKED = 40 total)
     expect(screen.getByTestId('hk-counter-DIRTY')).toHaveTextContent('3');
     expect(screen.getByTestId('hk-counter-CLEANING')).toHaveTextContent('1');
     expect(screen.getByTestId('hk-counter-REPAIR')).toHaveTextContent('2');
-    expect(screen.getByTestId('hk-counter-CLEAN')).toHaveTextContent('38');
+    expect(screen.getByTestId('hk-counter-CLEAN')).toHaveTextContent('34');
 
     // Filter by status DIRTY -> only 202, 404, 604 visible
     await user.click(screen.getByTestId('hk-filter-status-DIRTY'));

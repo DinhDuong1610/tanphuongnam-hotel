@@ -244,10 +244,10 @@ test.describe('FE-14 Portal Sync (mocked bridge + MSW)', () => {
 
     await loginAsMinh(page);
 
-    // Navigate via Khai báo lưu trú -> Đồng bộ dữ liệu
+    // Navigate via header sync icon (Khai báo lưu trú menu group is hidden)
     const nav = page.getByRole('navigation');
-    await nav.getByRole('button', { name: 'Khai báo lưu trú' }).click();
-    await page.getByRole('menuitem', { name: 'Đồng bộ dữ liệu' }).click();
+    await expect(nav.getByRole('button', { name: 'Khai báo lưu trú' })).toHaveCount(0);
+    await page.getByTestId('portal-sync-header-indicator').click();
     await expect(page).toHaveURL(/\/residence\/portal-sync$/);
 
     await expect(page.getByRole('heading', { name: 'Đồng bộ dữ liệu' })).toBeVisible();

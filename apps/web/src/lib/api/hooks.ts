@@ -28,6 +28,7 @@ import type {
   ReportName,
   Reservation,
   ReservationRoom,
+  Room,
   RoomClass,
   SessionResponse,
 } from '@tpn/contracts';
@@ -91,6 +92,7 @@ import {
   reportsApi,
   reservationsApi,
   roomClassesApi,
+  roomsApi,
   staysApi,
 } from './endpoints';
 import { useMswReady } from './msw-context';
@@ -271,6 +273,62 @@ export function useUpdateRoomClassPrice() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.catalog });
       void queryClient.invalidateQueries({ queryKey: ['availability'] });
       void queryClient.invalidateQueries({ queryKey: ['pricing', 'quote'] });
+    },
+  });
+}
+
+export function useUpdateRoomVisibility() {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    Room,
+    Error,
+    { id: string; hidden: boolean },
+    { id: string; previousHidden?: boolean }
+  >({
+    mutationFn: ({ id, hidden }) => roomsApi.updateVisibility(id, { hidden }),
+    onMutate: async ({ id, hidden }) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.catalog });
+      const currentCatalog = queryClient.getQueryData<CatalogResponse>(queryKeys.catalog);
+      const previousHidden = currentCatalog?.rooms.find((r) => r.id === id)?.hidden;
+
+      queryClient.setQueryData<CatalogResponse | undefined>(queryKeys.catalog, (prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          rooms: prev.rooms.map((r) => (r.id === id ? { ...r, hidden } : r)),
+        };
+      });
+
+      return { id, previousHidden };
+    },
+    onError: (_err, _vars, context) => {
+      if (context && context.previousHidden !== undefined) {
+        queryClient.setQueryData<CatalogResponse | undefined>(queryKeys.catalog, (prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            rooms: prev.rooms.map((r) =>
+              r.id === context.id ? { ...r, hidden: context.previousHidden! } : r,
+            ),
+          };
+        });
+      }
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData<CatalogResponse | undefined>(queryKeys.catalog, (prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          rooms: prev.rooms.map((r) => (r.id === updated.id ? updated : r)),
+        };
+      });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.catalog });
+      void queryClient.invalidateQueries({ queryKey: ['frontdesk', 'board'] });
+      void queryClient.invalidateQueries({ queryKey: ['availability'] });
+      void queryClient.invalidateQueries({ queryKey: ['housekeeping'] });
     },
   });
 }

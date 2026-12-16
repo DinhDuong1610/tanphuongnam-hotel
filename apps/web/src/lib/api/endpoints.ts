@@ -63,6 +63,7 @@ import {
   ReservationRoom,
   ReservationSearchQuery,
   ReservationSearchResponse,
+  Room,
   RoomClass,
   SessionResponse,
   SetHkStatusRequest,
@@ -74,6 +75,7 @@ import {
   StaySelection,
   UpdatePaymentVoucher,
   UpdateRoomClassPriceRequest,
+  UpdateRoomVisibilityRequest,
   Uuid,
   Vnd,
 } from '@tpn/contracts';
@@ -103,6 +105,7 @@ export type ReservationSearchQueryInput = z.input<typeof ReservationSearchQuery>
 export type ReservationSearchRowData = z.infer<typeof ReservationSearchResponse>['items'][number];
 export type ReservationSearchData = z.infer<typeof ReservationSearchResponse>;
 export type UpdateRoomClassPriceInput = z.input<typeof UpdateRoomClassPriceRequest>;
+export type UpdateRoomVisibilityInput = z.input<typeof UpdateRoomVisibilityRequest>;
 
 export interface UpdateReservationHeaderInput {
   companyId?: string | null;
@@ -213,6 +216,18 @@ export const roomClassesApi = {
       body: input,
       bodySchema: UpdateRoomClassPriceRequest,
       responseSchema: RoomClass,
+    });
+  },
+};
+
+export const roomsApi = {
+  updateVisibility(id: string, input: UpdateRoomVisibilityInput): Promise<Room> {
+    const validId = Uuid.parse(id);
+    return apiRequest(`/rooms/${validId}/visibility`, {
+      method: 'PATCH',
+      body: input,
+      bodySchema: UpdateRoomVisibilityRequest,
+      responseSchema: Room,
     });
   },
 };

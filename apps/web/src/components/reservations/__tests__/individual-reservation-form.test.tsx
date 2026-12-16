@@ -443,4 +443,60 @@ describe('IndividualReservationForm component', () => {
     );
     expect(screen.getByText('Vui lòng nhập họ và tên khách.')).toBeInTheDocument();
   }, 15_000);
+
+  it('excludes hidden rooms (801, 802, 9000, 9001 and dynamically hidden) from booking room pickers', async () => {
+    const user = userEvent.setup();
+    const room301 = mockCatalog.rooms.find((r) => r.number === '301')!;
+    const room801 = mockCatalog.rooms.find((r) => r.number === '801')!;
+
+    // Simulate availability even if an endpoint forgot to filter hidden rooms
+    server.use(
+      http.get(/\/api\/v1\/availability(?:\?.*)?$/, () =>
+        HttpResponse.json({
+          byClass: [
+            {
+              roomClassId: mockCatalog.roomClasses[0]!.id,
+              code: 'TWJUI',
+              name: 'Twin Junior',
+              total: 4,
+              free: 2,
+              rackRateVnd: 1_090_000,
+            },
+          ],
+          freeRooms: [
+            { roomId: room201.id, number: '201', roomClassCode: 'TWJUI', floor: 2 },
+            { roomId: room301.id, number: '301', roomClassCode: 'TWJUI', floor: 3 },
+            { roomId: room801.id, number: '801', roomClassCode: 'SINGLE', floor: 8 },
+          ],
+        }),
+      ),
+      http.get(/\/api\/v1\/catalog(?:\?.*)?$/, () =>
+        HttpResponse.json({
+          ...mockCatalog,
+          rooms: mockCatalog.rooms.map((r) =>
+            r.number === '301' ? { ...r, hidden: true } : r,
+          ),
+        }),
+      ),
+    );
+
+    renderIndividualForm({ initialFrom: fromDate, initialTo: toDate });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Hạng phòng/)).toHaveTextContent('TWJUI');
+    });
+
+    // Class dropdown excludes SINGLE and DOOM
+    await user.click(screen.getByLabelText(/Hạng phòng/));
+    const classListbox = await screen.findByRole('listbox');
+    expect(within(classListbox).queryByRole('option', { name: /SINGLE/ })).not.toBeInTheDocument();
+    expect(within(classListbox).queryByRole('option', { name: /DOOM/ })).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    // Room dropdown shows 201 and excludes hidden room 301
+    await user.click(screen.getByLabelText(/Phòng cụ thể/));
+    const roomListbox = await screen.findByRole('listbox');
+    expect(within(roomListbox).getByRole('option', { name: /Phòng 201/ })).toBeInTheDocument();
+    expect(within(roomListbox).queryByRole('option', { name: /Phòng 301/ })).not.toBeInTheDocument();
+  }, 15_000);
 });

@@ -107,6 +107,22 @@ export function AvailabilityPanel({
     () => catalog?.priceTypes.find((pt) => pt.id === effectivePriceTypeId) ?? null,
     [catalog?.priceTypes, effectivePriceTypeId],
   );
+  const hiddenRoomIds = React.useMemo(
+    () =>
+      new Set(
+        (catalog?.rooms ?? [])
+          .filter((room) => room.hidden)
+          .map((room) => room.id),
+      ),
+    [catalog?.rooms],
+  );
+  const visibleFreeRooms = React.useMemo(
+    () =>
+      (availabilityQuery.data?.freeRooms ?? []).filter(
+        (room) => !hiddenRoomIds.has(room.roomId),
+      ),
+    [availabilityQuery.data?.freeRooms, hiddenRoomIds],
+  );
   const isFoc = Boolean(selectedPriceType?.isFoc);
   const usdRate = catalog?.currencies.find((c) => c.code === 'USD')?.rateToVnd ?? 25_000;
 
@@ -373,11 +389,11 @@ export function AvailabilityPanel({
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-[var(--text-md)]">
-                {t('freeRoomsTitle', { count: availabilityQuery.data.freeRooms.length })}
+                {t('freeRoomsTitle', { count: visibleFreeRooms.length })}
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {availabilityQuery.data.freeRooms.length === 0 ? (
+              {visibleFreeRooms.length === 0 ? (
                 <EmptyState
                   icon={<BedDouble className="h-5 w-5" />}
                   title={t('emptyRooms')}
@@ -387,7 +403,7 @@ export function AvailabilityPanel({
                   dense
                   maxHeight={320}
                   stickyHeader
-                  data={availabilityQuery.data.freeRooms}
+                  data={visibleFreeRooms}
                   columns={roomColumns}
                   getRowId={(row) => row.roomId}
                 />

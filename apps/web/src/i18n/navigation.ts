@@ -112,25 +112,6 @@ export const APP_NAV_GROUPS: readonly NavGroupConfig[] = [
     ],
   },
   {
-    id: 'residence',
-    labelKey: 'nav.groups.residence',
-    items: [
-      {
-        id: 'residence',
-        labelKey: 'nav.items.residence',
-        href: '/residence',
-        matchPath: '/residence',
-        feature: 'residence',
-      },
-      {
-        id: 'portalSync',
-        labelKey: 'nav.items.portalSync',
-        href: '/residence/portal-sync',
-        matchPath: '/residence/portal-sync',
-      },
-    ],
-  },
-  {
     id: 'reports',
     labelKey: 'nav.groups.reports',
     href: '/reports',

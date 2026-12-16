@@ -57,15 +57,20 @@ function RoomAssignmentRow({
 
   const roomOptions = React.useMemo<SelectOption[]>(() => {
     const freeList = availabilityQuery.data?.freeRooms ?? [];
-    const options: SelectOption[] = freeList.map((room) => {
-      const meta = catalog.rooms.find((r) => r.id === room.roomId);
-      return {
-        value: room.roomId,
-        label: `${t('header.roomLabelPrefix')} ${room.number}`,
-        description: `Tầng ${room.floor}${meta?.area ? ` · ${meta.area}` : ''}`,
-        keywords: `${room.number} ${room.floor}`,
-      };
-    });
+    const options: SelectOption[] = freeList
+      .filter((room) => {
+        const meta = catalog.rooms.find((r) => r.id === room.roomId);
+        return !meta?.hidden;
+      })
+      .map((room) => {
+        const meta = catalog.rooms.find((r) => r.id === room.roomId);
+        return {
+          value: room.roomId,
+          label: `${t('header.roomLabelPrefix')} ${room.number}`,
+          description: `Tầng ${room.floor}${meta?.area ? ` · ${meta.area}` : ''}`,
+          keywords: `${room.number} ${room.floor}`,
+        };
+      });
 
     // Keep currently assigned room selectable/visible in options if assigned
     if (slot.roomId && slot.roomNumber && !options.some((o) => o.value === slot.roomId)) {
