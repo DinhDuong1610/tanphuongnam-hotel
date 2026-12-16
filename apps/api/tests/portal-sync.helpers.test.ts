@@ -1,5 +1,9 @@
 ﻿import { describe, expect, it } from "vitest";
 import {
+  declarationInterval,
+  intervalGroups,
+  overlaps,
+  groupFailureReason,
   canonicalJson,
   groupKey,
   nightsBetween,
@@ -90,6 +94,97 @@ describe("KBTT normalization (fake data)", () => {
         instant("2043-01-01T13:00:00+07:00"),
       ),
     ).toBe(1);
+  });
+  it("unions transitive intervals by room in arrival order, keeping end-exclusive boundaries separate", () => {
+    const make = (
+      id: string,
+      roomNumber: string,
+      start: string,
+      end: string,
+    ) => ({
+      id,
+      roomNumber,
+      arrivalAt: new Date(start),
+      departedAt: new Date(end),
+      expectedDepartureAt: null,
+    });
+    const early = make(
+      "early",
+      "101",
+      "2043-01-01T10:00:00+07:00",
+      "2043-01-04T10:00:00+07:00",
+    );
+    const middle = make(
+      "middle",
+      "101",
+      "2043-01-03T10:00:00+07:00",
+      "2043-01-06T10:00:00+07:00",
+    );
+    const late = make(
+      "late",
+      "101",
+      "2043-01-05T10:00:00+07:00",
+      "2043-01-08T10:00:00+07:00",
+    );
+    const other = make(
+      "other",
+      "102",
+      "2043-01-03T10:00:00+07:00",
+      "2043-01-06T10:00:00+07:00",
+    );
+    const adjacent = make(
+      "adjacent",
+      "101",
+      "2043-01-08T10:00:00+07:00",
+      "2043-01-09T10:00:00+07:00",
+    );
+    expect(
+      intervalGroups([late, adjacent, other, middle, early]).map((g) =>
+        g.map((r) => r.id),
+      ),
+    ).toEqual([["early", "middle", "late"], ["other"], ["adjacent"]]);
+    expect(
+      overlaps(declarationInterval(late), declarationInterval(adjacent)),
+    ).toBe(false);
+  });
+  it("matches a same-day checkout over one night, and uses expected departure/fallback", () => {
+    const arrivalAt = new Date("2043-01-01T10:00:00+07:00");
+    const oneNight = declarationInterval({
+      arrivalAt,
+      departedAt: new Date("2043-01-01T12:00:00+07:00"),
+      expectedDepartureAt: null,
+    });
+    expect(oneNight.end - oneNight.start).toBe(86400000);
+    expect(
+      declarationInterval({
+        arrivalAt,
+        departedAt: null,
+        expectedDepartureAt: null,
+      }),
+    ).toEqual(oneNight);
+    const expectedDepartureAt = new Date("2043-01-04T10:00:00+07:00");
+    expect(
+      declarationInterval({ arrivalAt, departedAt: null, expectedDepartureAt })
+        .end,
+    ).toBe(expectedDepartureAt.getTime());
+  });
+  it("classifies only data failures, without returning raw database messages", () => {
+    expect(
+      groupFailureReason({
+        meta: {
+          driverAdapterError: {
+            cause: { originalCode: "23P01", message: "private fixture" },
+          },
+        },
+      }),
+    ).toBe("ROOM_OVERLAP");
+    expect(groupFailureReason({ code: "P2002" })).toBe("CONFLICT");
+    expect(groupFailureReason({ code: "P1001" })).toBeNull();
+    expect(groupFailureReason(new Error("connection lost"))).toBeNull();
+    expect(
+      normalize("VN", { id: "fake-code", hoTen: "Fake Code", loaiGiayTo: "1" })
+        .documentType,
+    ).toBe("CCCD");
   });
   it("compares jsonb independently of key order", () => {
     expect(canonicalJson({ z: [{ b: 2, a: 1 }], a: 0 })).toBe(
