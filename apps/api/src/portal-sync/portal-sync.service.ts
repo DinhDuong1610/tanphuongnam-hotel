@@ -400,7 +400,7 @@ export class PortalSyncService {
       where: { number },
       include: { roomClass: true },
     });
-    const candidates = await tx.reservationRoom.findMany({
+    let candidates = await tx.reservationRoom.findMany({
       where: { roomId: room.id, status: { notIn: ["CANCELLED", "NO_SHOW"] } },
       include: { reservation: true },
       orderBy: [{ arrivalAt: "asc" }, { id: "asc" }],
@@ -413,6 +413,26 @@ export class PortalSyncService {
         expectedDepartureAt: null,
       });
     const incomingIntervals = incoming.map(declarationInterval);
+    // KBTT takes precedence over imported One Hotel rooms, including checked-in ones.
+    const superseded = candidates.filter(
+      (stay) =>
+        stay.legacyCode?.startsWith("OH:") &&
+        incomingIntervals.some((i) => overlaps(i, intervalOfStay(stay))),
+    );
+    if (superseded.length) {
+      await tx.reservationRoom.updateMany({
+        where: { id: { in: superseded.map((s) => s.id) } },
+        data: {
+          status: "CANCELLED",
+          cancelReason: "Thay bởi KBTT",
+          cancelledAt: new Date(),
+          cancelledBy: user,
+        },
+      });
+      candidates = candidates.filter(
+        (s) => !superseded.some((other) => other.id === s.id),
+      );
+    }
     const linked = await tx.reservationGuest.findMany({
       where: {
         id: {

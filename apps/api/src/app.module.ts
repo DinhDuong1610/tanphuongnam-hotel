@@ -1,3 +1,5 @@
+import { OneHotelSyncController } from "./onehotel-sync/onehotel-sync.controller";
+import { OneHotelSyncService } from "./onehotel-sync/onehotel-sync.service";
 import { PortalSyncController } from "./portal-sync/portal-sync.controller";
 import { PortalSyncService } from "./portal-sync/portal-sync.service";
 import { ReportsController } from "./reports/reports.controller";
@@ -84,6 +86,7 @@ export class HealthController {
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
   ],
   controllers: [
+    OneHotelSyncController,
     PortalSyncController,
     ResidenceController,
     ReportsController,
@@ -99,6 +102,7 @@ export class HealthController {
     PrintController,
   ],
   providers: [
+    OneHotelSyncService,
     PortalSyncService,
     ResidenceService,
     ReportsService,
