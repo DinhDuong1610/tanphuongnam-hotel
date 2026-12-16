@@ -9,8 +9,9 @@ import { IsoDate, IsoDateTime, PageQuery, Uuid, page } from './common';
 export const PortalKind = z.enum(['VN', 'FOREIGN']);
 export type PortalKind = z.infer<typeof PortalKind>;
 
-const s = z.string().nullish();
-const n = z.number().nullish();
+// The portal returns some code fields as numbers (e.g. noiCuTru, lyDoCuTru): accept both, normalize to string.
+const s = z.union([z.string(), z.number()]).transform(String).nullish();
+const n = z.union([z.number(), z.string()]).nullish();
 
 /** Raw row of `client-service/kbtt-vn/ls-khai-bao` / `get-all-by-cslt`. Unknown fields allowed. */
 export const PortalVnRow = z
