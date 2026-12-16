@@ -104,3 +104,9 @@
 - Từ 2026-12-16 Lead làm trực tiếp trong app Claude desktop (không chạy CLI riêng).
 - Codex hết credit: backend do Claude subagent làm (#47).
 
+## 2026-12-17 — Đồng bộ cổng khai báo lưu trú (nhánh `feat/legacy-sync`, chưa push)
+- Đã làm: contract `packages/contracts/src/portal-sync.ts`; BE-16 (API ingest + dựng lượt lưu trú/thanh toán), EXT-01 (`tools/kbtt-extension`, tiện ích Chrome MV3 đọc cổng bằng cookie phiên), FE-14 (`/residence/portal-sync`, tự đồng bộ 60 phút). Thiết kế `docs/design/05-sync-kbtt.md`, quyết định #55–58.
+- Chạy thật trên DB riêng `tpn_kbtt` (cổng 5544): 4.123 khai báo (2.332 VN + 1.791 NN; 25 lượt phòng gõ nhầm bị bỏ qua) → 2.645 lượt lưu trú (17 đang ở, 2.628 đã checkout), 6.750 đêm, thanh toán KBTT 9,83 tỷ theo giá niêm yết.
+- Chạy: Postgres Docker; API `DATABASE_URL=…/tpn_kbtt npm run dev -w @tpn/api`; web `npm run dev -w @tpn/web`; tiện ích: `npm run build -w @tpn/kbtt-extension` (env `TPN_WEB_ORIGINS` cho domain server) → Chrome Load unpacked `tools/kbtt-extension/dist`.
+- Còn lại: tải lại trang giữa chừng để lại run RUNNING (tự FAILED sau 30 phút) — có thể cho engine gọi finish khi pagehide; 12 lượt > 20 đêm cần khách xem; build tiện ích với domain server thật khi deploy; phần dữ liệu One Hotel PMS chưa bắt đầu.
+- Lưu ý: sandbox Codex không ghi được `.git` worktree → Lead commit thay.

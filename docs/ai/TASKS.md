@@ -55,3 +55,6 @@
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
 | FE-12-nits | Claude (Lead) | DONE — DataTable dùng prop stickyFirstColumn/stickyActionsColumn, nút primary/danger + DatePicker dùng token foreground; merge `b9f0104` (ui 13 test, web 95 unit; chưa chạy e2e) |
 | Dọn worktree | Claude (Lead) | DONE — gỡ 15 worktree đã merge, giữ FE-10 (chưa merge) |
+| BE-16 | Codex | DONE — merged feat/legacy-sync (2 rework: gom theo đêm, cắt ngày đi khi bấm checkout muộn). Chạy thật DB tpn_kbtt: 4.123 khai báo → 2.645 lượt lưu trú |
+| FE-14 | Gemini | DONE — merged feat/legacy-sync; web 116 test xanh |
+| EXT-01 | Codex | DONE — merged feat/legacy-sync (cookie auth sau rework; chưa thử trên cổng thật) |
