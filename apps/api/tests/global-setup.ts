@@ -47,6 +47,12 @@ export default async function setup(project: TestProject) {
     const db = createDatabase(url);
     try {
       await seed(db);
+      // HTTP suites act as already-onboarded staff; auth.test.ts manages "minh"
+      // (forced password change) itself. See TEST_ONBOARDED_USERS.
+      await db.user.updateMany({
+        where: { username: { in: ["admin", "asc", "hoa"] } },
+        data: { mustChangePassword: false },
+      });
     } finally {
       await db.$disconnect();
     }

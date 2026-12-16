@@ -2,6 +2,7 @@ import { Inject } from "@nestjs/common";
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   SetMetadata,
   UnauthorizedException,
@@ -13,6 +14,9 @@ import type { CurrentUser as User } from "@tpn/contracts";
 import { AuthService, SESSION_COOKIE } from "./auth.service";
 
 export const Public = () => SetMetadata("public", true);
+/** Routes a user with a pending forced password change may still call. */
+export const AllowPendingPasswordChange = () =>
+  SetMetadata("allowPendingPasswordChange", true);
 export interface AuthRequest extends Request {
   user: User;
   sessionToken: string;
@@ -47,6 +51,14 @@ export class AuthGuard implements CanActivate {
       .switchToHttp()
       .getResponse<Response>()
       .cookie(SESSION_COOKIE, token, this.auth.cookieOptions());
+    if (
+      request.user.mustChangePassword &&
+      !this.reflector.getAllAndOverride<boolean>("allowPendingPasswordChange", [
+        context.getHandler(),
+        context.getClass(),
+      ])
+    )
+      throw new ForbiddenException();
     return true;
   }
 }

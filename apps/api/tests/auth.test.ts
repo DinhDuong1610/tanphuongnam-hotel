@@ -291,6 +291,14 @@ describe("HTTP foundation and session authentication", () => {
   it("changes the password, clears the flag and revokes other sessions", async () => {
     const other = await login();
     const current = await login();
+    // A pending forced change blocks business routes until the password is changed.
+    error(
+      await request(app.getHttpServer())
+        .get("/api/v1/reservations")
+        .set("Cookie", cookies(current))
+        .expect(403),
+      "FORBIDDEN",
+    );
     error(
       await request(app.getHttpServer())
         .post("/api/v1/auth/change-password")
@@ -309,6 +317,10 @@ describe("HTTP foundation and session authentication", () => {
       .set("Cookie", cookies(current))
       .expect(200);
     expect(SessionResponse.parse(me.body).user.mustChangePassword).toBe(false);
+    await request(app.getHttpServer())
+      .get("/api/v1/reservations")
+      .set("Cookie", cookies(current))
+      .expect(200);
     await request(app.getHttpServer())
       .get("/api/v1/auth/me")
       .set("Cookie", cookies(other))

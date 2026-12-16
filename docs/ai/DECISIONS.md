@@ -82,3 +82,5 @@
 50. Production: Docker Compose (`infra/docker-compose.prod.yml`) gồm postgres + api + web + **Caddy** (HTTPS tự động, `/api/*` → api, còn lại → web, cùng một origin). Hướng dẫn: `docs/ops/RUNBOOK.md`.
 51. Image api giữ ~1,9 GB (Chromium cho PDF + Prisma CLI để `migrate deploy` khi khởi động) — chấp nhận, tối ưu sau nếu cần.
 52. Seed tạo 10 tài khoản lễ tân với mật khẩu tạm, **bắt đổi mật khẩu lần đầu** — giữ; khi bàn giao, khách đổi hoặc khóa tài khoản không dùng (ghi trong RUNBOOK).
+53. API chặn tài khoản còn `mustChangePassword`: mọi route trả 403 `FORBIDDEN` trừ `/auth/me`, `/auth/change-password`, `/auth/logout` (M4 lỗi #1). DB test đánh dấu `admin`/`asc`/`hoa` đã đổi mật khẩu.
+54. FE-12: màu chữ phụ `--color-text-muted` đổi `#64748b` → `#526071` để đạt tương phản WCAG AA; vùng chạm ≥ 44 px dưới 1280 px (`max-xl:`). `/dev/ui` chỉ mở ở môi trường dev.

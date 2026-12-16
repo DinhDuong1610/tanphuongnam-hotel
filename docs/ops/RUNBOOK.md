@@ -159,7 +159,13 @@ read -rs SEED_DEFAULT_PASSWORD && export SEED_DEFAULT_PASSWORD   # nhập mật 
 $DC run --rm --no-deps -e SEED_DEFAULT_PASSWORD api node apps/api/dist/prisma/seed.js
 unset SEED_DEFAULT_PASSWORD
 ```
-Ở production seed **bắt buộc** có `SEED_DEFAULT_PASSWORD` (không có sẽ báo lỗi). Sau đó đăng nhập `admin` bằng mật khẩu tạm → hệ thống yêu cầu đổi mật khẩu. Báo từng nhân viên đăng nhập và tự đổi mật khẩu; khóa tài khoản không dùng trong màn quản lý người dùng.
+Ở production seed **bắt buộc** có `SEED_DEFAULT_PASSWORD` (không có sẽ báo lỗi). Sau đó đăng nhập `admin` bằng mật khẩu tạm → hệ thống yêu cầu đổi mật khẩu. Báo từng nhân viên đăng nhập và tự đổi mật khẩu; khóa tài khoản không dùng. Hệ thống chưa có màn quản lý người dùng, nên khóa bằng SQL (thay `<ten>`):
+
+```bash
+$DC exec db psql -U tpn -d tpn -c "UPDATE \"user\" SET active = false WHERE username = '<ten>'"
+```
+
+Tài khoản bị khóa không đăng nhập được và mọi phiên đang mở bị từ chối ngay. Mở lại bằng `active = true`. Tài khoản chưa đổi mật khẩu tạm chỉ gọi được đăng nhập/đổi mật khẩu/đăng xuất (API trả 403 cho các chức năng khác).
 
 ## 10. Bật tính năng ẩn (feature flags, DECISIONS #46)
 

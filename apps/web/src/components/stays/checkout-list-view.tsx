@@ -200,7 +200,8 @@ export function CheckOutListView() {
   const totalRemainingVnd = React.useMemo(() => {
     let sum = BigInt(0);
     for (const row of filteredRows) {
-      if (row.status === 'IN_HOUSE') {
+      // Only amounts still owed; refunds due (negative balances) are shown separately.
+      if (row.status === 'IN_HOUSE' && row.remainingVnd > 0) {
         sum += BigInt(row.remainingVnd);
       }
     }

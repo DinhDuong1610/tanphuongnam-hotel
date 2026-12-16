@@ -48,7 +48,8 @@
 | PM-06a | Claude (subagent) | DONE — Docker prod + Caddy + backup + RUNBOOK, chạy thử local đạt |
 | FE-12 | Gemini | DONE — responsive/tablet, PWA, axe a11y, e2e toàn luồng, lỗi web M3 #2/#5/#6 (95 unit + 23 e2e; Lead sửa race e2e) |
 | DOC-01 | Claude (subagent) | DONE — hướng dẫn sử dụng lễ tân `docs/user-guide/huong-dan-su-dung.md` |
-| PM-06 | Claude-PM | IN_PROGRESS — nghiệm thu M4 + checklist UAT |
+| PM-06 | Claude-PM | DONE — M4 ĐẠT (sau khi Lead sửa 5 lỗi thấp/trung bình), `docs/reports/M4/`, checklist `docs/uat/UAT-checklist.md`; main tag m4 |
+| UAT | Khách hàng | TODO — chạy `docs/uat/UAT-checklist.md`, ký biên bản |
 | BE-14 | Codex | DONE — check-in chỉ cần khách đại diện, cờ RESIDENCE_REQUIRED_ON_CHECKIN (299+198 test) |
 | BE-13 | Claude (thay Codex) | DONE — hiệu năng, bảo mật, backup/restore (merge d138db3) |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
