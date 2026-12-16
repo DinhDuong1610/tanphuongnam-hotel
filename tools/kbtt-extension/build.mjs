@@ -1,6 +1,7 @@
 import { build } from 'esbuild';
 import { mkdir, readFile, writeFile, copyFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { generateIcons } from './scripts/icons.mjs';
 
 export function webOrigins(value = 'http://localhost:3000') {
   const origins = [...new Set(value.split(',').map(v => v.trim()))];
@@ -26,15 +27,18 @@ export async function buildExtension() {
     outdir: 'dist', bundle: true, format: 'iife', target: 'chrome120',
     define: { __WEB_ORIGINS__: JSON.stringify(origins), __VERSION__: JSON.stringify(version), __ONEHOTEL_ORIGIN__: JSON.stringify(oneHotelOrigin) },
   });
+  const icons = await generateIcons(new URL('./dist/icons/', import.meta.url));
   const manifest = {
     manifest_version: 3, name: 'TPN KBTT Sync', version, minimum_chrome_version: '120',
     permissions: ['tabs', 'scripting', 'storage', 'alarms'],
     host_permissions: [...origins.map(o => `${o}/*`), 'https://tbltkbtt.bocongan.gov.vn/*', 'https://api-tbltkbtt.bocongan.gov.vn/*', `${oneHotelOrigin}/*`],
     background: { service_worker: 'worker.js' },
     content_scripts: [{ matches: origins.map(o => `${o}/*`), js: ['content.js'], run_at: 'document_start', all_frames: false }],
-    action: { default_popup: 'popup.html', default_title: 'TPN KBTT Sync' },
+    icons,
+    action: { default_popup: 'popup.html', default_title: 'TPN KBTT Sync', default_icon: icons },
   };
   await writeFile(new URL('./dist/manifest.json', import.meta.url), JSON.stringify(manifest, null, 2));
   await copyFile(new URL('./popup.html', import.meta.url), new URL('./dist/popup.html', import.meta.url));
+  await copyFile(new URL('./popup.css', import.meta.url), new URL('./dist/popup.css', import.meta.url));
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) await buildExtension();

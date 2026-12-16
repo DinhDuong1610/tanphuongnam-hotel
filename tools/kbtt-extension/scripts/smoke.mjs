@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -28,12 +28,12 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(`chrome-extension://${id}/popup.html`);
-  await page.waitForFunction(() => /No|Không/.test(document.querySelector('#status').textContent), undefined, { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector('#status').dataset.state === 'signed-out', undefined, { timeout: 10_000 });
   assert.match(await page.locator('#version').textContent(), /0\.1\.0/);
   assert.deepEqual(errors, []);
   const ping = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'PING' }));
   assert.deepEqual(ping, { ok: true, version: '0.1.0', loggedIn: false });
-  await page.waitForFunction(() => /No|Không/.test(document.querySelector('#oh-status').textContent));
+  await page.waitForFunction(() => document.querySelector('#oh-status').dataset.state === 'signed-out');
   assert.deepEqual(await page.evaluate(() => chrome.runtime.sendMessage({ type: 'OH_PING' })), { ok: true, loggedIn: false });
   await page.locator('#oh-open').click();
   // The login action reuses the existing One Hotel tab.
@@ -54,6 +54,42 @@ try {
   }));
   assert.deepEqual(fetched, { source: 'tpn-kbtt-ext', id: 'oh-smoke', ok: true, bookings: [] });
   assert.deepEqual(errors, []);
+  // Capture the actual built popup with deterministic, synthetic runtime responses.
+  // Only write outside the package when the caller explicitly supplies a destination.
+  if (process.env.TPN_POPUP_SCREENSHOTS) {
+    const directory = resolve(process.env.TPN_POPUP_SCREENSHOTS);
+    await mkdir(directory, { recursive: true });
+    for (const state of ['checking', 'signed-in', 'signed-out']) {
+      const shot = await context.newPage();
+      await shot.setViewportSize({ width: 340, height: 650 });
+      await shot.addInitScript(state => {
+        Object.defineProperty(navigator, 'language', { value: 'vi-VN' });
+        chrome.runtime.sendMessage = async () => state === 'checking'
+          ? new Promise(() => {}) : { ok: true, version: '0.1.0', loggedIn: state === 'signed-in' };
+      }, state);
+      await shot.goto(`chrome-extension://${id}/popup.html`);
+      await shot.waitForFunction(state => [...document.querySelectorAll('[role="status"]')].every(el => el.dataset.state === state), state);
+      const contrasts = await shot.evaluate(() => {
+        const luminance = color => {
+          const channels = color.match(/[\d.]+/g).slice(0, 3).map(Number).map(v => {
+            const c = v / 255;
+            return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+          });
+          return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
+        };
+        return [...document.querySelectorAll('h1, h2, header p, .version, .pill, .hint, button, .privacy')].map(el => {
+          let parent = el;
+          while (getComputedStyle(parent).backgroundColor === 'rgba(0, 0, 0, 0)') parent = parent.parentElement;
+          const fg = luminance(getComputedStyle(el).color);
+          const bg = luminance(getComputedStyle(parent).backgroundColor);
+          return { text: el.textContent.trim(), ratio: (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05) };
+        });
+      });
+      for (const { text, ratio } of contrasts) assert.ok(ratio >= 4.5, `WCAG AA contrast: ${text} = ${ratio}`);
+      await shot.locator('body').screenshot({ path: resolve(directory, `popup-${state}.png`) });
+      await shot.close();
+    }
+  }
   console.log('MV3 smoke PASS: worker, popup, KBTT PING, OH login/PING, OH_FETCH through built web bridge; synthetic responses only');
 } finally {
   await context.close();

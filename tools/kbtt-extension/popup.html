@@ -1,4 +1,36 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><title>TPN KBTT Sync</title></head>
-<body><h1>TPN KBTT Sync</h1><p id="version"></p><p id="status" role="status">Đang kiểm tra…</p>
-<button id="open" type="button">Mở cổng khai báo</button><p id="oh-status" role="status">Đang kiểm tra One Hotel…</p><button id="oh-open" type="button">Đăng nhập One Hotel</button><script src="popup.js"></script></body></html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tân Phương Nam · Đồng bộ dữ liệu</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/sync-48.png" width="40" height="40" alt="">
+    <div class="heading"><h1>Tân Phương Nam</h1><p id="subtitle">Đồng bộ dữ liệu</p></div>
+    <span id="version" class="version"></span>
+  </header>
+  <main>
+    <section class="card" aria-labelledby="portal-title">
+      <h2 id="portal-title">Cổng khai báo lưu trú</h2>
+      <p id="status" class="pill" data-state="checking" role="status">Đang kiểm tra</p>
+      <p id="hint" class="hint">Đang kiểm tra phiên đăng nhập trong trình duyệt.</p>
+      <button id="open" type="button">Mở cổng <span aria-hidden="true">↗</span></button>
+    </section>
+    <section class="card" aria-labelledby="oh-title">
+      <h2 id="oh-title">One Hotel</h2>
+      <p id="oh-status" class="pill" data-state="checking" role="status">Đang kiểm tra</p>
+      <p id="oh-hint" class="hint">Đang kiểm tra phiên đăng nhập trong trình duyệt.</p>
+      <button id="oh-open" type="button">Mở One Hotel <span aria-hidden="true">↗</span></button>
+    </section>
+  </main>
+  <footer>
+    <button id="web-open" class="primary" type="button">Mở trang Đồng bộ dữ liệu <span aria-hidden="true">→</span></button>
+    <p id="web-error" role="alert" hidden></p>
+    <p id="privacy" class="privacy">Chỉ đọc dữ liệu — mật khẩu và phiên đăng nhập không rời trình duyệt</p>
+  </footer>
+  <script src="popup.js"></script>
+</body>
+</html>
