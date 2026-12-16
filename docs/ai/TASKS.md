@@ -61,3 +61,6 @@
 | BE-17 | Codex | DONE — merged; chạy thật: 136 đặt phòng → 199 phòng CONFIRMED (17/12/2026–25/01/2028), 0 trùng với KBTT |
 | EXT-02 | Codex | DONE — merged; đọc One Hotel thật OK |
 | FE-15 | Gemini | DONE — merged; web 125 test xanh |
+| BE-18 | Codex | DONE — ẩn phòng (801, 802, 9000, 9001), nhãn đoàn = tên khách |
+| EXT-03 | Codex | DONE — popup tiện ích mới + icon |
+| FE-16 | Gemini | DONE — bỏ header Tiền sảnh, ẩn menu Khai báo lưu trú, ẩn/hiện phòng ở trang Giá phòng |
