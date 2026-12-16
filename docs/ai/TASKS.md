@@ -58,3 +58,6 @@
 | BE-16 | Codex | DONE — merged feat/legacy-sync (2 rework: gom theo đêm, cắt ngày đi khi bấm checkout muộn). Chạy thật DB tpn_kbtt: 4.123 khai báo → 2.645 lượt lưu trú |
 | FE-14 | Gemini | DONE — merged feat/legacy-sync; web 116 test xanh |
 | EXT-01 | Codex | DONE — merged feat/legacy-sync (cookie auth sau rework; chưa thử trên cổng thật) |
+| BE-17 | Codex | DONE — merged; chạy thật: 136 đặt phòng → 199 phòng CONFIRMED (17/12/2026–25/01/2028), 0 trùng với KBTT |
+| EXT-02 | Codex | DONE — merged; đọc One Hotel thật OK |
+| FE-15 | Gemini | DONE — merged; web 125 test xanh |
