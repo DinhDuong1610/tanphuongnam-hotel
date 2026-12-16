@@ -39,7 +39,7 @@ function trackErrors(page: Page) {
 }
 
 test.describe('FE-12 Full Hotel End-to-End Flow (MSW)', () => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
 
   test('completes login -> create individual booking -> assign room -> check-in -> deposit -> VND+USD payment & credit #45 -> check-out -> housekeeping clean -> cashier report', async ({
     page,
@@ -164,6 +164,8 @@ test.describe('FE-12 Full Hotel End-to-End Flow (MSW)', () => {
 
     await page.getByTestId('submit-invoice-btn').click();
     await expect(page.getByTestId('invoice-created-banner')).toBeVisible();
+    // Wait for the folio refetch to lock Night 1 before selecting Night 2 (avoids a race on cold dev builds)
+    await expect(nightCheckboxes.first()).toBeDisabled();
 
     // Select Night 2 first so deposit max calculation knows selected charge total (1.090.000),
     // then apply the 500.000 VND deposit + verify Credit Rule #45 (410.000 VND prior credit)
