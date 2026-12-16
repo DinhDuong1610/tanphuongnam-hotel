@@ -46,6 +46,7 @@ export function configureApp(app: INestApplication) {
   });
   // Portal batches contain up to 1,000 raw rows. Retain the smaller limit elsewhere.
   app.use("/api/v1/portal-sync/runs", json({ limit: "5mb" }));
+  app.use("/api/v1/onehotel-sync/runs", json({ limit: "5mb" }));
   (app as NestExpressApplication).useBodyParser("json", { limit: "100kb" });
   (app as NestExpressApplication).useBodyParser("urlencoded", {
     limit: "100kb",

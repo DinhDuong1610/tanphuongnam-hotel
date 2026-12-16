@@ -324,6 +324,7 @@ model Nation {
 }
 
 model Reservation {
+  oneHotelSnapshots OneHotelBookingSnapshot[]
   id                                    String            @id @default(uuid()) @db.Uuid
   createdAt                             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -382,6 +383,8 @@ model Reservation {
 }
 
 model ReservationRoom {
+  oneHotelHash String? @map("onehotel_hash")
+  oneHotelCellId String? @map("onehotel_cell_id")
   id                                          String                @id @default(uuid()) @db.Uuid
   createdAt                                   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                                   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -777,6 +780,7 @@ model PaymentVoucher {
 
 model User {
   portalSyncRuns PortalSyncRun[]
+  oneHotelSyncRuns OneHotelSyncRun[]
   housekeepingRooms Room[] @relation("Room_hkUpdatedBy")
   cancelledVouchers                     PaymentVoucher[]       @relation("PaymentVoucher_cancelledBy")
   id                                    String                 @id @default(uuid()) @db.Uuid
@@ -928,4 +932,41 @@ model PortalSyncRun {
 
   @@index([status, startedAt])
   @@map("portal_sync_run")
+}
+
+model OneHotelSyncRun {
+  id String @id @default(uuid()) @db.Uuid
+  trigger PortalSyncTrigger
+  status PortalSyncRunStatus @default(RUNNING)
+  syncFrom String @map("sync_from")
+  startedAt DateTime @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz(6)
+  startedBy String @map("started_by") @db.Uuid
+  startedByUser User @relation(fields: [startedBy], references: [id], onDelete: Restrict)
+  received Int @default(0)
+  created Int @default(0)
+  updated Int @default(0)
+  cancelled Int @default(0)
+  skipped Int @default(0)
+  error String?
+  // Preserve membership even when another run updates the same snapshot.
+  seenReservationIds String[] @default([]) @map("seen_reservation_ids")
+  snapshots OneHotelBookingSnapshot[]
+  @@index([status, startedAt])
+  @@map("onehotel_sync_run")
+}
+model OneHotelBookingSnapshot {
+  id String @id @default(uuid()) @db.Uuid
+  // Source reservation ID and local FK have distinct names.
+  reservationId String @unique @map("reservation_id")
+  raw Json
+  lastSeenRunId String @map("last_seen_run_id") @db.Uuid
+  lastSeenRun OneHotelSyncRun @relation(fields: [lastSeenRunId], references: [id], onDelete: Restrict)
+  syncedAt DateTime @default(now()) @map("synced_at") @db.Timestamptz(6)
+  localReservationId String? @map("local_reservation_id") @db.Uuid
+  localReservation Reservation? @relation(fields: [localReservationId], references: [id], onDelete: Restrict)
+  writtenHash String? @map("written_hash")
+  @@index([lastSeenRunId])
+  @@index([localReservationId])
+  @@map("onehotel_booking_snapshot")
 }
