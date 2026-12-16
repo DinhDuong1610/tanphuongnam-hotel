@@ -29,6 +29,15 @@ import {
   PaymentVoucher,
   type PaymentVoucherSearchQuery,
   PaymentVoucherSearchResponse,
+  PortalDeclarationPage,
+  type PortalDeclarationQuery,
+  PortalDeclarationRow,
+  PortalSyncBatchRequest,
+  PortalSyncBatchResponse,
+  PortalSyncFinishRequest,
+  PortalSyncRun,
+  PortalSyncRunStartRequest,
+  PortalSyncStatus,
   PriceQuoteResponse,
   type RefundDeposit,
   Reservation,
@@ -60,6 +69,7 @@ import { buildSeedSegments } from './data/board';
 import { MOCK_STAFF_USERS, mockCatalog } from './data/catalog';
 import { buildSeedFinanceData } from './data/finance';
 import { MOCK_GUESTS } from './data/guests';
+import { buildSeedPortalSyncData } from './data/portal-sync';
 import { buildSeedReservations } from './data/reservations';
 
 type AvailabilityData = z.infer<typeof AvailabilityResponse>;
@@ -191,12 +201,18 @@ let transfersState: PaymentTransfer[] = seedFinanceInitial.transfers.map((t) => 
 let vouchersState: PaymentVoucher[] = seedFinanceInitial.vouchers.map((v) => ({ ...v }));
 let creditAppliedByInvoiceId = new Map<string, bigint>();
 let mutatedReservationIds = new Set<string>();
+let seedPortalSyncInitial = buildSeedPortalSyncData(todayHotelIso());
+let portalSyncRunsState: PortalSyncRun[] = seedPortalSyncInitial.runs.map((r) => ({ ...r }));
+let portalDeclarationsState: PortalDeclarationRow[] = seedPortalSyncInitial.declarations.map(
+  (d) => ({ ...d }),
+);
 let mockEntityCounter = 1;
 let nextIndividualCodeSeq = 32200;
 let nextGroupCodeSeq = 44;
 let nextDepositCodeSeq = 1100;
 let nextInvoiceCodeSeq = 22600;
 let nextVoucherCodeSeq = 2670;
+let nextPortalReservationSeq = 4;
 
 function nextMockUuid(group: number): string {
   mockEntityCounter += 1;
@@ -274,7 +290,10 @@ function clearBrowserPwChanged(): void {
   }
 }
 
-export function resetMockState(options?: { authenticatedAs?: string | null }): void {
+export function resetMockState(options?: {
+  authenticatedAs?: string | null;
+  emptyPortalSync?: boolean;
+}): void {
   usersState = buildInitialUsers();
   activeUsername = options?.authenticatedAs ?? null;
   roomClassesState = cloneInitialRoomClasses();
@@ -297,6 +316,16 @@ export function resetMockState(options?: { authenticatedAs?: string | null }): v
   vouchersState = seedFinanceInitial.vouchers.map((v) => ({ ...v }));
   creditAppliedByInvoiceId = new Map<string, bigint>();
   mutatedReservationIds = new Set<string>();
+  if (options?.emptyPortalSync) {
+    portalSyncRunsState = [];
+    portalDeclarationsState = [];
+    nextPortalReservationSeq = 1;
+  } else {
+    seedPortalSyncInitial = buildSeedPortalSyncData(today);
+    portalSyncRunsState = seedPortalSyncInitial.runs.map((r) => ({ ...r }));
+    portalDeclarationsState = seedPortalSyncInitial.declarations.map((d) => ({ ...d }));
+    nextPortalReservationSeq = 4;
+  }
   mockEntityCounter = 1;
   nextIndividualCodeSeq = 32200;
   nextGroupCodeSeq = 44;
@@ -3343,4 +3372,278 @@ export function getMockReportsContext() {
     companies: companiesState,
     computeFolio: computeMockFolio,
   };
+}
+
+/* ---------- Portal Sync (BE-16 parity) ---------- */
+function nowRealtimeHotelIso(): string {
+  return (
+    toHotelDayjs(new Date().toISOString())?.format('YYYY-MM-DDTHH:mm:ss+07:00') ?? nowMockIso()
+  );
+}
+
+function normalizePortalGender(raw: string | null | undefined): 'MALE' | 'FEMALE' | null {
+  if (!raw) return null;
+  const upper = raw.trim().toUpperCase();
+  if (upper === 'M' || upper === 'MALE' || upper === 'NAM') return 'MALE';
+  if (upper === 'F' || upper === 'FEMALE' || upper === 'NU' || upper === 'NỮ') return 'FEMALE';
+  return null;
+}
+
+function normalizePortalDate(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const parsed = toHotelDayjs(raw);
+  return parsed ? parsed.format('YYYY-MM-DD') : null;
+}
+
+function normalizePortalDateTime(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const parsed = toHotelDayjs(raw);
+  return parsed ? parsed.format('YYYY-MM-DDTHH:mm:ss+07:00') : null;
+}
+
+export function getMockPortalSyncStatus(): z.infer<typeof PortalSyncStatus> {
+  const sortedRuns = [...portalSyncRunsState].sort(
+    (a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt),
+  );
+  const lastRun = sortedRuns[0] ?? null;
+  const lastSuccessRun = sortedRuns.find((r) => r.status === 'SUCCESS') ?? null;
+  const lastSuccessAt = lastSuccessRun?.finishedAt ?? lastSuccessRun?.startedAt ?? null;
+  const fetchFrom = lastSuccessAt
+    ? addDaysIso(toHotelDayjs(lastSuccessAt)?.format('YYYY-MM-DD') ?? todayHotelIso(), -3)
+    : '2025-01-01';
+
+  let vnCount = 0;
+  let foreignCount = 0;
+  for (const row of portalDeclarationsState) {
+    if (row.kind === 'VN') vnCount += 1;
+    else foreignCount += 1;
+  }
+
+  return PortalSyncStatus.parse({
+    lastRun,
+    lastSuccessAt,
+    fetchFrom,
+    intervalMinutes: 60,
+    counts: {
+      VN: vnCount,
+      FOREIGN: foreignCount,
+    },
+  });
+}
+
+export function startMockPortalSyncRun(
+  input: z.infer<typeof PortalSyncRunStartRequest>,
+): z.infer<typeof PortalSyncRun> {
+  const now = nowRealtimeHotelIso();
+  const staleCutoffMs = Date.now() - 30 * 60_000;
+  portalSyncRunsState = portalSyncRunsState.map((run) => {
+    if (run.status === 'RUNNING' && Date.parse(run.startedAt) < staleCutoffMs) {
+      return {
+        ...run,
+        status: 'FAILED',
+        finishedAt: now,
+        error: 'Timed out after 30 minutes',
+      };
+    }
+    return run;
+  });
+
+  const actor = mockActor();
+  const run = PortalSyncRun.parse({
+    id: nextMockUuid(0x0911),
+    trigger: input.trigger,
+    status: 'RUNNING',
+    startedAt: now,
+    finishedAt: null,
+    startedByName: actor.fullName,
+    received: 0,
+    created: 0,
+    updated: 0,
+    staysCreated: 0,
+    skipped: 0,
+    error: null,
+  });
+  portalSyncRunsState = [run, ...portalSyncRunsState];
+  return run;
+}
+
+export function ingestMockPortalSyncBatch(
+  runId: string,
+  input: z.infer<typeof PortalSyncBatchRequest>,
+): z.infer<typeof PortalSyncBatchResponse> {
+  const runIdx = portalSyncRunsState.findIndex((r) => r.id === runId);
+  if (runIdx < 0) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy phiên đồng bộ.');
+  }
+  const run = portalSyncRunsState[runIdx]!;
+  if (run.status !== 'RUNNING') {
+    throw new MockHttpError(409, 'CONFLICT', 'Phiên đồng bộ đã kết thúc.');
+  }
+
+  const knownRoomNumbers = new Set(roomsState.map((r) => r.number));
+  const now = nowRealtimeHotelIso();
+  let created = 0;
+  let updated = 0;
+  let staysCreated = 0;
+  const skipped: Array<{ portalId: string; reason: string }> = [];
+
+  for (const row of input.rows) {
+    const roomNumber = row.soPhong?.trim() || null;
+    if (roomNumber && !knownRoomNumbers.has(roomNumber)) {
+      skipped.push({ portalId: row.id, reason: 'UNKNOWN_ROOM' });
+      continue;
+    }
+
+    const existingIdx = portalDeclarationsState.findIndex(
+      (d) => d.kind === input.kind && d.portalId === row.id,
+    );
+    const arrivalAt = normalizePortalDateTime(row.ngayDenCslt);
+    const expectedDepartureAt = normalizePortalDateTime(row.ngayDiDuKien);
+    const departedAt = normalizePortalDateTime(row.ngayDiCslt);
+    const registeredAt = normalizePortalDateTime(row.regDate);
+    const dob = normalizePortalDate(row.ngayThangNamSinh);
+    const gender = normalizePortalGender(row.gioiTinh);
+
+    const existing = existingIdx >= 0 ? portalDeclarationsState[existingIdx]! : null;
+    const matchedReservation = roomNumber
+      ? reservationsState.find((res) =>
+          res.rooms.some((slot) => slot.roomNumber === roomNumber),
+        )
+      : undefined;
+
+    const reservationId = existing?.reservationId ?? matchedReservation?.id ?? null;
+    let reservationCode = existing?.reservationCode ?? matchedReservation?.code ?? null;
+    if (!reservationCode && roomNumber) {
+      reservationCode = `K${String(nextPortalReservationSeq).padStart(6, '0')}`;
+      nextPortalReservationSeq += 1;
+      staysCreated += 1;
+    } else if (!existing && reservationCode) {
+      staysCreated += 1;
+    }
+
+    const rawRecord = row as Record<string, unknown>;
+    const rawDoc = input.kind === 'VN' ? rawRecord.soGiayTo : rawRecord.soHoChieu;
+    const rawPortalStatus = input.kind === 'FOREIGN' ? rawRecord.trangThai : null;
+
+    const nextRow = PortalDeclarationRow.parse({
+      id: existing?.id ?? nextMockUuid(0x0912),
+      kind: input.kind,
+      portalId: row.id,
+      fullName: row.hoTen.trim() || 'Khách khai báo',
+      dob,
+      gender,
+      nationalityIso3:
+        row.quocTich?.trim().toUpperCase() || (input.kind === 'VN' ? 'VNM' : null),
+      documentNumber: typeof rawDoc === 'string' && rawDoc.trim() ? rawDoc.trim() : null,
+      roomNumber,
+      arrivalAt,
+      expectedDepartureAt,
+      departedAt,
+      registeredAt,
+      enteredBy: row.tenNguoiNhap?.trim() || null,
+      portalStatus:
+        input.kind === 'FOREIGN'
+          ? typeof rawPortalStatus === 'string' && rawPortalStatus.trim()
+            ? rawPortalStatus.trim()
+            : null
+          : 'DA_KHAI_BAO',
+      reservationId,
+      reservationCode,
+      syncedAt: now,
+    });
+
+    if (existingIdx >= 0) {
+      portalDeclarationsState[existingIdx] = nextRow;
+      updated += 1;
+    } else {
+      portalDeclarationsState = [nextRow, ...portalDeclarationsState];
+      created += 1;
+    }
+  }
+
+  portalSyncRunsState[runIdx] = {
+    ...run,
+    received: run.received + input.rows.length,
+    created: run.created + created,
+    updated: run.updated + updated,
+    staysCreated: run.staysCreated + staysCreated,
+    skipped: run.skipped + skipped.length,
+  };
+
+  return PortalSyncBatchResponse.parse({
+    received: input.rows.length,
+    created,
+    updated,
+    staysCreated,
+    skipped,
+  });
+}
+
+export function finishMockPortalSyncRun(
+  runId: string,
+  input: z.infer<typeof PortalSyncFinishRequest>,
+): z.infer<typeof PortalSyncRun> {
+  const runIdx = portalSyncRunsState.findIndex((r) => r.id === runId);
+  if (runIdx < 0) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy phiên đồng bộ.');
+  }
+  const run = portalSyncRunsState[runIdx]!;
+  const updatedRun = PortalSyncRun.parse({
+    ...run,
+    status: input.status,
+    finishedAt: nowRealtimeHotelIso(),
+    error: input.status === 'FAILED' ? (input.error ?? 'Sync failed') : null,
+  });
+  portalSyncRunsState[runIdx] = updatedRun;
+  return updatedRun;
+}
+
+export function listMockPortalDeclarations(
+  query: z.infer<typeof PortalDeclarationQuery>,
+): z.infer<typeof PortalDeclarationPage> {
+  const needle = query.q ? normalizeSearchText(query.q) : '';
+  const roomNeedle = query.room ? query.room.trim().toLowerCase() : '';
+
+  const filtered = portalDeclarationsState
+    .filter((row) => {
+      if (query.kind && row.kind !== query.kind) return false;
+      if (query.stayStatus === 'IN_HOUSE' && row.departedAt !== null) return false;
+      if (query.stayStatus === 'CHECKED_OUT' && row.departedAt === null) return false;
+      if (roomNeedle && !(row.roomNumber ?? '').toLowerCase().includes(roomNeedle)) {
+        return false;
+      }
+      if (query.from || query.to) {
+        const arrivalDate = row.arrivalAt
+          ? (toHotelDayjs(row.arrivalAt)?.format('YYYY-MM-DD') ?? row.arrivalAt.slice(0, 10))
+          : null;
+        if (!arrivalDate) return false;
+        if (query.from && arrivalDate < query.from) return false;
+        if (query.to && arrivalDate > query.to) return false;
+      }
+      if (needle) {
+        const hayName = normalizeSearchText(row.fullName);
+        const hayDoc = normalizeSearchText(row.documentNumber ?? '');
+        if (!hayName.includes(needle) && !hayDoc.includes(needle)) {
+          return false;
+        }
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const timeA = a.arrivalAt ? Date.parse(a.arrivalAt) : 0;
+      const timeB = b.arrivalAt ? Date.parse(b.arrivalAt) : 0;
+      if (timeB !== timeA) return timeB - timeA;
+      return b.syncedAt.localeCompare(a.syncedAt);
+    });
+
+  const total = filtered.length;
+  const start = (query.page - 1) * query.pageSize;
+  const items = filtered.slice(start, start + query.pageSize);
+
+  return PortalDeclarationPage.parse({
+    items,
+    total,
+    page: query.page,
+    pageSize: query.pageSize,
+  });
 }

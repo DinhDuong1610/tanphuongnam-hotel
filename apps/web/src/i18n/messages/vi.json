@@ -145,6 +145,7 @@
       "deposits": "Đặt cọc",
       "vouchers": "Phiếu chi",
       "residence": "Khai báo lưu trú",
+      "portalSync": "Đồng bộ cổng khai báo",
       "reports": "Báo cáo"
     }
   },
@@ -255,6 +256,10 @@
     "residence": {
       "title": "Khai báo lưu trú",
       "description": "Kiểm tra thiếu thông tin khách Việt Nam/nước ngoài, xuất file khai báo công an và đánh dấu đã nộp."
+    },
+    "portalSync": {
+      "title": "Đồng bộ cổng khai báo",
+      "description": "Tự động lấy dữ liệu khai báo lưu trú từ cổng Bộ Công an qua tiện ích Chrome và tạo lượt lưu trú."
     },
     "reports": {
       "title": "Báo cáo lễ tân & thu ngân",
@@ -1843,6 +1848,140 @@
       "debtPaymentsVnd": "TT công nợ",
       "debtVnd": "Công nợ",
       "confirmation": "Xác nhận"
+    }
+  },
+  "portalSync": {
+    "indicator": {
+      "idle": "Đồng bộ cổng khai báo",
+      "syncing": "Đang đồng bộ cổng khai báo...",
+      "error": "Đồng bộ cổng khai báo gặp lỗi — bấm để xem"
+    },
+    "actions": {
+      "syncNow": "Đồng bộ ngay",
+      "syncing": "Đang đồng bộ...",
+      "cancelSync": "Hủy",
+      "recheck": "Kiểm tra kết nối",
+      "openLogin": "Đăng nhập cổng",
+      "openPortal": "Mở cổng",
+      "installGuide": "Hướng dẫn cài đặt",
+      "retry": "Thử lại"
+    },
+    "cards": {
+      "extensionTitle": "Tiện ích Chrome (TPN Sync)",
+      "extensionChecking": "Đang kiểm tra...",
+      "extensionInstalled": "Đã cài đặt (v{version})",
+      "extensionInstalledNoVersion": "Đã cài đặt",
+      "extensionNotInstalled": "Chưa cài đặt",
+      "extensionInstalledHint": "Chỉ đọc dữ liệu về, token không rời trình duyệt.",
+      "extensionMissingHint": "Cần cài tiện ích TPN KBTT Sync trên Chrome để lấy dữ liệu từ cổng.",
+      "portalTitle": "Cổng khai báo Bộ Công an",
+      "portalWaitingExt": "Cần cài tiện ích trước",
+      "portalLoggedIn": "Đã đăng nhập",
+      "portalNotLoggedIn": "Chưa đăng nhập",
+      "portalLoggedInHint": "Phiên đăng nhập tbltkbtt.bocongan.gov.vn sẵn sàng.",
+      "portalNotLoggedInHint": "Mở cổng khai báo và đăng nhập (gồm mã xác nhận) để đồng bộ.",
+      "lastRunTitle": "Lần đồng bộ gần nhất",
+      "neverSynced": "Chưa từng đồng bộ",
+      "fetchFromLabel": "Lấy từ ngày {date}",
+      "runStats": "Mới: {created} · Cập nhật: {updated} · Bỏ qua: {skipped}",
+      "nextAutoTitle": "Tự động đồng bộ kế tiếp",
+      "intervalLabel": "Chu kỳ: mỗi {minutes} phút",
+      "nextAutoReady": "Sẵn sàng chạy khi mở ứng dụng",
+      "nextAutoRunning": "Đang chạy đồng bộ...",
+      "storedCounts": "Đã lưu: {vn} VN · {foreign} Nước ngoài"
+    },
+    "triggers": {
+      "AUTO": "Tự động",
+      "MANUAL": "Thủ công"
+    },
+    "runStatus": {
+      "RUNNING": "Đang chạy",
+      "SUCCESS": "Thành công",
+      "FAILED": "Thất bại"
+    },
+    "progress": {
+      "ping": "Đang kiểm tra kết nối tiện ích và cổng khai báo...",
+      "history": "Đang tải lịch sử — {kind} — Tháng {month} (trang {page})",
+      "current": "Đang tải danh sách đang lưu trú — {kind} (trang {page})",
+      "finishing": "Đang hoàn tất phiên đồng bộ...",
+      "otherTab": "Đang đồng bộ ở một tab khác...",
+      "rowsProcessed": "Đã xử lý {count} dòng"
+    },
+    "errors": {
+      "notLoggedInTitle": "Chưa đăng nhập cổng khai báo lưu trú",
+      "notLoggedInBody": "Phiên đăng nhập cổng tbltkbtt.bocongan.gov.vn đã hết hạn hoặc chưa mở. Vui lòng đăng nhập cổng để tiếp tục đồng bộ.",
+      "noExtensionBody": "Không phát hiện tiện ích Chrome TPN KBTT Sync. Vui lòng cài đặt tiện ích theo hướng dẫn rồi bấm Kiểm tra kết nối.",
+      "syncFailedTitle": "Đồng bộ cổng khai báo thất bại",
+      "genericError": "Không thể đồng bộ dữ liệu từ cổng khai báo.",
+      "loadError": "Không tải được danh sách khai báo. Vui lòng thử lại."
+    },
+    "toasts": {
+      "manualSuccessTitle": "Đồng bộ cổng khai báo thành công",
+      "manualSuccessDesc": "Đã nhận {received} dòng (mới: {created}, cập nhật: {updated}, bỏ qua: {skipped}).",
+      "notLoggedInTitle": "Cần đăng nhập cổng khai báo lưu trú",
+      "notLoggedInDesc": "Phiên cổng khai báo chưa đăng nhập hoặc đã hết hạn. Vui lòng đăng nhập lại.",
+      "failedTitle": "Đồng bộ cổng khai báo lỗi",
+      "noExtensionTitle": "Chưa cài tiện ích TPN KBTT Sync",
+      "noExtensionDesc": "Hãy cài đặt tiện ích Chrome trước khi đồng bộ.",
+      "alreadyRunningTitle": "Đang có tiến trình đồng bộ khác",
+      "cancelledTitle": "Đã hủy đồng bộ"
+    },
+    "installDialog": {
+      "title": "Hướng dẫn cài đặt tiện ích TPN KBTT Sync",
+      "description": "Cài tiện ích Chrome nội bộ từ gói tools/kbtt-extension để kết nối phiên đăng nhập cổng khai báo trên máy này.",
+      "readmeNote": "Tài liệu chi tiết trong mã nguồn: tools/kbtt-extension/README.md",
+      "step1Title": "1. Chuẩn bị gói tiện ích",
+      "step1Body": "Build hoặc tải thư mục tools/kbtt-extension/dist (lệnh: npm run build -w @tpn/kbtt-extension) hoặc dùng file .crx nội bộ được cấp.",
+      "step2Title": "2. Mở trang quản lý tiện ích Chrome",
+      "step2Body": "Truy cập chrome://extensions trên trình duyệt Chrome của máy lễ tân và bật công tắc Developer mode (Chế độ nhà phát triển) ở góc trên bên phải.",
+      "step3Title": "3. Nạp tiện ích và đăng nhập cổng",
+      "step3Body": "Bấm Load unpacked (Tải tiện ích đã giải nén) và chọn thư mục dist/. Sau đó mở cổng tbltkbtt.bocongan.gov.vn để đăng nhập rồi quay lại bấm Kiểm tra kết nối.",
+      "close": "Đóng"
+    },
+    "filters": {
+      "title": "Danh sách khai báo đã đồng bộ",
+      "totalBadge": "{total} lượt khai báo",
+      "kindLabel": "Loại khách",
+      "kindAll": "Tất cả",
+      "kindVn": "Người Việt Nam (VN)",
+      "kindForeign": "Nước ngoài (NN)",
+      "fromLabel": "Từ ngày đến",
+      "toLabel": "Đến ngày đến",
+      "roomLabel": "Phòng",
+      "roomPlaceholder": "VD: 201",
+      "queryLabel": "Tìm tên / số giấy tờ",
+      "queryPlaceholder": "Họ tên hoặc CCCD/Hộ chiếu...",
+      "stayStatusLabel": "Tình trạng lưu trú",
+      "stayAll": "Tất cả",
+      "stayInHouse": "Đang ở",
+      "stayCheckedOut": "Đã đi",
+      "apply": "Lọc dữ liệu",
+      "reset": "Đặt lại"
+    },
+    "table": {
+      "caption": "Danh sách lượt khai báo lưu trú lấy từ cổng Bộ Công an",
+      "emptyTitle": "Chưa có dữ liệu khai báo phù hợp",
+      "emptyDesc": "Bấm Đồng bộ ngay để lấy dữ liệu từ cổng khai báo hoặc điều chỉnh bộ lọc.",
+      "inHouseBadge": "Đang ở",
+      "openReservation": "Xem đặt phòng {code}",
+      "genderMale": "Nam",
+      "genderFemale": "Nữ",
+      "kindShortVn": "VN",
+      "kindShortForeign": "NN",
+      "columns": {
+        "kind": "Loại",
+        "fullName": "Họ tên",
+        "dob": "Ngày sinh",
+        "gender": "Giới tính",
+        "nationality": "Quốc tịch",
+        "documentNumber": "Số giấy tờ",
+        "roomNumber": "Phòng",
+        "arrivalAt": "Ngày đến",
+        "expectedDepartureAt": "Ngày đi dự kiến",
+        "departedAt": "Ngày đi",
+        "enteredBy": "Người nhập",
+        "reservationCode": "Mã đặt phòng"
+      }
     }
   }
 }

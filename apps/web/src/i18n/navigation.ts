@@ -114,8 +114,21 @@ export const APP_NAV_GROUPS: readonly NavGroupConfig[] = [
   {
     id: 'residence',
     labelKey: 'nav.groups.residence',
-    href: '/residence',
-    feature: 'residence',
+    items: [
+      {
+        id: 'residence',
+        labelKey: 'nav.items.residence',
+        href: '/residence',
+        matchPath: '/residence',
+        feature: 'residence',
+      },
+      {
+        id: 'portalSync',
+        labelKey: 'nav.items.portalSync',
+        href: '/residence/portal-sync',
+        matchPath: '/residence/portal-sync',
+      },
+    ],
   },
   {
     id: 'reports',
@@ -155,8 +168,8 @@ export function isNavItemActive(
       searchParams.get(item.matchQuery.key) === item.matchQuery.value
     );
   }
-  if (item.matchPath === '/reservations') {
-    return pathname === '/reservations';
+  if (item.matchPath === '/reservations' || item.matchPath === '/residence') {
+    return pathname === item.matchPath;
   }
   return pathname === item.matchPath || pathname.startsWith(`${item.matchPath}/`);
 }

@@ -22,6 +22,8 @@ import type {
   LoginRequest,
   PaymentTransfer,
   PaymentVoucher,
+  PortalDeclarationPage,
+  PortalSyncStatus,
   ReportName,
   Reservation,
   ReservationRoom,
@@ -53,6 +55,7 @@ import {
   type MoveRoomInput,
   type PaymentVoucherSearchData,
   type PaymentVoucherSearchQueryInput,
+  type PortalDeclarationQueryInput,
   type PriceQuoteData,
   type RefundDepositInput,
   type ReportQueryInputMap,
@@ -81,6 +84,7 @@ import {
   invoicesApi,
   paymentTransfersApi,
   paymentVouchersApi,
+  portalSyncApi,
   pricingApi,
   reportsApi,
   reservationsApi,
@@ -976,6 +980,43 @@ export function useReport<K extends ReportName>(
       return reportsApi.get(name, params, signal);
     },
     enabled: mswReady && Boolean(params) && (options?.enabled ?? true),
+    staleTime: 10_000,
+  });
+}
+
+export function invalidateAfterPortalSync(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: ['portal-sync'] });
+  void queryClient.invalidateQueries({ queryKey: ['frontdesk', 'board'] });
+  void queryClient.invalidateQueries({ queryKey: ['stays'] });
+  void queryClient.invalidateQueries({ queryKey: ['reservations'] });
+  void queryClient.invalidateQueries({ queryKey: ['availability'] });
+  void queryClient.invalidateQueries({ queryKey: ['housekeeping'] });
+  void queryClient.invalidateQueries({ queryKey: ['residence'] });
+  void queryClient.invalidateQueries({ queryKey: ['finance'] });
+  void queryClient.invalidateQueries({ queryKey: ['reports'] });
+}
+
+export function usePortalSyncStatus(options?: { enabled?: boolean }) {
+  const mswReady = useMswReady();
+
+  return useQuery<PortalSyncStatus>({
+    queryKey: queryKeys.portalSyncStatus,
+    queryFn: ({ signal }) => portalSyncApi.getStatus(signal),
+    enabled: mswReady && (options?.enabled ?? true),
+    staleTime: 15_000,
+  });
+}
+
+export function usePortalDeclarations(
+  params: PortalDeclarationQueryInput = {},
+  options?: { enabled?: boolean },
+) {
+  const mswReady = useMswReady();
+
+  return useQuery<PortalDeclarationPage>({
+    queryKey: queryKeys.portalSyncDeclarations(params as Record<string, unknown>),
+    queryFn: ({ signal }) => portalSyncApi.listDeclarations(params, signal),
+    enabled: mswReady && (options?.enabled ?? true),
     staleTime: 10_000,
   });
 }

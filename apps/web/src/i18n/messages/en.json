@@ -145,6 +145,7 @@
       "deposits": "Deposits",
       "vouchers": "Payment Vouchers",
       "residence": "Residence Declaration",
+      "portalSync": "KBTT Portal Sync",
       "reports": "Reports"
     }
   },
@@ -255,6 +256,10 @@
     "residence": {
       "title": "Residence Declaration",
       "description": "Validate Vietnamese & foreign guest records, export police declaration files, and mark declared."
+    },
+    "portalSync": {
+      "title": "KBTT Portal Sync",
+      "description": "Automatically pull residence declarations from the police KBTT portal via Chrome extension and build stays."
     },
     "reports": {
       "title": "Front Desk & Cashier Reports",
@@ -1843,6 +1848,140 @@
       "debtPaymentsVnd": "Debt Payments",
       "debtVnd": "Debt",
       "confirmation": "Confirmation"
+    }
+  },
+  "portalSync": {
+    "indicator": {
+      "idle": "KBTT Portal Sync",
+      "syncing": "Syncing KBTT portal...",
+      "error": "KBTT portal sync error — click to view"
+    },
+    "actions": {
+      "syncNow": "Sync now",
+      "syncing": "Syncing...",
+      "cancelSync": "Cancel",
+      "recheck": "Check connection",
+      "openLogin": "Sign in to portal",
+      "openPortal": "Open portal",
+      "installGuide": "Install guide",
+      "retry": "Retry"
+    },
+    "cards": {
+      "extensionTitle": "Chrome Extension (TPN Sync)",
+      "extensionChecking": "Checking...",
+      "extensionInstalled": "Installed (v{version})",
+      "extensionInstalledNoVersion": "Installed",
+      "extensionNotInstalled": "Not installed",
+      "extensionInstalledHint": "Read-only sync; portal token never leaves the browser.",
+      "extensionMissingHint": "Install the TPN KBTT Sync Chrome extension to pull portal records.",
+      "portalTitle": "Police KBTT Portal",
+      "portalWaitingExt": "Install extension first",
+      "portalLoggedIn": "Signed in",
+      "portalNotLoggedIn": "Not signed in",
+      "portalLoggedInHint": "Session on tbltkbtt.bocongan.gov.vn is ready.",
+      "portalNotLoggedInHint": "Open the portal and sign in (including CAPTCHA) to sync.",
+      "lastRunTitle": "Last Sync Run",
+      "neverSynced": "Never synced",
+      "fetchFromLabel": "Fetch from {date}",
+      "runStats": "New: {created} · Updated: {updated} · Skipped: {skipped}",
+      "nextAutoTitle": "Next Automatic Sync",
+      "intervalLabel": "Interval: every {minutes} min",
+      "nextAutoReady": "Ready when app opens",
+      "nextAutoRunning": "Sync in progress...",
+      "storedCounts": "Stored: {vn} VN · {foreign} Foreign"
+    },
+    "triggers": {
+      "AUTO": "Auto",
+      "MANUAL": "Manual"
+    },
+    "runStatus": {
+      "RUNNING": "Running",
+      "SUCCESS": "Success",
+      "FAILED": "Failed"
+    },
+    "progress": {
+      "ping": "Checking extension and portal session...",
+      "history": "Fetching history — {kind} — {month} (page {page})",
+      "current": "Fetching current guests — {kind} (page {page})",
+      "finishing": "Finishing sync run...",
+      "otherTab": "Syncing in another tab...",
+      "rowsProcessed": "{count} rows processed"
+    },
+    "errors": {
+      "notLoggedInTitle": "Not signed in to KBTT portal",
+      "notLoggedInBody": "Your tbltkbtt.bocongan.gov.vn portal session is missing or expired. Please sign in to continue syncing.",
+      "noExtensionBody": "TPN KBTT Sync Chrome extension was not detected. Follow the installation guide, then click Check connection.",
+      "syncFailedTitle": "KBTT portal sync failed",
+      "genericError": "Could not sync data from KBTT portal.",
+      "loadError": "Unable to load synced declarations. Please try again."
+    },
+    "toasts": {
+      "manualSuccessTitle": "Portal sync completed",
+      "manualSuccessDesc": "Processed {received} rows (new: {created}, updated: {updated}, skipped: {skipped}).",
+      "notLoggedInTitle": "KBTT portal sign-in required",
+      "notLoggedInDesc": "Your KBTT portal session is not signed in or has expired.",
+      "failedTitle": "Portal sync failed",
+      "noExtensionTitle": "TPN KBTT Sync extension not installed",
+      "noExtensionDesc": "Please install the Chrome extension before syncing.",
+      "alreadyRunningTitle": "Another sync is already running",
+      "cancelledTitle": "Sync cancelled"
+    },
+    "installDialog": {
+      "title": "Install TPN KBTT Sync Chrome Extension",
+      "description": "Load the internal extension from tools/kbtt-extension to reuse the front-desk Chrome portal session.",
+      "readmeNote": "Full reference in repository: tools/kbtt-extension/README.md",
+      "step1Title": "1. Prepare extension package",
+      "step1Body": "Build or obtain tools/kbtt-extension/dist (command: npm run build -w @tpn/kbtt-extension) or use the internal .crx package.",
+      "step2Title": "2. Open Chrome Extensions",
+      "step2Body": "Navigate to chrome://extensions in Chrome on the front-desk PC and enable Developer mode in the top-right corner.",
+      "step3Title": "3. Load unpacked & sign in",
+      "step3Body": "Click Load unpacked and select the dist/ folder. Open tbltkbtt.bocongan.gov.vn to sign in, then return here and click Check connection.",
+      "close": "Close"
+    },
+    "filters": {
+      "title": "Synced Declarations",
+      "totalBadge": "{total} declarations",
+      "kindLabel": "Guest type",
+      "kindAll": "All",
+      "kindVn": "Vietnamese (VN)",
+      "kindForeign": "Foreign",
+      "fromLabel": "Arrival from",
+      "toLabel": "Arrival to",
+      "roomLabel": "Room",
+      "roomPlaceholder": "e.g. 201",
+      "queryLabel": "Search name / document no.",
+      "queryPlaceholder": "Full name or ID / Passport...",
+      "stayStatusLabel": "Stay status",
+      "stayAll": "All",
+      "stayInHouse": "In house",
+      "stayCheckedOut": "Checked out",
+      "apply": "Filter",
+      "reset": "Reset"
+    },
+    "table": {
+      "caption": "Residence declarations synced from the police KBTT portal",
+      "emptyTitle": "No matching declarations",
+      "emptyDesc": "Click Sync now to pull records from the portal or adjust your filters.",
+      "inHouseBadge": "In house",
+      "openReservation": "Open reservation {code}",
+      "genderMale": "Male",
+      "genderFemale": "Female",
+      "kindShortVn": "VN",
+      "kindShortForeign": "Foreign",
+      "columns": {
+        "kind": "Type",
+        "fullName": "Full name",
+        "dob": "Date of birth",
+        "gender": "Gender",
+        "nationality": "Nationality",
+        "documentNumber": "Document no.",
+        "roomNumber": "Room",
+        "arrivalAt": "Arrival",
+        "expectedDepartureAt": "Expected dep.",
+        "departedAt": "Departed",
+        "enteredBy": "Entered by",
+        "reservationCode": "Booking code"
+      }
     }
   }
 }

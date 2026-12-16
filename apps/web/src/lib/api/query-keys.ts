@@ -45,4 +45,7 @@ export const queryKeys = {
     ['reservations', 'rooms', 'registration-card', rid] as const,
   debts: (companyId?: string) => ['finance', 'debts', companyId ?? null] as const,
   report: (name: string, params: Record<string, unknown>) => ['reports', name, params] as const,
+  portalSyncStatus: ['portal-sync', 'status'] as const,
+  portalSyncDeclarations: (params: Record<string, unknown>) =>
+    ['portal-sync', 'declarations', params] as const,
 } as const;

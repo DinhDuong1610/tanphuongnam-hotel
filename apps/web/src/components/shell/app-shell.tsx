@@ -38,6 +38,8 @@ import {
 } from '@/i18n/navigation';
 import { useCatalog, useLogout } from '@/lib/api';
 import { LanguageSwitcher } from '@/components/i18n/language-switcher';
+import { PortalSyncHeaderIndicator } from '@/components/portal-sync/portal-sync-header-indicator';
+import { PortalSyncProvider } from '@/components/portal-sync/portal-sync-provider';
 
 function UserAvatarInitial({ fullName }: { fullName: string }) {
   const initial = fullName.trim().charAt(0).toUpperCase() || 'N';
@@ -245,7 +247,8 @@ function AppShellInner({
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--color-bg)]">
+    <PortalSyncProvider enabled={!user.mustChangePassword}>
+      <div className="flex min-h-screen flex-col bg-[var(--color-bg)]">
       <header className="sticky top-0 z-[var(--z-sticky)] border-b border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-xs)]">
         <div className="h-1 bg-[var(--color-brand)]" aria-hidden="true" />
         <div className="mx-auto flex h-12 max-xl:min-h-[56px] max-w-[1600px] items-center justify-between gap-3 px-3 sm:px-5">
@@ -283,6 +286,8 @@ function AppShellInner({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <PortalSyncHeaderIndicator disabled={user.mustChangePassword} />
+
             <LanguageSwitcher />
 
             <DropdownMenu>
@@ -383,7 +388,8 @@ function AppShellInner({
       ) : null}
 
       <main className="flex-1">{children}</main>
-    </div>
+      </div>
+    </PortalSyncProvider>
   );
 }
 
