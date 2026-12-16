@@ -476,6 +476,7 @@ model RoomMove {
 }
 
 model Guest {
+  portalDeclarations PortalDeclaration[]
   id                             String             @id @default(uuid()) @db.Uuid
   createdAt                      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -511,6 +512,7 @@ model Guest {
 }
 
 model ReservationGuest {
+  portalDeclarations PortalDeclaration[]
   id                                            String                 @id @default(uuid()) @db.Uuid
   createdAt                                     DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                                     DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -668,6 +670,7 @@ model InvoiceLine {
 }
 
 model InvoicePayment {
+  note String?
   id              String        @id @default(uuid()) @db.Uuid
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -773,6 +776,7 @@ model PaymentVoucher {
 }
 
 model User {
+  portalSyncRuns PortalSyncRun[]
   housekeepingRooms Room[] @relation("Room_hkUpdatedBy")
   cancelledVouchers                     PaymentVoucher[]       @relation("PaymentVoucher_cancelledBy")
   id                                    String                 @id @default(uuid()) @db.Uuid
@@ -854,4 +858,74 @@ model CodeSequence {
   nextValue  BigInt   @map("next_value")
 
   @@map("code_sequence")
+}
+
+enum PortalKind {
+  VN
+  FOREIGN
+}
+
+enum PortalSyncTrigger {
+  AUTO
+  MANUAL
+}
+
+enum PortalSyncRunStatus {
+  RUNNING
+  SUCCESS
+  FAILED
+}
+
+model PortalDeclaration {
+  id                  String            @id @default(uuid()) @db.Uuid
+  kind                PortalKind
+  portalId            String            @map("portal_id")
+  fullName            String            @map("full_name")
+  dob                 DateTime?         @db.Date
+  gender              Gender?
+  nationalityIso3     String?           @map("nationality_iso3")
+  documentType        IdDocType?        @map("document_type")
+  documentNumber      String?           @map("document_number")
+  phone               String?
+  addressLine         String?           @map("address_line")
+  roomNumber          String?           @map("room_number")
+  arrivalAt           DateTime?         @map("arrival_at") @db.Timestamptz(6)
+  expectedDepartureAt DateTime?         @map("expected_departure_at") @db.Timestamptz(6)
+  departedAt          DateTime?         @map("departed_at") @db.Timestamptz(6)
+  registeredAt        DateTime?         @map("registered_at") @db.Timestamptz(6)
+  enteredBy           String?           @map("entered_by")
+  portalStatus        String?           @map("portal_status")
+  portalLastUpdate    DateTime?         @map("portal_last_update") @db.Timestamptz(6)
+  syncedAt            DateTime          @default(now()) @map("synced_at") @db.Timestamptz(6)
+  raw                 Json
+  guestId             String?           @map("guest_id") @db.Uuid
+  guest               Guest?            @relation(fields: [guestId], references: [id], onDelete: Restrict)
+  reservationGuestId  String?           @map("reservation_guest_id") @db.Uuid
+  reservationGuest    ReservationGuest? @relation(fields: [reservationGuestId], references: [id], onDelete: Restrict)
+
+  @@unique([kind, portalId])
+  @@index([roomNumber, arrivalAt])
+  @@index([arrivalAt])
+  @@index([guestId])
+  @@index([reservationGuestId])
+  @@map("portal_declaration")
+}
+
+model PortalSyncRun {
+  id            String              @id @default(uuid()) @db.Uuid
+  trigger       PortalSyncTrigger
+  status        PortalSyncRunStatus @default(RUNNING)
+  startedAt     DateTime            @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt    DateTime?           @map("finished_at") @db.Timestamptz(6)
+  startedBy     String              @map("started_by") @db.Uuid
+  startedByUser User                @relation(fields: [startedBy], references: [id], onDelete: Restrict)
+  received      Int                 @default(0)
+  created       Int                 @default(0)
+  updated       Int                 @default(0)
+  staysCreated  Int                 @default(0) @map("stays_created")
+  skipped       Int                 @default(0)
+  error         String?
+
+  @@index([status, startedAt])
+  @@map("portal_sync_run")
 }

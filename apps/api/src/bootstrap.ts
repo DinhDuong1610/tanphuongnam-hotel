@@ -1,3 +1,4 @@
+import { json } from "express";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import "reflect-metadata";
 import { ForbiddenException, INestApplication } from "@nestjs/common";
@@ -43,6 +44,8 @@ export function configureApp(app: INestApplication) {
         : securityHeaders;
     headers(req, res, next);
   });
+  // Portal batches contain up to 1,000 raw rows. Retain the smaller limit elsewhere.
+  app.use("/api/v1/portal-sync/runs", json({ limit: "5mb" }));
   (app as NestExpressApplication).useBodyParser("json", { limit: "100kb" });
   (app as NestExpressApplication).useBodyParser("urlencoded", {
     limit: "100kb",

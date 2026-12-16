@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { Inject } from "@nestjs/common";
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "./prisma.module";
@@ -12,10 +13,13 @@ export function formatCode(prefix: CodePrefix, value: bigint): string {
 @Injectable()
 export class CodeSequenceService {
   constructor(@Inject(PrismaService) private readonly db: PrismaService) {}
-  async next(prefix: CodePrefix): Promise<string> {
+  async next(
+    prefix: CodePrefix,
+    tx?: Prisma.TransactionClient,
+  ): Promise<string> {
     if (!["W", "B", "P", "C", "PC"].includes(prefix))
       throw new BusinessRuleException("Tiền tố mã không hợp lệ.");
-    return this.db.$transaction(async (tx) => {
+    const allocate = async (tx: Prisma.TransactionClient) => {
       const rows = await tx.$queryRaw<{ value: bigint }[]>`
         UPDATE code_sequence SET next_value = next_value + 1, updated_at = now()
         WHERE prefix = ${prefix} AND next_value BETWEEN 0 AND 999999
@@ -25,6 +29,7 @@ export class CodeSequenceService {
           "Bộ đếm mã chưa được cấu hình hoặc đã hết.",
         );
       return formatCode(prefix, rows[0].value);
-    });
+    };
+    return tx ? allocate(tx) : this.db.$transaction(allocate);
   }
 }
