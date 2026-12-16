@@ -42,6 +42,14 @@ import {
   PaymentVoucher,
   PaymentVoucherSearchQuery,
   PaymentVoucherSearchResponse,
+  PortalDeclarationPage,
+  PortalDeclarationQuery,
+  PortalSyncBatchRequest,
+  PortalSyncBatchResponse,
+  PortalSyncFinishRequest,
+  PortalSyncRun,
+  PortalSyncRunStartRequest,
+  PortalSyncStatus,
   PriceQuoteResponse,
   RefundDeposit,
   reportDefinitions,
@@ -100,6 +108,7 @@ import {
   createMockInvoice,
   createMockPaymentTransfer,
   createMockPaymentVoucher,
+  finishMockPortalSyncRun,
   getActiveMockUser,
   getCompanyNameMap,
   getMockCatalogSnapshot,
@@ -107,12 +116,15 @@ import {
   getMockHousekeepingBoard,
   getMockInvoice,
   getMockPaymentVoucher,
+  getMockPortalSyncStatus,
   getMockReservation,
   getMockReservationRoomPair,
   getMockRoomClasses,
   getMockUserRecord,
   getMutatedMockReservations,
   getRoomHkOverrides,
+  ingestMockPortalSyncBatch,
+  listMockPortalDeclarations,
   listMockStays,
   moveMockRoom,
   recordFailedLogin,
@@ -126,6 +138,7 @@ import {
   searchMockReservations,
   setActiveMockUser,
   setMockRoomsHkStatus,
+  startMockPortalSyncRun,
   stayMockRoom,
   toCurrentUser,
   updateMockPaymentVoucher,
@@ -1678,6 +1691,136 @@ export const handlers = [
           'Cache-Control': 'no-store',
         },
       });
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  /* ---------- Portal Sync endpoints (BE-16 parity) ---------- */
+  http.get(/\/api\/v1\/portal-sync\/status(?:\?.*)?$/, () => {
+    const auth = requireMockSession('Vui lòng đăng nhập để xem trạng thái đồng bộ.');
+    if (!auth.user) return auth.errorResponse;
+
+    try {
+      return HttpResponse.json(PortalSyncStatus.parse(getMockPortalSyncStatus()), {
+        status: 200,
+      });
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  http.post(/\/api\/v1\/portal-sync\/runs$/, async ({ request }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để bắt đầu đồng bộ.');
+    if (!auth.user) return auth.errorResponse;
+
+    const rawBody = await parseJsonBody(request);
+    if (!rawBody.ok) return rawBody.errorResponse;
+
+    const parsed = PortalSyncRunStartRequest.safeParse(rawBody.data);
+    if (!parsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Tham số khởi tạo đồng bộ không hợp lệ.',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    try {
+      return HttpResponse.json(PortalSyncRun.parse(startMockPortalSyncRun(parsed.data)), {
+        status: 201,
+      });
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  http.post(/\/api\/v1\/portal-sync\/runs\/([^/]+)\/batches$/, async ({ request, params }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để gửi dữ liệu đồng bộ.');
+    if (!auth.user) return auth.errorResponse;
+
+    const idParsed = Uuid.safeParse(typeof params['0'] === 'string' ? params['0'] : '');
+    if (!idParsed.success) {
+      return errorJson(400, { code: 'VALIDATION_ERROR', message: 'Mã phiên đồng bộ không hợp lệ.' });
+    }
+
+    const rawBody = await parseJsonBody(request);
+    if (!rawBody.ok) return rawBody.errorResponse;
+
+    const parsed = PortalSyncBatchRequest.safeParse(rawBody.data);
+    if (!parsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Dữ liệu lô khai báo không hợp lệ.',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    try {
+      return HttpResponse.json(
+        PortalSyncBatchResponse.parse(ingestMockPortalSyncBatch(idParsed.data, parsed.data)),
+        { status: 200 },
+      );
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  http.post(/\/api\/v1\/portal-sync\/runs\/([^/]+)\/finish$/, async ({ request, params }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để kết thúc đồng bộ.');
+    if (!auth.user) return auth.errorResponse;
+
+    const idParsed = Uuid.safeParse(typeof params['0'] === 'string' ? params['0'] : '');
+    if (!idParsed.success) {
+      return errorJson(400, { code: 'VALIDATION_ERROR', message: 'Mã phiên đồng bộ không hợp lệ.' });
+    }
+
+    const rawBody = await parseJsonBody(request);
+    if (!rawBody.ok) return rawBody.errorResponse;
+
+    const parsed = PortalSyncFinishRequest.safeParse(rawBody.data);
+    if (!parsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Trạng thái kết thúc đồng bộ không hợp lệ.',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    try {
+      return HttpResponse.json(
+        PortalSyncRun.parse(finishMockPortalSyncRun(idParsed.data, parsed.data)),
+        { status: 200 },
+      );
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  http.get(/\/api\/v1\/portal-sync\/declarations(?:\?.*)?$/, ({ request }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để xem danh sách khai báo.');
+    if (!auth.user) return auth.errorResponse;
+
+    const url = new URL(request.url);
+    const rawQuery: Record<string, string> = {};
+    for (const [k, v] of url.searchParams.entries()) {
+      rawQuery[k] = v;
+    }
+
+    const parsed = PortalDeclarationQuery.safeParse(rawQuery);
+    if (!parsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Tham số lọc danh sách khai báo không hợp lệ.',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    try {
+      return HttpResponse.json(
+        PortalDeclarationPage.parse(listMockPortalDeclarations(parsed.data)),
+        { status: 200 },
+      );
     } catch (err) {
       return handleMockException(err);
     }

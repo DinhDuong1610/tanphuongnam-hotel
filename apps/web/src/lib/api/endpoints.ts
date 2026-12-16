@@ -41,6 +41,14 @@ import {
   PaymentVoucher,
   PaymentVoucherSearchQuery,
   PaymentVoucherSearchResponse,
+  PortalDeclarationPage,
+  PortalDeclarationQuery,
+  PortalSyncBatchRequest,
+  PortalSyncBatchResponse,
+  PortalSyncFinishRequest,
+  PortalSyncRun,
+  PortalSyncRunStartRequest,
+  PortalSyncStatus,
   PriceQuoteResponse,
   RefundDeposit,
   reportDefinitions,
@@ -951,6 +959,72 @@ export const reportsApi = {
     return apiBlobRequest(`/reports/${name}?${search.toString()}`, {
       accept: format === 'xlsx' ? REPORT_XLSX_MIME : REPORT_PDF_MIME,
       fallbackFilename: `${name}-${periodFrom}.${format}`,
+      signal,
+    });
+  },
+};
+
+export type PortalDeclarationQueryInput = z.input<typeof PortalDeclarationQuery>;
+export type PortalSyncRunStartInput = z.input<typeof PortalSyncRunStartRequest>;
+export type PortalSyncBatchInput = z.input<typeof PortalSyncBatchRequest>;
+export type PortalSyncFinishInput = z.input<typeof PortalSyncFinishRequest>;
+
+export const portalSyncApi = {
+  getStatus(signal?: AbortSignal): Promise<PortalSyncStatus> {
+    return apiRequest('/portal-sync/status', {
+      method: 'GET',
+      responseSchema: PortalSyncStatus,
+      signal,
+    });
+  },
+
+  startRun(input: PortalSyncRunStartInput): Promise<PortalSyncRun> {
+    return apiRequest('/portal-sync/runs', {
+      method: 'POST',
+      body: input,
+      bodySchema: PortalSyncRunStartRequest,
+      responseSchema: PortalSyncRun,
+    });
+  },
+
+  submitBatch(
+    runId: string,
+    input: PortalSyncBatchInput,
+    signal?: AbortSignal,
+  ): Promise<PortalSyncBatchResponse> {
+    const validId = Uuid.parse(runId);
+    return apiRequest(`/portal-sync/runs/${validId}/batches`, {
+      method: 'POST',
+      body: input,
+      bodySchema: PortalSyncBatchRequest,
+      responseSchema: PortalSyncBatchResponse,
+      signal,
+    });
+  },
+
+  finishRun(
+    runId: string,
+    input: PortalSyncFinishInput,
+  ): Promise<PortalSyncRun> {
+    const validId = Uuid.parse(runId);
+    return apiRequest(`/portal-sync/runs/${validId}/finish`, {
+      method: 'POST',
+      body: input,
+      bodySchema: PortalSyncFinishRequest,
+      responseSchema: PortalSyncRun,
+    });
+  },
+
+  listDeclarations(
+    params: PortalDeclarationQueryInput = {},
+    signal?: AbortSignal,
+  ): Promise<PortalDeclarationPage> {
+    const validated = PortalDeclarationQuery.parse(params);
+    const search = buildQuerySearchParams(validated);
+    const suffix = search.toString() ? `?${search.toString()}` : '';
+    return apiRequest(`/portal-sync/declarations${suffix}`, {
+      method: 'GET',
+      responseSchema: PortalDeclarationPage,
       signal,
     });
   },

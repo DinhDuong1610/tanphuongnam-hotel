@@ -1,0 +1,207 @@
+import { PortalDeclarationRow, PortalSyncRun } from '@tpn/contracts';
+import { addDaysIso, toHotelDayjs } from '@tpn/ui';
+
+function portalUuid(group: number, index: number): string {
+  const gHex = group.toString(16).padStart(4, '0');
+  const iHex = index.toString(16).padStart(12, '0');
+  return `00000000-${gHex}-4000-8000-${iHex}`;
+}
+
+export function buildSeedPortalSyncData(todayIso: string): {
+  runs: PortalSyncRun[];
+  declarations: PortalDeclarationRow[];
+} {
+  const dt = (dayOffset: number, time = '14:00:00') =>
+    `${addDaysIso(todayIso, dayOffset)}T${time}+07:00`;
+
+  const twoHoursAgo =
+    toHotelDayjs(new Date(Date.now() - 2 * 60 * 60_000).toISOString())?.format(
+      'YYYY-MM-DDTHH:mm:ss+07:00',
+    ) ?? dt(0, '08:00:00');
+  const twoHoursAgoEnd =
+    toHotelDayjs(new Date(Date.now() - 119 * 60_000).toISOString())?.format(
+      'YYYY-MM-DDTHH:mm:ss+07:00',
+    ) ?? dt(0, '08:01:00');
+
+  const runs: PortalSyncRun[] = [
+    PortalSyncRun.parse({
+      id: portalUuid(0x0901, 1),
+      trigger: 'AUTO',
+      status: 'SUCCESS',
+      startedAt: twoHoursAgo,
+      finishedAt: twoHoursAgoEnd,
+      startedByName: 'Minh',
+      received: 8,
+      created: 8,
+      updated: 0,
+      staysCreated: 5,
+      skipped: 0,
+      error: null,
+    }),
+  ];
+
+  const declarations: PortalDeclarationRow[] = [
+    PortalDeclarationRow.parse({
+      id: portalUuid(0x0902, 1),
+      kind: 'VN',
+      portalId: 'VN-2026-0001',
+      fullName: 'Nguyễn Văn An',
+      dob: '1988-05-14',
+      gender: 'MALE',
+      nationalityIso3: 'VNM',
+      documentNumber: '048088001234',
+      roomNumber: '202',
+      arrivalAt: dt(-2, '14:15:00'),
+      expectedDepartureAt: dt(3, '12:00:00'),
+      departedAt: null,
+      registeredAt: dt(-2, '14:20:00'),
+      enteredBy: 'Minh',
+      portalStatus: 'DA_KHAI_BAO',
+      reservationId: '00000000-0201-4000-8000-000000000002',
+      reservationCode: 'W032101',
+      syncedAt: twoHoursAgoEnd,
+    }),
+    PortalDeclarationRow.parse({
+      id: portalUuid(0x0902, 2),
+      kind: 'VN',
+      portalId: 'VN-2026-0002',
+      fullName: 'Trần Minh Tuấn',
+      dob: '1991-03-20',
+      gender: 'MALE',
+      nationalityIso3: 'VNM',
+      documentNumber: '048091009988',
+      roomNumber: '203',
+      arrivalAt: dt(0, '06:10:00'),
+      expectedDepartureAt: dt(0, '12:00:00'),
+      departedAt: null,
+      registeredAt: dt(0, '06:15:00'),
+      enteredBy: 'Huyền',
+      portalStatus: 'DA_KHAI_BAO',
+      reservationId: '00000000-0201-4000-8000-000000000003',
+      reservationCode: 'W032102',
+      syncedAt: twoHoursAgoEnd,
+    }),
+    PortalDeclarationRow.parse({
+      id: portalUuid(0x0902, 3),
+      kind: 'FOREIGN',
+      portalId: 'NN-2026-0001',
+      fullName: 'John Miller',
+      dob: '1982-08-19',
+      gender: 'MALE',
+      nationalityIso3: 'USA',
+      documentNumber: 'P61849201',
+      roomNumber: '302',
+      arrivalAt: dt(-1, '14:30:00'),
+      expectedDepartureAt: dt(2, '12:00:00'),
+      departedAt: null,
+      registeredAt: dt(-1, '14:35:00'),
+      enteredBy: 'Minh',
+      portalStatus: 'XN',
+      reservationId: '00000000-0201-4000-8000-000000000009',
+      reservationCode: 'W032112',
+      syncedAt: twoHoursAgoEnd,
+    }),
+    PortalDeclarationRow.parse({
+      id: portalUuid(0x0902, 4),
+      kind: 'FOREIGN',
+      portalId: 'NN-2026-0002',
+      fullName: 'Kim Min-jun',
+      dob: '1990-07-04',
+      gender: 'MALE',
+      nationalityIso3: 'KOR',
+      documentNumber: 'M88442211',
+      roomNumber: '405',
+      arrivalAt: dt(-3, '15:00:00'),
+      expectedDepartureAt: dt(-1, '12:00:00'),
+      departedAt: dt(-1, '11:30:00'),
+      registeredAt: dt(-3, '15:10:00'),
+      enteredBy: 'Thủy',
+      portalStatus: 'XN',
+      reservationId: '00000000-0201-4000-8000-00000000000c',
+      reservationCode: 'B000042',
+      syncedAt: twoHoursAgoEnd,
+    }),
+    PortalDeclarationRow.parse({
+      id: portalUuid(0x0902, 5),
+      kind: 'VN',
+      portalId: 'VN-2026-0003',
+      fullName: 'Lê Thị Bích Ngọc',
+      dob: '1993-11-22',
+      gender: 'FEMALE',
+      nationalityIso3: 'VNM',
+      documentNumber: '079193004567',
+      roomNumber: '305',
+      arrivalAt: dt(-4, '14:00:00'),
+      expectedDepartureAt: dt(-2, '12:00:00'),
+      departedAt: dt(-2, '10:45:00'),
+      registeredAt: dt(-4, '14:15:00'),
+      enteredBy: 'Dương',
+      portalStatus: 'DA_TRA_PHONG',
+      reservationId: '00000000-0201-4000-8000-00000000000b',
+      reservationCode: 'W032107',
+      syncedAt: twoHoursAgoEnd,
+    }),
+    PortalDeclarationRow.parse({
+      id: portalUuid(0x0902, 6),
+      kind: 'FOREIGN',
+      portalId: 'NN-2026-0003',
+      fullName: 'Sato Yuki',
+      dob: '1994-01-12',
+      gender: 'FEMALE',
+      nationalityIso3: 'JPN',
+      documentNumber: 'TZ4410982',
+      roomNumber: '601',
+      arrivalAt: dt(-5, '16:00:00'),
+      expectedDepartureAt: dt(-3, '12:00:00'),
+      departedAt: dt(-3, '11:15:00'),
+      registeredAt: dt(-5, '16:10:00'),
+      enteredBy: 'Loan',
+      portalStatus: 'XN',
+      reservationId: null,
+      reservationCode: 'K000001',
+      syncedAt: twoHoursAgoEnd,
+    }),
+    PortalDeclarationRow.parse({
+      id: portalUuid(0x0902, 7),
+      kind: 'VN',
+      portalId: 'VN-2026-0004',
+      fullName: 'Phạm Hoàng Nam',
+      dob: '1985-02-09',
+      gender: 'MALE',
+      nationalityIso3: 'VNM',
+      documentNumber: '048085003311',
+      roomNumber: '502',
+      arrivalAt: dt(-6, '14:20:00'),
+      expectedDepartureAt: dt(-4, '12:00:00'),
+      departedAt: dt(-4, '11:50:00'),
+      registeredAt: dt(-6, '14:25:00'),
+      enteredBy: 'Quý',
+      portalStatus: 'DA_TRA_PHONG',
+      reservationId: null,
+      reservationCode: 'K000002',
+      syncedAt: twoHoursAgoEnd,
+    }),
+    PortalDeclarationRow.parse({
+      id: portalUuid(0x0902, 8),
+      kind: 'VN',
+      portalId: 'VN-2026-0005',
+      fullName: 'Đặng Thu Hà',
+      dob: '1996-09-28',
+      gender: 'FEMALE',
+      nationalityIso3: 'VNM',
+      documentNumber: '048196007712',
+      roomNumber: '701',
+      arrivalAt: dt(-1, '13:00:00'),
+      expectedDepartureAt: dt(1, '12:00:00'),
+      departedAt: null,
+      registeredAt: dt(-1, '13:10:00'),
+      enteredBy: 'Minh',
+      portalStatus: 'DA_KHAI_BAO',
+      reservationId: null,
+      reservationCode: 'K000003',
+      syncedAt: twoHoursAgoEnd,
+    }),
+  ];
+
+  return { runs, declarations };
+}
