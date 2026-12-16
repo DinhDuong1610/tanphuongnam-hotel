@@ -142,3 +142,21 @@ describe("board status precedence", () => {
     ).toBe("LATE_CHECKED_OUT");
   });
 });
+
+describe("KBTT checkout status", () => {
+  it("never marks a KBTT departure late but keeps manual behavior", () => {
+    const stay = {
+      ...base,
+      status: "CHECKED_OUT" as const,
+      departureAt: date("2026-12-15T16:00:00"),
+      checkedOutAt: date("2026-12-15T16:00:00"),
+    };
+    expect(
+      deriveBoardStatus(
+        { ...stay, legacyCode: "KBTT:101:2026-12-12" },
+        "2026-12-15",
+      ),
+    ).toBe("CHECKED_OUT");
+    expect(deriveBoardStatus(stay, "2026-12-15")).toBe("LATE_CHECKED_OUT");
+  });
+});

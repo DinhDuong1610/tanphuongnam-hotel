@@ -26,6 +26,9 @@ import { DAY, dayStart, validDate } from "../reservations/reservation.helpers";
 import {
   canonicalJson,
   declarationInterval,
+  partyInterval,
+  sameParty,
+  nightDate,
   groupFailureReason,
   groupKey,
   intervalGroups,
@@ -402,6 +405,7 @@ export class PortalSyncService {
       include: { reservation: true },
       orderBy: [{ arrivalAt: "asc" }, { id: "asc" }],
     });
+    // Use hotel-night ordinals for stored/manual stays, exactly as for declarations.
     const intervalOfStay = (stay: (typeof candidates)[number]) =>
       declarationInterval({
         arrivalAt: stay.arrivalAt,
@@ -425,10 +429,30 @@ export class PortalSyncService {
         (bound.has(stay.id) ||
           incomingIntervals.some((i) => overlaps(i, intervalOfStay(stay)))),
     );
-    let extent = {
-      start: Math.min(...incomingIntervals.map((i) => i.start)),
-      end: Math.max(...incomingIntervals.map((i) => i.end)),
+    const declarations = await tx.portalDeclaration.findMany({
+      where: {
+        reservationGuest: {
+          reservationRoomId: { in: candidates.map((s) => s.id) },
+        },
+      },
+      include: { reservationGuest: { select: { reservationRoomId: true } } },
+    });
+    const membersByStay = new Map<string, PortalDeclaration[]>();
+    for (const member of declarations) {
+      const id = member.reservationGuest!.reservationRoomId;
+      membersByStay.set(id, [...(membersByStay.get(id) ?? []), member]);
+    }
+    const partyOfStay = (stay: (typeof candidates)[number]) => {
+      const members = membersByStay.get(stay.id);
+      return members?.length
+        ? {
+            ...intervalOfStay(stay),
+            plannedEnd: partyInterval(members).plannedEnd,
+          }
+        : { ...intervalOfStay(stay), plannedEnd: intervalOfStay(stay).end };
     };
+    const plannedMembers: Parameters<typeof partyInterval>[0] = [...incoming];
+    let extent = partyInterval(incoming);
     const matches = new Set<string>();
     if (!manual) {
       let expanded = true;
@@ -437,15 +461,25 @@ export class PortalSyncService {
         for (const candidate of candidates.filter((s) =>
           s.reservation.legacyCode?.startsWith("KBTT:"),
         )) {
-          const interval = intervalOfStay(candidate);
+          const interval = partyOfStay(candidate);
           if (
             !matches.has(candidate.id) &&
-            (bound.has(candidate.id) || overlaps(extent, interval))
+            (bound.has(candidate.id) || sameParty(extent, interval))
           ) {
             matches.add(candidate.id);
+            plannedMembers.push(
+              ...(membersByStay.get(candidate.id) ?? [
+                {
+                  arrivalAt: candidate.arrivalAt,
+                  departedAt: candidate.departureAt,
+                  expectedDepartureAt: null,
+                },
+              ]),
+            );
             extent = {
               start: Math.min(extent.start, interval.start),
               end: Math.max(extent.end, interval.end),
+              plannedEnd: partyInterval(plannedMembers).plannedEnd,
             };
             expanded = true;
           }
@@ -470,36 +504,49 @@ export class PortalSyncService {
         a.portalId.localeCompare(b.portalId) ||
         a.kind.localeCompare(b.kind),
     );
+    const proposed = partyInterval(members);
     const arrivalAt = new Date(
       Math.min(...members.map((m) => m.arrivalAt!.getTime())),
     );
-    const departed = members.every((m) => m.departedAt)
-      ? new Date(Math.max(...members.map((m) => m.departedAt!.getTime())))
-      : null;
-    const departureAt = new Date(
-      Math.max(
-        ...members.map((m) =>
-          (
-            m.departedAt ??
-            m.expectedDepartureAt ??
-            new Date(m.arrivalAt!.getTime() + DAY)
-          ).getTime(),
-        ),
-      ),
+    const otherCandidates = candidates.filter(
+      (c) => c.id !== stay?.id && overlaps(proposed, intervalOfStay(c)),
     );
-    // Re-evaluate the aggregate before touching pricing; a correction can bridge another stay.
-    const aggregate = members.map(declarationInterval);
-    const proposed = {
-      start: Math.min(...aggregate.map((i) => i.start)),
-      end: Math.max(...aggregate.map((i) => i.end)),
-    };
     const mergeRequired =
       own &&
-      candidates.some(
-        (candidate) =>
-          candidate.id !== stay?.id &&
-          overlaps(proposed, intervalOfStay(candidate)),
+      otherCandidates.some(
+        (c) =>
+          !c.reservation.legacyCode?.startsWith("KBTT:") ||
+          sameParty(proposed, partyOfStay(c)),
       );
+    let capNight: number | undefined;
+    if (own && !mergeRequired) {
+      for (const candidate of otherCandidates) {
+        const interval = partyOfStay(candidate);
+        if (
+          interval.start < proposed.start &&
+          proposed.start >= interval.plannedEnd
+        ) {
+          const previousMembers = membersByStay.get(candidate.id);
+          if (!previousMembers?.length)
+            throw new PortalGroupException("MERGE_REQUIRED");
+          await this.applyPortalStay(
+            tx,
+            candidate,
+            previousMembers,
+            room.roomClass,
+            user,
+            proposed.start,
+          );
+        } else if (
+          interval.start > proposed.start &&
+          interval.start >= proposed.plannedEnd
+        ) {
+          capNight = Math.min(capNight ?? Infinity, interval.start);
+        }
+      }
+    }
+    const dates = this.effectiveDates(members, capNight);
+    const departureAt = dates.departureAt;
     let created = 0;
     if (!stay) {
       const method = await tx.paymentMethod.findUniqueOrThrow({
@@ -596,25 +643,83 @@ export class PortalSyncService {
       where: { id: representative.reservationGuestId! },
       data: { isRepresentative: true },
     });
-    stay = await tx.reservationRoom.update({
+    await this.applyPortalStay(
+      tx,
+      stay,
+      members,
+      room.roomClass,
+      user,
+      capNight,
+    );
+    await tx.reservation.update({
+      where: { id: stay.reservationId },
+      data: { bookerName: first.fullName },
+    });
+    return { staysCreated: created, reason: null };
+  }
+  private effectiveDates(members: PortalDeclaration[], capNight?: number) {
+    const arrivalAt = new Date(
+      Math.min(...members.map((m) => m.arrivalAt!.getTime())),
+    );
+    const actual = members.every((m) => m.departedAt)
+      ? new Date(Math.max(...members.map((m) => m.departedAt!.getTime())))
+      : null;
+    let departureAt = new Date(
+      Math.max(
+        ...members.map((m) =>
+          (
+            m.departedAt ??
+            m.expectedDepartureAt ??
+            new Date(m.arrivalAt!.getTime() + DAY)
+          ).getTime(),
+        ),
+      ),
+    );
+    let checkedOutAt = actual;
+    if (
+      capNight !== undefined &&
+      capNight <
+        declarationInterval({
+          arrivalAt,
+          departedAt: departureAt,
+          expectedDepartureAt: null,
+        }).end
+    ) {
+      const minimum = declarationInterval({
+        arrivalAt,
+        departedAt: arrivalAt,
+        expectedDepartureAt: null,
+      }).end;
+      departureAt = dayStart(nightDate(Math.max(minimum, capNight)));
+      checkedOutAt = departureAt;
+    }
+    return { arrivalAt, departureAt, checkedOutAt };
+  }
+  private async applyPortalStay(
+    tx: Tx,
+    stay: { id: string; reservationId: string },
+    members: PortalDeclaration[],
+    roomClass: { rackRateVnd: bigint; rackRateUsd: Prisma.Decimal },
+    user: string,
+    capNight?: number,
+  ) {
+    const dates = this.effectiveDates(members, capNight);
+    await tx.reservationRoom.update({
       where: { id: stay.id },
       data: {
-        arrivalAt,
-        departureAt,
-        checkedInAt: arrivalAt,
-        checkedOutAt: departed,
-        status: departed ? "CHECKED_OUT" : "IN_HOUSE",
+        ...dates,
+        checkedInAt: dates.arrivalAt,
+        status: dates.checkedOutAt ? "CHECKED_OUT" : "IN_HOUSE",
         adults: members.length,
       },
-      include: { reservation: true },
     });
     const quote = this.pricing.calculate({
       roomClass: {
-        rackRateVnd: room.roomClass.rackRateVnd,
-        rackRateUsd: room.roomClass.rackRateUsd.toFixed(2),
+        rackRateVnd: roomClass.rackRateVnd,
+        rackRateUsd: roomClass.rackRateUsd.toFixed(2),
       },
-      arrivalAt,
-      departureAt,
+      arrivalAt: dates.arrivalAt,
+      departureAt: dates.departureAt,
     });
     await this.finance.retirePortalNights(
       tx,
@@ -642,11 +747,12 @@ export class PortalSyncService {
     const method = await tx.paymentMethod.findUniqueOrThrow({
       where: { code: "CASH" },
     });
-    await this.finance.settlePortal(tx, stay, departed, user, method.id);
-    await tx.reservation.update({
-      where: { id: stay.reservationId },
-      data: { bookerName: first.fullName },
-    });
-    return { staysCreated: created, reason: null };
+    await this.finance.settlePortal(
+      tx,
+      stay,
+      dates.checkedOutAt,
+      user,
+      method.id,
+    );
   }
 }

@@ -105,18 +105,56 @@ export type IntervalDeclaration = {
   departedAt: Date | null;
   expectedDepartureAt: Date | null;
 };
-/** End-exclusive overlap; same business-day stays occupy at least one night for matching. */
+/** Business-date ordinals, not instants: [arrival night, departure date), minimum one night.
+ * All grouping, stored/manual matching and bridge detection share this coordinate system.
+ * These derived numbers never replace the original arrival/departure timestamps in storage.
+ */
 export function declarationInterval(row: IntervalDeclaration) {
   if (!row.arrivalAt) throw new RangeError("Missing arrival");
-  const start = row.arrivalAt.getTime();
   const departure =
-    row.departedAt ?? row.expectedDepartureAt ?? new Date(start + DAY);
-  const end =
-    serializeHotelDate(departure) === serializeHotelDate(row.arrivalAt)
-      ? Math.max(departure.getTime(), start + DAY)
-      : departure.getTime();
+    row.departedAt ??
+    row.expectedDepartureAt ??
+    new Date(row.arrivalAt.getTime() + DAY);
+  const start = Date.parse(serializeHotelDate(row.arrivalAt)) / DAY;
+  const end = Math.max(
+    start + 1,
+    Date.parse(serializeHotelDate(departure)) / DAY,
+  );
   return { start, end };
 }
+
+/** Use the maximum valid planned date; fall back only when all members lack one. */
+export function partyInterval(rows: IntervalDeclaration[]) {
+  const intervals = rows.map(declarationInterval);
+  const expected = rows.flatMap((row, index) => {
+    if (!row.expectedDepartureAt) return [];
+    const night = Date.parse(serializeHotelDate(row.expectedDepartureAt)) / DAY;
+    return night >= intervals[index]!.start
+      ? [Math.max(intervals[index]!.start + 1, night)]
+      : [];
+  });
+  return {
+    start: Math.min(...intervals.map((i) => i.start)),
+    end: Math.max(...intervals.map((i) => i.end)),
+    plannedEnd: Math.max(
+      ...(expected.length ? expected : intervals.map((i) => i.end)),
+    ),
+  };
+}
+
+export function sameParty(
+  a: { start: number; end: number; plannedEnd: number },
+  b: { start: number; end: number; plannedEnd: number },
+) {
+  return (
+    overlaps(a, b) &&
+    (a.start <= b.start ? b.start < a.plannedEnd : a.start < b.plannedEnd)
+  );
+}
+export function nightDate(night: number) {
+  return new Date(night * DAY).toISOString().slice(0, 10);
+}
+
 export function overlaps(
   a: { start: number; end: number },
   b: { start: number; end: number },
@@ -130,18 +168,20 @@ export function intervalGroups<
     room: string | null;
     start: number;
     end: number;
+    plannedEnd: number;
     rows: T[];
   }[] = [];
   for (const row of [...rows].sort(
     (a, b) => a.arrivalAt!.getTime() - b.arrivalAt!.getTime(),
   )) {
-    const interval = declarationInterval(row);
+    const interval = partyInterval([row]);
     const previous = [...groups]
       .reverse()
-      .find((g) => g.room === row.roomNumber && overlaps(g, interval));
+      .find((g) => g.room === row.roomNumber && sameParty(g, interval));
     if (previous) {
       previous.end = Math.max(previous.end, interval.end);
       previous.rows.push(row);
+      previous.plannedEnd = partyInterval(previous.rows).plannedEnd;
     } else groups.push({ room: row.roomNumber, ...interval, rows: [row] });
   }
   return groups.map((g) => g.rows);
