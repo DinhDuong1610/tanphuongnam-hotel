@@ -145,7 +145,7 @@
       "deposits": "Đặt cọc",
       "vouchers": "Phiếu chi",
       "residence": "Khai báo lưu trú",
-      "portalSync": "Đồng bộ cổng khai báo",
+      "portalSync": "Đồng bộ dữ liệu",
       "reports": "Báo cáo"
     }
   },
@@ -258,8 +258,8 @@
       "description": "Kiểm tra thiếu thông tin khách Việt Nam/nước ngoài, xuất file khai báo công an và đánh dấu đã nộp."
     },
     "portalSync": {
-      "title": "Đồng bộ cổng khai báo",
-      "description": "Tự động lấy dữ liệu khai báo lưu trú từ cổng Bộ Công an qua tiện ích Chrome và tạo lượt lưu trú."
+      "title": "Đồng bộ dữ liệu",
+      "description": "Tự động lấy dữ liệu khai báo lưu trú từ cổng Bộ Công an (KBTT) và đặt phòng sắp tới từ One Hotel qua tiện ích Chrome."
     },
     "reports": {
       "title": "Báo cáo lễ tân & thu ngân",
@@ -1852,9 +1852,9 @@
   },
   "portalSync": {
     "indicator": {
-      "idle": "Đồng bộ cổng khai báo",
-      "syncing": "Đang đồng bộ cổng khai báo...",
-      "error": "Đồng bộ cổng khai báo gặp lỗi — bấm để xem"
+      "idle": "Đồng bộ dữ liệu",
+      "syncing": "Đang đồng bộ dữ liệu...",
+      "error": "Đồng bộ dữ liệu gặp lỗi — bấm để xem"
     },
     "actions": {
       "syncNow": "Đồng bộ ngay",
@@ -1863,6 +1863,8 @@
       "recheck": "Kiểm tra kết nối",
       "openLogin": "Đăng nhập cổng",
       "openPortal": "Mở cổng",
+      "openOneHotelLogin": "Đăng nhập One Hotel",
+      "openOneHotel": "Mở One Hotel",
       "installGuide": "Hướng dẫn cài đặt",
       "retry": "Thử lại"
     },
@@ -1872,15 +1874,15 @@
       "extensionInstalled": "Đã cài đặt (v{version})",
       "extensionInstalledNoVersion": "Đã cài đặt",
       "extensionNotInstalled": "Chưa cài đặt",
-      "extensionInstalledHint": "Chỉ đọc dữ liệu về, token không rời trình duyệt.",
-      "extensionMissingHint": "Cần cài tiện ích TPN KBTT Sync trên Chrome để lấy dữ liệu từ cổng.",
+      "extensionInstalledHint": "Chỉ đọc dữ liệu về, token và phiên đăng nhập không rời trình duyệt.",
+      "extensionMissingHint": "Cần cài tiện ích TPN Sync trên Chrome để lấy dữ liệu cổng khai báo và One Hotel.",
       "portalTitle": "Cổng khai báo Bộ Công an",
       "portalWaitingExt": "Cần cài tiện ích trước",
       "portalLoggedIn": "Đã đăng nhập",
       "portalNotLoggedIn": "Chưa đăng nhập",
       "portalLoggedInHint": "Phiên đăng nhập tbltkbtt.bocongan.gov.vn sẵn sàng.",
       "portalNotLoggedInHint": "Mở cổng khai báo và đăng nhập (gồm mã xác nhận) để đồng bộ.",
-      "lastRunTitle": "Lần đồng bộ gần nhất",
+      "lastRunTitle": "Cổng khai báo — Lần chạy gần nhất",
       "neverSynced": "Chưa từng đồng bộ",
       "fetchFromLabel": "Lấy từ ngày {date}",
       "runStats": "Mới: {created} · Cập nhật: {updated} · Bỏ qua: {skipped}",
@@ -1888,7 +1890,22 @@
       "intervalLabel": "Chu kỳ: mỗi {minutes} phút",
       "nextAutoReady": "Sẵn sàng chạy khi mở ứng dụng",
       "nextAutoRunning": "Đang chạy đồng bộ...",
-      "storedCounts": "Đã lưu: {vn} VN · {foreign} Nước ngoài"
+      "storedCounts": "Đã lưu: {vn} VN · {foreign} Nước ngoài",
+      "ohTitle": "One Hotel — Đặt phòng sắp tới",
+      "ohActiveBadge": "One Hotel: {count} đặt phòng",
+      "ohRunStats": "Tạo mới: {created} · Cập nhật: {updated} · Hủy: {cancelled} · Bỏ qua: {skipped}",
+      "ohSyncScope": "Từ ngày {date} · Đang theo dõi: {active} đặt phòng",
+      "ohPriorityNote": "Từ hôm nay trở đi lấy từ One Hotel; trùng phòng thì ưu tiên dữ liệu khai báo lưu trú.",
+      "ohSkipReasonsTitle": "Lý do bỏ qua lần gần nhất:",
+      "ohSkipReasonItem": "{reason}: {count}"
+    },
+    "skipReasons": {
+      "KBTT_CONFLICT": "Trùng phòng KBTT",
+      "ROOM_CONFLICT": "Trùng lượt nhập tay",
+      "UNKNOWN_ROOM": "Phòng không có trong danh mục",
+      "NO_ASSIGNMENT": "Chưa xếp phòng",
+      "BEFORE_SYNC_FROM": "Đến trước ngày đồng bộ",
+      "INVALID": "Dữ liệu không hợp lệ"
     },
     "triggers": {
       "AUTO": "Tự động",
@@ -1900,28 +1917,42 @@
       "FAILED": "Thất bại"
     },
     "progress": {
-      "ping": "Đang kiểm tra kết nối tiện ích và cổng khai báo...",
-      "history": "Đang tải lịch sử — {kind} — Tháng {month} (trang {page})",
-      "current": "Đang tải danh sách đang lưu trú — {kind} (trang {page})",
-      "finishing": "Đang hoàn tất phiên đồng bộ...",
-      "otherTab": "Đang đồng bộ ở một tab khác...",
-      "rowsProcessed": "Đã xử lý {count} dòng"
+      "ping": "Cổng khai báo: đang kiểm tra kết nối tiện ích và phiên đăng nhập...",
+      "history": "Cổng khai báo: đang tải lịch sử — {kind} — Tháng {month} (trang {page})",
+      "current": "Cổng khai báo: đang tải danh sách đang lưu trú — {kind} (trang {page})",
+      "finishing": "Cổng khai báo: đang hoàn tất...",
+      "ohStatus": "One Hotel: đang kiểm tra trạng thái đồng bộ...",
+      "ohFetch": "One Hotel: đang tải đặt phòng từ {dateFrom} đến {dateTo}...",
+      "ohBatch": "One Hotel: đang nhập lô đặt phòng ({batch}/{totalBatches})...",
+      "ohFinishing": "One Hotel: đang hoàn tất đồng bộ...",
+      "otherTab": "Đang đồng bộ dữ liệu ở một tab khác...",
+      "rowsProcessed": "Đã xử lý {count} dòng",
+      "ohRowsProcessed": "Đã xử lý {count} đặt phòng"
     },
     "errors": {
       "notLoggedInTitle": "Chưa đăng nhập cổng khai báo lưu trú",
       "notLoggedInBody": "Phiên đăng nhập cổng tbltkbtt.bocongan.gov.vn đã hết hạn hoặc chưa mở. Vui lòng đăng nhập cổng để tiếp tục đồng bộ.",
-      "noExtensionBody": "Không phát hiện tiện ích Chrome TPN KBTT Sync. Vui lòng cài đặt tiện ích theo hướng dẫn rồi bấm Kiểm tra kết nối.",
+      "ohNotLoggedInTitle": "Chưa đăng nhập One Hotel",
+      "ohNotLoggedInBody": "Phiên đăng nhập gialinh.onehotelonline.com chưa mở hoặc đã hết hạn. Dữ liệu cổng khai báo vẫn hoạt động bình thường; hãy đăng nhập One Hotel để đồng bộ đặt phòng sắp tới.",
+      "noExtensionBody": "Không phát hiện tiện ích Chrome TPN Sync. Vui lòng cài đặt tiện ích theo hướng dẫn rồi bấm Kiểm tra kết nối.",
       "syncFailedTitle": "Đồng bộ cổng khai báo thất bại",
-      "genericError": "Không thể đồng bộ dữ liệu từ cổng khai báo.",
+      "ohSyncFailedTitle": "Đồng bộ One Hotel thất bại",
+      "genericError": "Không thể đồng bộ dữ liệu.",
       "loadError": "Không tải được danh sách khai báo. Vui lòng thử lại."
     },
     "toasts": {
-      "manualSuccessTitle": "Đồng bộ cổng khai báo thành công",
-      "manualSuccessDesc": "Đã nhận {received} dòng (mới: {created}, cập nhật: {updated}, bỏ qua: {skipped}).",
+      "manualSuccessTitle": "Đồng bộ dữ liệu thành công",
+      "manualSuccessDesc": "KBTT: đã nhận {received} dòng (mới: {created}, cập nhật: {updated}, bỏ qua: {skipped}).",
+      "manualBothSuccessDesc": "KBTT: {kbttCreated} mới, {kbttUpdated} cập nhật · One Hotel: {ohCreated} mới, {ohUpdated} cập nhật, {ohCancelled} hủy, {ohSkipped} bỏ qua.",
       "notLoggedInTitle": "Cần đăng nhập cổng khai báo lưu trú",
       "notLoggedInDesc": "Phiên cổng khai báo chưa đăng nhập hoặc đã hết hạn. Vui lòng đăng nhập lại.",
+      "ohNotLoggedInTitle": "Cần đăng nhập One Hotel",
+      "ohNotLoggedInDesc": "Phiên One Hotel chưa đăng nhập hoặc đã hết hạn. Cổng khai báo vẫn đồng bộ bình thường.",
+      "bothNotLoggedInTitle": "Cần đăng nhập cổng khai báo và One Hotel",
+      "bothNotLoggedInDesc": "Cả hai phiên cổng khai báo và One Hotel đều chưa đăng nhập hoặc đã hết hạn.",
       "failedTitle": "Đồng bộ cổng khai báo lỗi",
-      "noExtensionTitle": "Chưa cài tiện ích TPN KBTT Sync",
+      "ohFailedTitle": "Đồng bộ One Hotel lỗi",
+      "noExtensionTitle": "Chưa cài tiện ích TPN Sync",
       "noExtensionDesc": "Hãy cài đặt tiện ích Chrome trước khi đồng bộ.",
       "alreadyRunningTitle": "Đang có tiến trình đồng bộ khác",
       "cancelledTitle": "Đã hủy đồng bộ"

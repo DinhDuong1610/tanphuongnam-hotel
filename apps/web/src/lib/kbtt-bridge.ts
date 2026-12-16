@@ -2,6 +2,9 @@ import {
   KbttExtError,
   KbttExtRequest,
   KbttExtResponse,
+  type OneHotelBooking,
+  OneHotelExtRequest,
+  OneHotelExtResponse,
   type PortalKind,
 } from '@tpn/contracts';
 import type { z } from 'zod';
@@ -11,10 +14,12 @@ export const KBTT_EXT_SOURCE = 'tpn-kbtt-ext' as const;
 
 export const DEFAULT_PING_TIMEOUT_MS = 2_000;
 export const DEFAULT_FETCH_TIMEOUT_MS = 60_000;
+export const DEFAULT_OH_FETCH_TIMEOUT_MS = 120_000;
 export const DEFAULT_OPEN_LOGIN_TIMEOUT_MS = 2_000;
 
 export type KbttBridgeErrorCode =
   | z.infer<typeof KbttExtError>
+  | 'PARSE_ERROR'
   | 'INVALID_RESPONSE'
   | 'ABORTED'
   | 'UNSUPPORTED_ENV';
@@ -60,10 +65,31 @@ export interface KbttExtensionProbe {
   errorMessage?: string;
 }
 
+export interface OneHotelPingResult {
+  loggedIn: boolean;
+}
+
+export interface OneHotelFetchParams {
+  dateFrom: string;
+  dateTo: string;
+}
+
+export interface OneHotelFetchResult {
+  bookings: OneHotelBooking[];
+}
+
+export interface OneHotelProbe {
+  installed: boolean;
+  loggedIn: boolean;
+  errorCode?: KbttBridgeErrorCode;
+  errorMessage?: string;
+}
+
 export interface KbttBridgeOptions {
   targetWindow?: Window;
   pingTimeoutMs?: number;
   fetchTimeoutMs?: number;
+  ohFetchTimeoutMs?: number;
   openLoginTimeoutMs?: number;
 }
 
@@ -79,6 +105,10 @@ export interface KbttBridge {
   fetch(params: KbttFetchParams, signal?: AbortSignal): Promise<KbttFetchResult>;
   openLogin(signal?: AbortSignal): Promise<void>;
   probe(signal?: AbortSignal): Promise<KbttExtensionProbe>;
+  ohPing(signal?: AbortSignal): Promise<OneHotelPingResult>;
+  ohFetch(params: OneHotelFetchParams, signal?: AbortSignal): Promise<OneHotelFetchResult>;
+  ohOpenLogin(signal?: AbortSignal): Promise<void>;
+  ohProbe(signal?: AbortSignal): Promise<OneHotelProbe>;
 }
 
 function generateRequestId(counter: number): string {
@@ -115,6 +145,7 @@ function resolvePostOrigin(win: Window): string {
 export function createKbttBridge(options: KbttBridgeOptions = {}): KbttBridge {
   const pingTimeoutMs = options.pingTimeoutMs ?? DEFAULT_PING_TIMEOUT_MS;
   const fetchTimeoutMs = options.fetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
+  const ohFetchTimeoutMs = options.ohFetchTimeoutMs ?? DEFAULT_OH_FETCH_TIMEOUT_MS;
   const openLoginTimeoutMs = options.openLoginTimeoutMs ?? DEFAULT_OPEN_LOGIN_TIMEOUT_MS;
 
   let readyVersion: string | null = null;
@@ -160,11 +191,19 @@ export function createKbttBridge(options: KbttBridgeOptions = {}): KbttBridge {
     readyListeners.clear();
   };
 
-  const sendRequest = <TReq extends z.input<typeof KbttExtRequest>>(
-    reqInput: TReq,
-    timeoutMs: number,
-    signal?: AbortSignal,
-  ): Promise<z.infer<typeof KbttExtResponse>> => {
+  const sendBridgeRequest = <
+    TReq extends { type: string },
+    TReply extends
+      | { ok: true }
+      | { ok: false; error: KbttBridgeErrorCode; message?: string },
+  >(config: {
+    reqSchema: z.ZodType<TReq>;
+    resSchema: z.ZodType<TReply>;
+    reqInput: unknown;
+    timeoutMs: number;
+    signal?: AbortSignal;
+    onSuccessReply?: (reply: Extract<TReply, { ok: true }>, rawRecord: Record<string, unknown>) => string | null;
+  }): Promise<Extract<TReply, { ok: true }>> => {
     const win = getWin();
     if (!win) {
       return Promise.reject(new KbttBridgeError('UNSUPPORTED_ENV', 'Window is not available.'));
@@ -172,11 +211,11 @@ export function createKbttBridge(options: KbttBridgeOptions = {}): KbttBridge {
 
     ensureListening();
 
-    if (signal?.aborted) {
+    if (config.signal?.aborted) {
       return Promise.reject(new KbttBridgeError('ABORTED', 'Request aborted.'));
     }
 
-    const validatedReq = KbttExtRequest.parse(reqInput);
+    const validatedReq = config.reqSchema.parse(config.reqInput);
     seqCounter += 1;
     const id = generateRequestId(seqCounter);
 
@@ -186,7 +225,7 @@ export function createKbttBridge(options: KbttBridgeOptions = {}): KbttBridge {
       const cleanup = () => {
         win.removeEventListener('message', onMessage);
         clearTimeout(timer);
-        signal?.removeEventListener('abort', onAbort);
+        config.signal?.removeEventListener('abort', onAbort);
       };
 
       const finishReject = (err: KbttBridgeError) => {
@@ -196,7 +235,7 @@ export function createKbttBridge(options: KbttBridgeOptions = {}): KbttBridge {
         reject(err);
       };
 
-      const finishResolve = (res: z.infer<typeof KbttExtResponse>) => {
+      const finishResolve = (res: Extract<TReply, { ok: true }>) => {
         if (settled) return;
         settled = true;
         cleanup();
@@ -212,7 +251,7 @@ export function createKbttBridge(options: KbttBridgeOptions = {}): KbttBridge {
         const record = event.data as Record<string, unknown>;
         if (record.id !== id) return;
 
-        const parsed = KbttExtResponse.safeParse(record);
+        const parsed = config.resSchema.safeParse(record);
         if (!parsed.success) {
           finishReject(new KbttBridgeError('INVALID_RESPONSE', 'Invalid bridge response payload.'));
           return;
@@ -224,40 +263,21 @@ export function createKbttBridge(options: KbttBridgeOptions = {}): KbttBridge {
           return;
         }
 
-        if (validatedReq.type === 'PING') {
-          if (
-            !('version' in reply) ||
-            typeof reply.version !== 'string' ||
-            !('loggedIn' in reply) ||
-            typeof reply.loggedIn !== 'boolean'
-          ) {
-            finishReject(new KbttBridgeError('INVALID_RESPONSE', 'Invalid PING response payload.'));
-            return;
-          }
-          detected = true;
-          readyVersion = reply.version;
-        } else if (validatedReq.type === 'FETCH') {
-          if (
-            !('content' in reply) ||
-            !Array.isArray(reply.content) ||
-            !('totalElements' in reply) ||
-            typeof reply.totalElements !== 'number'
-          ) {
-            finishReject(
-              new KbttBridgeError('INVALID_RESPONSE', 'Invalid FETCH response payload.'),
-            );
-            return;
-          }
+        const successReply = reply as Extract<TReply, { ok: true }>;
+        const validationError = config.onSuccessReply?.(successReply, record) ?? null;
+        if (validationError) {
+          finishReject(new KbttBridgeError('INVALID_RESPONSE', validationError));
+          return;
         }
 
-        finishResolve(reply);
+        finishResolve(successReply);
       };
 
       const timer = setTimeout(() => {
         finishReject(new KbttBridgeError('TIMEOUT', `Extension ${validatedReq.type} timed out.`));
-      }, timeoutMs);
+      }, config.timeoutMs);
 
-      signal?.addEventListener('abort', onAbort, { once: true });
+      config.signal?.addEventListener('abort', onAbort, { once: true });
       win.addEventListener('message', onMessage);
 
       win.postMessage(
@@ -271,8 +291,74 @@ export function createKbttBridge(options: KbttBridgeOptions = {}): KbttBridge {
     });
   };
 
+  const sendKbttRequest = (
+    reqInput: z.input<typeof KbttExtRequest>,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ) =>
+    sendBridgeRequest({
+      reqSchema: KbttExtRequest,
+      resSchema: KbttExtResponse,
+      reqInput,
+      timeoutMs,
+      signal,
+      onSuccessReply: (reply) => {
+        if (reqInput.type === 'PING') {
+          if (
+            !('version' in reply) ||
+            typeof reply.version !== 'string' ||
+            !('loggedIn' in reply) ||
+            typeof reply.loggedIn !== 'boolean'
+          ) {
+            return 'Invalid PING response payload.';
+          }
+          detected = true;
+          readyVersion = reply.version;
+        } else if (reqInput.type === 'FETCH') {
+          if (
+            !('content' in reply) ||
+            !Array.isArray(reply.content) ||
+            !('totalElements' in reply) ||
+            typeof reply.totalElements !== 'number'
+          ) {
+            return 'Invalid FETCH response payload.';
+          }
+        }
+        return null;
+      },
+    });
+
+  const sendOneHotelRequest = (
+    reqInput: z.input<typeof OneHotelExtRequest>,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ) =>
+    sendBridgeRequest({
+      reqSchema: OneHotelExtRequest,
+      resSchema: OneHotelExtResponse,
+      reqInput,
+      timeoutMs,
+      signal,
+      onSuccessReply: (reply, rawRecord) => {
+        if (reqInput.type === 'OH_PING') {
+          if (!('loggedIn' in reply) || typeof reply.loggedIn !== 'boolean') {
+            return 'Invalid OH_PING response payload.';
+          }
+          detected = true;
+          if (!readyVersion && typeof rawRecord.version === 'string' && rawRecord.version) {
+            readyVersion = rawRecord.version;
+          }
+        } else if (reqInput.type === 'OH_FETCH') {
+          if (!('bookings' in reply) || !Array.isArray(reply.bookings)) {
+            return 'Invalid OH_FETCH response payload.';
+          }
+        }
+        return null;
+      },
+    });
+
   const ping = async (signal?: AbortSignal): Promise<KbttPingResult> => {
-    const reply = await sendRequest({ type: 'PING' }, pingTimeoutMs, signal);
+    const reply = await sendKbttRequest({ type: 'PING' }, pingTimeoutMs, signal);
     if (!reply.ok || !('version' in reply) || !('loggedIn' in reply)) {
       throw new KbttBridgeError('INVALID_RESPONSE', 'Invalid PING response.');
     }
@@ -283,7 +369,7 @@ export function createKbttBridge(options: KbttBridgeOptions = {}): KbttBridge {
     params: KbttFetchParams,
     signal?: AbortSignal,
   ): Promise<KbttFetchResult> => {
-    const reply = await sendRequest(
+    const reply = await sendKbttRequest(
       {
         type: 'FETCH',
         kind: params.kind,
@@ -306,7 +392,7 @@ export function createKbttBridge(options: KbttBridgeOptions = {}): KbttBridge {
   };
 
   const openLogin = async (signal?: AbortSignal): Promise<void> => {
-    await sendRequest({ type: 'OPEN_LOGIN' }, openLoginTimeoutMs, signal);
+    await sendKbttRequest({ type: 'OPEN_LOGIN' }, openLoginTimeoutMs, signal);
   };
 
   const probe = async (signal?: AbortSignal): Promise<KbttExtensionProbe> => {
@@ -364,6 +450,86 @@ export function createKbttBridge(options: KbttBridgeOptions = {}): KbttBridge {
     }
   };
 
+  const ohPing = async (signal?: AbortSignal): Promise<OneHotelPingResult> => {
+    const reply = await sendOneHotelRequest({ type: 'OH_PING' }, pingTimeoutMs, signal);
+    if (!reply.ok || !('loggedIn' in reply)) {
+      throw new KbttBridgeError('INVALID_RESPONSE', 'Invalid OH_PING response.');
+    }
+    return { loggedIn: reply.loggedIn };
+  };
+
+  const ohFetch = async (
+    params: OneHotelFetchParams,
+    signal?: AbortSignal,
+  ): Promise<OneHotelFetchResult> => {
+    const reply = await sendOneHotelRequest(
+      {
+        type: 'OH_FETCH',
+        dateFrom: params.dateFrom,
+        dateTo: params.dateTo,
+      },
+      ohFetchTimeoutMs,
+      signal,
+    );
+    if (!reply.ok || !('bookings' in reply)) {
+      throw new KbttBridgeError('INVALID_RESPONSE', 'Invalid OH_FETCH response.');
+    }
+    return { bookings: reply.bookings };
+  };
+
+  const ohOpenLogin = async (signal?: AbortSignal): Promise<void> => {
+    await sendOneHotelRequest({ type: 'OH_OPEN_LOGIN' }, openLoginTimeoutMs, signal);
+  };
+
+  const ohProbe = async (signal?: AbortSignal): Promise<OneHotelProbe> => {
+    ensureListening();
+    try {
+      const res = await ohPing(signal);
+      return {
+        installed: true,
+        loggedIn: res.loggedIn,
+      };
+    } catch (err) {
+      if (isKbttBridgeError(err)) {
+        if (err.code === 'ABORTED') {
+          throw err;
+        }
+        if (err.code === 'NOT_LOGGED_IN') {
+          return {
+            installed: true,
+            loggedIn: false,
+            errorCode: err.code,
+            errorMessage: err.message,
+          };
+        }
+        if (err.code === 'TIMEOUT') {
+          if (detected && readyVersion !== null) {
+            return {
+              installed: true,
+              loggedIn: false,
+              errorCode: 'TIMEOUT',
+              errorMessage: err.message,
+            };
+          }
+          return {
+            installed: false,
+            loggedIn: false,
+          };
+        }
+        return {
+          installed: detected,
+          loggedIn: false,
+          errorCode: err.code,
+          errorMessage: err.message,
+        };
+      }
+      return {
+        installed: detected,
+        loggedIn: false,
+      };
+    }
+  };
+
   return {
     ensureListening,
     destroy,
@@ -380,6 +546,10 @@ export function createKbttBridge(options: KbttBridgeOptions = {}): KbttBridge {
     fetch,
     openLogin,
     probe,
+    ohPing,
+    ohFetch,
+    ohOpenLogin,
+    ohProbe,
   };
 }
 

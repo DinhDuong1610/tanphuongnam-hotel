@@ -38,6 +38,12 @@ import {
   IsoDate,
   LoginRequest,
   MoveRoomRequest,
+  OneHotelSyncBatchRequest,
+  OneHotelSyncBatchResponse,
+  OneHotelSyncFinishRequest,
+  OneHotelSyncRun,
+  OneHotelSyncRunStartRequest,
+  OneHotelSyncStatus,
   PaymentTransfer,
   PaymentVoucher,
   PaymentVoucherSearchQuery,
@@ -108,6 +114,7 @@ import {
   createMockInvoice,
   createMockPaymentTransfer,
   createMockPaymentVoucher,
+  finishMockOneHotelSyncRun,
   finishMockPortalSyncRun,
   getActiveMockUser,
   getCompanyNameMap,
@@ -115,6 +122,7 @@ import {
   getMockDeposit,
   getMockHousekeepingBoard,
   getMockInvoice,
+  getMockOneHotelSyncStatus,
   getMockPaymentVoucher,
   getMockPortalSyncStatus,
   getMockReservation,
@@ -123,6 +131,7 @@ import {
   getMockUserRecord,
   getMutatedMockReservations,
   getRoomHkOverrides,
+  ingestMockOneHotelSyncBatch,
   ingestMockPortalSyncBatch,
   listMockPortalDeclarations,
   listMockStays,
@@ -138,6 +147,7 @@ import {
   searchMockReservations,
   setActiveMockUser,
   setMockRoomsHkStatus,
+  startMockOneHotelSyncRun,
   startMockPortalSyncRun,
   stayMockRoom,
   toCurrentUser,
@@ -1819,6 +1829,113 @@ export const handlers = [
     try {
       return HttpResponse.json(
         PortalDeclarationPage.parse(listMockPortalDeclarations(parsed.data)),
+        { status: 200 },
+      );
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  /* ---------- One Hotel Sync endpoints (BE-17 parity) ---------- */
+  http.get(/\/api\/v1\/onehotel-sync\/status(?:\?.*)?$/, () => {
+    const auth = requireMockSession('Vui lòng đăng nhập để xem trạng thái đồng bộ One Hotel.');
+    if (!auth.user) return auth.errorResponse;
+
+    try {
+      return HttpResponse.json(OneHotelSyncStatus.parse(getMockOneHotelSyncStatus()), {
+        status: 200,
+      });
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  http.post(/\/api\/v1\/onehotel-sync\/runs$/, async ({ request }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để bắt đầu đồng bộ One Hotel.');
+    if (!auth.user) return auth.errorResponse;
+
+    const rawBody = await parseJsonBody(request);
+    if (!rawBody.ok) return rawBody.errorResponse;
+
+    const parsed = OneHotelSyncRunStartRequest.safeParse(rawBody.data);
+    if (!parsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Tham số khởi tạo đồng bộ One Hotel không hợp lệ.',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    try {
+      return HttpResponse.json(OneHotelSyncRun.parse(startMockOneHotelSyncRun(parsed.data)), {
+        status: 201,
+      });
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  http.post(/\/api\/v1\/onehotel-sync\/runs\/([^/]+)\/batches$/, async ({ request, params }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để gửi dữ liệu đồng bộ One Hotel.');
+    if (!auth.user) return auth.errorResponse;
+
+    const idParsed = Uuid.safeParse(typeof params['0'] === 'string' ? params['0'] : '');
+    if (!idParsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Mã phiên đồng bộ One Hotel không hợp lệ.',
+      });
+    }
+
+    const rawBody = await parseJsonBody(request);
+    if (!rawBody.ok) return rawBody.errorResponse;
+
+    const parsed = OneHotelSyncBatchRequest.safeParse(rawBody.data);
+    if (!parsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Dữ liệu đặt phòng One Hotel không hợp lệ.',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    try {
+      return HttpResponse.json(
+        OneHotelSyncBatchResponse.parse(ingestMockOneHotelSyncBatch(idParsed.data, parsed.data)),
+        { status: 200 },
+      );
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
+  http.post(/\/api\/v1\/onehotel-sync\/runs\/([^/]+)\/finish$/, async ({ request, params }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để kết thúc đồng bộ One Hotel.');
+    if (!auth.user) return auth.errorResponse;
+
+    const idParsed = Uuid.safeParse(typeof params['0'] === 'string' ? params['0'] : '');
+    if (!idParsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Mã phiên đồng bộ One Hotel không hợp lệ.',
+      });
+    }
+
+    const rawBody = await parseJsonBody(request);
+    if (!rawBody.ok) return rawBody.errorResponse;
+
+    const parsed = OneHotelSyncFinishRequest.safeParse(rawBody.data);
+    if (!parsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Trạng thái kết thúc đồng bộ One Hotel không hợp lệ.',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    try {
+      return HttpResponse.json(
+        OneHotelSyncRun.parse(finishMockOneHotelSyncRun(idParsed.data, parsed.data)),
         { status: 200 },
       );
     } catch (err) {

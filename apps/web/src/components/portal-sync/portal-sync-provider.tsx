@@ -3,27 +3,36 @@
 import * as React from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import type { PortalSyncStatus } from '@tpn/contracts';
+import type { OneHotelSyncStatus, PortalSyncStatus } from '@tpn/contracts';
 import { toast } from '@tpn/ui';
-import { invalidateAfterPortalSync, usePortalSyncStatus } from '@/lib/api';
+import {
+  invalidateAfterPortalSync,
+  useOneHotelSyncStatus,
+  usePortalSyncStatus,
+} from '@/lib/api';
 import { kbttBridge } from '@/lib/kbtt-bridge';
 import {
+  type DataSyncOutcome,
   PortalSyncController,
   type PortalSyncControllerSnapshot,
-  type PortalSyncOutcome,
+  type PortalSyncNotifyEvent,
 } from '@/lib/portal-sync-engine';
 
 export interface PortalSyncContextValue {
   controller: PortalSyncController;
   snapshot: PortalSyncControllerSnapshot;
   status: PortalSyncStatus | undefined;
+  ohStatus: OneHotelSyncStatus | undefined;
   isStatusLoading: boolean;
   isStatusError: boolean;
+  isOhStatusLoading: boolean;
+  isOhStatusError: boolean;
   refetchStatus: () => void;
   recheckConnection: () => Promise<boolean>;
-  runManualSync: () => Promise<PortalSyncOutcome>;
+  runManualSync: () => Promise<DataSyncOutcome>;
   cancelSync: () => void;
   openPortalLogin: () => Promise<boolean>;
+  openOneHotelLogin: () => Promise<boolean>;
 }
 
 const PortalSyncContext = React.createContext<PortalSyncContextValue | null>(null);
@@ -40,10 +49,23 @@ export function usePortalSyncToastHandler() {
     tRef.current = t;
   }, [t]);
 
-  return React.useCallback(
-    (event: Parameters<NonNullable<ConstructorParameters<typeof PortalSyncController>[0]['onNotifyToast']>>[0]) => {
-      const tr = tRef.current;
-      if (event.outcome === 'SUCCESS' && event.trigger === 'MANUAL' && event.stats) {
+  return React.useCallback((event: PortalSyncNotifyEvent) => {
+    const tr = tRef.current;
+    if (event.outcome === 'SUCCESS' && event.trigger === 'MANUAL') {
+      if (event.stats && event.ohStats) {
+        toast({
+          title: tr('manualSuccessTitle'),
+          description: tr('manualBothSuccessDesc', {
+            kbttCreated: event.stats.created,
+            kbttUpdated: event.stats.updated,
+            ohCreated: event.ohStats.created,
+            ohUpdated: event.ohStats.updated,
+            ohCancelled: event.ohStats.cancelled,
+            ohSkipped: event.ohStats.skipped,
+          }),
+          variant: 'success',
+        });
+      } else if (event.stats) {
         toast({
           title: tr('manualSuccessTitle'),
           description: tr('manualSuccessDesc', {
@@ -54,38 +76,55 @@ export function usePortalSyncToastHandler() {
           }),
           variant: 'success',
         });
-      } else if (event.outcome === 'NOT_LOGGED_IN') {
+      }
+    } else if (event.outcome === 'NOT_LOGGED_IN') {
+      const kbttNotLogged = event.kbttOutcome?.outcome === 'NOT_LOGGED_IN';
+      const ohNotLogged = event.ohOutcome?.outcome === 'NOT_LOGGED_IN';
+      if (kbttNotLogged && ohNotLogged) {
+        toast({
+          title: tr('bothNotLoggedInTitle'),
+          description: tr('bothNotLoggedInDesc'),
+          variant: 'warning',
+        });
+      } else if (ohNotLogged && !kbttNotLogged) {
+        toast({
+          title: tr('ohNotLoggedInTitle'),
+          description: tr('ohNotLoggedInDesc'),
+          variant: 'warning',
+        });
+      } else {
         toast({
           title: tr('notLoggedInTitle'),
           description: tr('notLoggedInDesc'),
           variant: 'warning',
         });
-      } else if (event.outcome === 'FAILED') {
-        toast({
-          title: tr('failedTitle'),
-          description: event.message,
-          variant: 'danger',
-        });
-      } else if (event.outcome === 'NO_EXTENSION' && event.trigger === 'MANUAL') {
-        toast({
-          title: tr('noExtensionTitle'),
-          description: tr('noExtensionDesc'),
-          variant: 'warning',
-        });
-      } else if (event.outcome === 'LOCKED' && event.trigger === 'MANUAL') {
-        toast({
-          title: tr('alreadyRunningTitle'),
-          variant: 'info',
-        });
-      } else if (event.outcome === 'CANCELLED' && event.trigger === 'MANUAL') {
-        toast({
-          title: tr('cancelledTitle'),
-          variant: 'default',
-        });
       }
-    },
-    [],
-  );
+    } else if (event.outcome === 'FAILED') {
+      const onlyOhFailed =
+        event.ohOutcome?.outcome === 'FAILED' && event.kbttOutcome?.outcome !== 'FAILED';
+      toast({
+        title: onlyOhFailed ? tr('ohFailedTitle') : tr('failedTitle'),
+        description: event.message,
+        variant: 'danger',
+      });
+    } else if (event.outcome === 'NO_EXTENSION' && event.trigger === 'MANUAL') {
+      toast({
+        title: tr('noExtensionTitle'),
+        description: tr('noExtensionDesc'),
+        variant: 'warning',
+      });
+    } else if (event.outcome === 'LOCKED' && event.trigger === 'MANUAL') {
+      toast({
+        title: tr('alreadyRunningTitle'),
+        variant: 'info',
+      });
+    } else if (event.outcome === 'CANCELLED' && event.trigger === 'MANUAL') {
+      toast({
+        title: tr('cancelledTitle'),
+        variant: 'default',
+      });
+    }
+  }, []);
 }
 
 export function PortalSyncProvider({
@@ -126,29 +165,41 @@ export function PortalSyncProvider({
   );
 
   const statusQuery = usePortalSyncStatus({ enabled });
+  const ohStatusQuery = useOneHotelSyncStatus({ enabled });
 
   React.useEffect(() => {
-    if (enabled && statusQuery.data) {
-      activeController.configureAutoSchedule(statusQuery.data);
+    if (enabled && statusQuery.data && !ohStatusQuery.isPending) {
+      activeController.configureAutoSchedule(statusQuery.data, ohStatusQuery.data ?? null);
     }
-  }, [enabled, statusQuery.data, activeController]);
+  }, [
+    enabled,
+    statusQuery.data,
+    ohStatusQuery.data,
+    ohStatusQuery.isPending,
+    activeController,
+  ]);
 
   const value = React.useMemo<PortalSyncContextValue>(
     () => ({
       controller: activeController,
       snapshot,
       status: statusQuery.data,
+      ohStatus: ohStatusQuery.data,
       isStatusLoading: statusQuery.isPending,
       isStatusError: statusQuery.isError,
+      isOhStatusLoading: ohStatusQuery.isPending,
+      isOhStatusError: ohStatusQuery.isError,
       refetchStatus: () => {
         void statusQuery.refetch();
+        void ohStatusQuery.refetch();
       },
       recheckConnection: () => activeController.recheckConnection(),
       runManualSync: () => activeController.runSync('MANUAL'),
       cancelSync: () => activeController.cancelSync(),
       openPortalLogin: () => activeController.openPortalLogin(),
+      openOneHotelLogin: () => activeController.openOneHotelLogin(),
     }),
-    [activeController, snapshot, statusQuery],
+    [activeController, snapshot, statusQuery, ohStatusQuery],
   );
 
   return <PortalSyncContext.Provider value={value}>{children}</PortalSyncContext.Provider>;
