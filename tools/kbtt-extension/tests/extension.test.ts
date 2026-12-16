@@ -6,12 +6,8 @@ import { createWorker } from '../src/worker-core';
 const origin = 'http://localhost:3000';
 const self = {} as Window;
 const request = { type: 'FETCH' as const, kind: 'VN' as const, endpoint: 'history' as const, page: 0, size: 1000, dateFrom: '2026-01-01', dateTo: '2026-12-17' };
-const jwt = (exp: unknown) => `e30.${btoa(JSON.stringify({ exp })).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')}.signature`;
-let values: Record<string, string>;
 beforeEach(() => {
-  values = {};
   vi.stubGlobal('location', { origin: 'https://tbltkbtt.bocongan.gov.vn' });
-  vi.stubGlobal('localStorage', { get length() { return Object.keys(values).length; }, key: (n: number) => Object.keys(values)[n], getItem: (key: string) => values[key] });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -56,46 +52,42 @@ describe('injected portal operation', () => {
     expect(await portalOperation(buildUrl(request), 100)).toEqual({ ok: false, error: 'PORTAL_ERROR' });
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  it.each([undefined, 0, -1, '9999999999', null])('rejects invalid/expired JWT exp %s', async exp => {
-    values.token = jwt(exp);
-    expect(await portalOperation(null, 100)).toEqual({ ok: true, version: '', loggedIn: false });
-    expect(await portalOperation('https://example.test', 100)).toEqual({ ok: false, error: 'NOT_LOGGED_IN' });
+  it.each([200, 204, 401, 403, 500])('PING checks cookie session using notify/count HTTP %s', async status => {
+    const json = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue({ status, json });
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await portalOperation(null, 100)).toEqual({ ok: true, version: '', loggedIn: status === 200 });
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('https://api-tbltkbtt.bocongan.gov.vn/client-service/notify/count', {
+      signal: expect.any(AbortSignal), credentials: 'include', redirect: 'error',
+    });
+    expect(json).not.toHaveBeenCalled();
   });
-  it('rejects malformed JWT and ignores refresh/id tokens', async () => {
-    values.token = 'broken'; values.refresh_token = jwt(9999999999); values.id_token = jwt(9999999999);
-    expect(await portalOperation(null, 100)).toMatchObject({ loggedIn: false });
-  });
-  it('checks exact expiry boundary and discovers JSON-wrapped access token', async () => {
-    vi.useFakeTimers(); vi.setSystemTime(100_000);
-    values.session = JSON.stringify({ refreshToken: jwt(9999999999), access_token: jwt(100) });
-    expect(await portalOperation(null, 100)).toMatchObject({ loggedIn: false });
-    values.session = JSON.stringify({ accessToken: `Bearer ${jwt(101)}` });
-    expect(await portalOperation(null, 100)).toEqual({ ok: true, version: '', loggedIn: true });
-  });
-  it('fetches with bearer and strips image/XML fields recursively before returning', async () => {
-    const token = jwt(9999999999); values.token = token;
+  it('fetches with browser-managed cookies without reading credentials and strips image/XML fields recursively', async () => {
+    const accessCredentials = vi.fn(() => { throw new Error('Credential access forbidden'); });
+    vi.stubGlobal('localStorage', new Proxy({}, { get: accessCredentials }));
+    vi.stubGlobal('document', new Proxy({}, { get: accessCredentials }));
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: { content: [{ id: 'synthetic', hoTen: 'Test Guest', anhCCTruoc: 'fake', anhCCSauFull: 'fake', imageMRZ: 'fake', noiDungXml: 'fake', child: { image: 'fake', keep: 1 }, list: [{ imageFull: 'fake', keep: 2 }] }], totalElements: 1 } }) });
     vi.stubGlobal('fetch', fetchMock);
     const result = await portalOperation(buildUrl(request), 1000);
-    expect(fetchMock).toHaveBeenCalledWith(buildUrl(request), expect.objectContaining({ headers: { Authorization: `Bearer ${token}` }, credentials: 'omit', redirect: 'error' }));
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(buildUrl(request), { signal: expect.any(AbortSignal), credentials: 'include', redirect: 'error' });
     expect(result).toEqual({ ok: true, content: [{ id: 'synthetic', hoTen: 'Test Guest', child: { keep: 1 }, list: [{ keep: 2 }] }], totalElements: 1 });
-    expect(JSON.stringify(result)).not.toContain(token);
+    expect(accessCredentials).not.toHaveBeenCalled();
     expect(KbttExtResponse.safeParse(result).success).toBe(true);
   });
   it.each([401, 403, 500])('maps HTTP %s without returning portal error bodies', async status => {
-    values.token = jwt(9999999999);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status }));
-    expect(await portalOperation(buildUrl(request), 100)).toEqual(status === 401 ? { ok: false, error: 'NOT_LOGGED_IN' } : { ok: false, error: 'PORTAL_ERROR', message: `HTTP ${status}` });
+    expect(await portalOperation(buildUrl(request), 100)).toEqual(status === 401 || status === 403 ? { ok: false, error: 'NOT_LOGGED_IN' } : { ok: false, error: 'PORTAL_ERROR', message: `HTTP ${status}` });
   });
-  it('maps network errors, malformed responses and timeout', async () => {
-    values.token = jwt(9999999999);
+  it('maps network errors and malformed responses', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('secret')));
     expect(await portalOperation(buildUrl(request), 100)).toEqual({ ok: false, error: 'PORTAL_ERROR' });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: { content: [null], totalElements: 1 } }) }));
     expect(await portalOperation(buildUrl(request), 100)).toEqual({ ok: false, error: 'PORTAL_ERROR' });
+  });
+  it.each([null, buildUrl(request)])('bounds cookie-session requests by the timeout (%s)', async url => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', (_url: string, options: RequestInit) => new Promise((_resolve, reject) => options.signal!.addEventListener('abort', () => reject(new Error('abort')))));
-    const pending = portalOperation(buildUrl(request), 30_000);
+    const pending = portalOperation(url, 30_000);
     await vi.advanceTimersByTimeAsync(30_000);
     expect(await pending).toEqual({ ok: false, error: 'TIMEOUT' });
   });
@@ -154,6 +146,18 @@ describe('Chrome service worker', () => {
     api.tabs.query.mockResolvedValue([]);
     expect(await worker.handle({ type: 'PING' })).toMatchObject({ loggedIn: false });
     expect(api.tabs.create).not.toHaveBeenCalled();
+  });
+  it.each([200, 401, 403])('PING reports the injected cookie probe HTTP %s with extension version', async status => {
+    const { api, worker } = mockChrome();
+    const fetchMock = vi.fn().mockResolvedValue({ status });
+    vi.stubGlobal('fetch', fetchMock);
+    api.scripting.executeScript.mockImplementation(async () => [{ result: await portalOperation(null, 1000) }]);
+    expect(await worker.handle({ type: 'PING' })).toEqual({ ok: true, version: '0.1.0', loggedIn: status === 200 });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    api.tabs.query.mockResolvedValue([]);
+    fetchMock.mockClear();
+    expect(await worker.handle({ type: 'PING' })).toEqual({ ok: true, version: '0.1.0', loggedIn: false });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
   it('opens missing portal in background, waits for load, fetches then closes only owned idle tabs', async () => {
     vi.useFakeTimers();

@@ -1,6 +1,6 @@
 # TPN KBTT Sync
 
-Tiện ích Chrome Manifest V3 dùng phiên đăng nhập cổng KBTT trên cùng máy để đọc dữ liệu. Tiện ích không đăng nhập hộ, không nhập mật khẩu/CAPTCHA, không gửi khai báo lên cổng. JWT chỉ được đọc và dùng trong tab cổng; không gửi về trang web, API khách sạn hay log.
+Tiện ích Chrome Manifest V3 dùng phiên đăng nhập bằng cookie HttpOnly của cổng KBTT trên cùng máy để đọc dữ liệu. Tiện ích không đăng nhập hộ, không nhập mật khẩu/CAPTCHA, không gửi khai báo lên cổng. Trình duyệt tự gửi cookie khi fetch trong tab cổng với `credentials: 'include'`; tiện ích không đọc, lưu hay gửi giá trị cookie về trang web, API khách sạn hoặc log. Không đọc localStorage, tìm JWT hay thêm header Authorization.
 
 ## Build
 
@@ -51,9 +51,9 @@ window.postMessage({
 
 `kind`: `VN` hoặc `FOREIGN`. `endpoint`: `history` hoặc `current`. Lịch sử cần cả hai ngày hợp lệ, ngày đầu không lớn hơn ngày cuối. Trang bắt đầu từ 0; size 1–1000. Message không hợp lệ bị bỏ qua. `READY` phát khi content script nạp ở `document_start`; web nên gửi `PING` chủ động nếu listener được gắn muộn.
 
-`PING` không mở tab, trả `{ok:true, version, loggedIn}`. `FETCH` mở tab nền nếu cần, ưu tiên tab đã đăng nhập, trả `{ok:true, content, totalElements}`. Chỉ decode `exp` của JWT để kiểm tra hạn dùng, không xác minh chữ ký; API cổng tự xác thực token. Do tài liệu chưa chỉ định tên key localStorage, tiện ích tìm JWT còn hạn trong giá trị chuỗi hoặc JSON lồng tối đa 4 tầng, bỏ qua key refresh/id token. Không trả JWT qua `executeScript`. Không lưu token vào storage của extension.
+`PING` không mở tab, trả `{ok:true, version, loggedIn}`. `loggedIn` chỉ là true khi có tab cổng và GET `https://api-tbltkbtt.bocongan.gov.vn/client-service/notify/count` từ tab đó với `credentials: 'include'` trả HTTP 200. HTTP 401/403 hoặc trạng thái khác trả loggedIn false; lỗi kết nối/timeout cũng không được coi là đã đăng nhập. Không đọc body của endpoint kiểm tra phiên. `FETCH` mở tab nền nếu cần, ưu tiên tab đã đăng nhập, dùng cookie do trình duyệt quản lý với `credentials: 'include'`, trả `{ok:true, content, totalElements}`. Cơ chế cookie được Lead kiểm chứng trên cổng thật ngày 17/12/2026; localStorage không chứa JWT.
 
-`FETCH` chạy tuần tự và nghỉ ít nhất 1 giây sau khi request trước hoàn tất; thời gian chờ hàng đợi không tính vào hạn 30 giây tải tab + gọi API. Lỗi trả `NOT_LOGGED_IN`, `PORTAL_ERROR` (HTTP status trong `message`, ví dụ `HTTP 403`), hoặc `TIMEOUT`. Không trả body lỗi hoặc exception từ cổng. Dữ liệu bị loại đệ quy các trường `anhCC*`, `image*`, `noiDungXml` ngay trong tab cổng trước khi trả về. Không gọi endpoint tải ảnh riêng.
+`FETCH` chạy tuần tự và nghỉ ít nhất 1 giây sau khi request trước hoàn tất; thời gian chờ hàng đợi không tính vào hạn 30 giây tải tab + gọi API. HTTP 401/403 trả `NOT_LOGGED_IN`; HTTP lỗi khác trả `PORTAL_ERROR` (status trong `message`, ví dụ `HTTP 500`); quá hạn trả `TIMEOUT`. Không trả body lỗi hoặc exception từ cổng. Dữ liệu bị loại đệ quy các trường `anhCC*`, `image*`, `noiDungXml` ngay trong tab cổng trước khi trả về. Không gọi endpoint tải ảnh riêng.
 
 Tab tiện ích tự mở được ghi nhận trong `storage.session` và đóng sau 2 phút không dùng; tính lại khi extension sử dụng tab, tab được kích hoạt hoặc cập nhật. Không đóng tab có sẵn của người dùng hay tab đã chuyển sang website khác. `chrome.alarms` thực hiện dọn tab kể cả khi service worker đã khởi động lại; Chrome có thể giao alarm chậm khi máy ngủ. Không có lịch đồng bộ nền 60 phút trong extension: trang web phụ trách đồng bộ và gửi dữ liệu về API.
 
