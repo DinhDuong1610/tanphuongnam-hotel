@@ -96,7 +96,9 @@
 
 ### Còn lại
 - Khách chạy UAT + ký; trả lời câu hỏi mục 7 của biên bản M4 (domain/máy chủ, SĐT/MST khách sạn, số tài khoản, hiệu năng stay-list).
-- ~~Nit FE-12~~ xong (2026-12-16, merge `b9f0104`): DataTable dùng prop sticky (mặc định true, giữ hành vi cũ); Button primary/danger, DatePicker dùng `--color-brand-foreground` / `--color-danger-foreground`. Đã chạy ui 13 test + web 95 unit, chưa chạy e2e. Chưa merge vào `main`, chưa push.
+- ~~Nit FE-12~~ xong (2026-12-16): DataTable dùng prop sticky (mặc định true, giữ hành vi cũ), merge `b9f0104`. Phần đổi `text-white` sang token màu đã **hoàn tác**, vì làm hỏng axe a11y (chữ nút thành `#0f172a`). Web e2e sau khi hoàn tác: 23 + 1 (flags-off) đạt.
+- **Lỗi gốc phát hiện khi chạy e2e (chưa sửa):** Tailwind 4 dịch `text-[var(--text-xs..2xl)]` thành `color: var(--text-*)` chứ không phải `font-size`. Hệ quả: (1) các token cỡ chữ này **chưa bao giờ có tác dụng**; (2) class này ghi đè màu chữ, và giá trị không hợp lệ làm chữ rơi về màu kế thừa. `text-white` chỉ thắng vì nằm sau trong file CSS. Cách sửa: đổi sang `text-(length:--text-base)` hoặc `text-[length:var(--text-base)]` trong `packages/ui` và `apps/web`, rồi mới đổi màu chữ sang token. Việc này làm **đổi cỡ chữ toàn app**, nên cần duyệt lại giao diện và chụp lại ảnh.
+- **Bài học khi dọn worktree:** worktree có `node_modules/@tpn/*` là junction trỏ về `packages/*` của repo chính. `Remove-Item -Recurse` trên PowerShell 5.1 đi theo junction và **xoá luôn thư mục đích** (đã làm mất `packages/contracts`, khôi phục bằng `git restore`). Chỉ dùng `git worktree remove --force`, không dùng `Remove-Item -Recurse` cho worktree.
 - ~~Dọn worktree~~ xong: chỉ còn `../tanphuongnam-wt/FE-10` (nhánh chưa merge).
 - Backlog: FE-10 + `PATCH /guests/:id` nếu bật lại khai báo lưu trú; `m2-flows.cjs` cũ so với #46.
 - Từ 2026-12-16 Lead làm trực tiếp trong app Claude desktop (không chạy CLI riêng).
