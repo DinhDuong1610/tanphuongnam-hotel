@@ -96,7 +96,9 @@
 
 ### Còn lại
 - Khách chạy UAT + ký; trả lời câu hỏi mục 7 của biên bản M4 (domain/máy chủ, SĐT/MST khách sạn, số tài khoản, hiệu năng stay-list).
-- Nit FE-12: prop `stickyFirstColumn/stickyActionsColumn` của DataTable chưa dùng; nút primary dùng `text-white` thay token.
-- Backlog: FE-10 + `PATCH /guests/:id` nếu bật lại khai báo lưu trú; dọn worktree cũ trong `../tanphuongnam-wt`; `m2-flows.cjs` cũ so với #46.
+- ~~Nit FE-12~~ xong (2026-12-16, merge `b9f0104`): DataTable dùng prop sticky (mặc định true, giữ hành vi cũ); Button primary/danger, DatePicker dùng `--color-brand-foreground` / `--color-danger-foreground`. Đã chạy ui 13 test + web 95 unit, chưa chạy e2e. Chưa merge vào `main`, chưa push.
+- ~~Dọn worktree~~ xong: chỉ còn `../tanphuongnam-wt/FE-10` (nhánh chưa merge).
+- Backlog: FE-10 + `PATCH /guests/:id` nếu bật lại khai báo lưu trú; `m2-flows.cjs` cũ so với #46.
+- Từ 2026-12-16 Lead làm trực tiếp trong app Claude desktop (không chạy CLI riêng).
 - Codex hết credit: backend do Claude subagent làm (#47).
 

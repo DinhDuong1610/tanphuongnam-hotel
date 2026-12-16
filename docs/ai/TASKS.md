@@ -53,4 +53,5 @@
 | BE-14 | Codex | DONE — check-in chỉ cần khách đại diện, cờ RESIDENCE_REQUIRED_ON_CHECKIN (299+198 test) |
 | BE-13 | Claude (thay Codex) | DONE — hiệu năng, bảo mật, backup/restore (merge d138db3) |
 | PM-02 | Claude-PM | DONE (giờ ~3.4) — M0 ĐẠT, 8 ảnh docs/reports/M0, main tag m0 |
-| … M1–M4 | | TODO |
+| FE-12-nits | Claude (Lead) | DONE — DataTable dùng prop stickyFirstColumn/stickyActionsColumn, nút primary/danger + DatePicker dùng token foreground; merge `b9f0104` (ui 13 test, web 95 unit; chưa chạy e2e) |
+| Dọn worktree | Claude (Lead) | DONE — gỡ 15 worktree đã merge, giữ FE-10 (chưa merge) |
