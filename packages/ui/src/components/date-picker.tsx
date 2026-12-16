@@ -180,7 +180,7 @@ function CalendarMonth({
                 cell.isToday && !isSelected && 'border border-[var(--color-brand)] font-semibold text-[var(--color-brand-700)]',
                 isInRange && 'rounded-none bg-[var(--color-brand-50)] text-[var(--color-brand-800)]',
                 isSelected &&
-                  'bg-[var(--color-brand)] font-semibold text-white hover:bg-[var(--color-brand-hover)]',
+                  'bg-[var(--color-brand)] font-semibold text-[var(--color-brand-foreground)] hover:bg-[var(--color-brand-hover)]',
                 isDisabled && 'cursor-not-allowed opacity-35 hover:bg-transparent',
               )}
             >

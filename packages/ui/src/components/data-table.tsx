@@ -48,7 +48,9 @@ export interface DataTableProps<TData> {
   onSortChange?: (sort: DataTableSort | null) => void;
   manualSorting?: boolean;
   stickyHeader?: boolean;
+  /** Pin the first data column on horizontal scroll (only when not `selectable` and more than 2 columns). Default true. */
   stickyFirstColumn?: boolean;
+  /** Pin the column with id `actions` to the right on horizontal scroll (more than 2 columns). Default true. */
   stickyActionsColumn?: boolean;
   maxHeight?: string | number;
   selectable?: boolean;
@@ -101,6 +103,8 @@ export function DataTable<TData>({
   onSortChange,
   manualSorting = false,
   stickyHeader = false,
+  stickyFirstColumn = true,
+  stickyActionsColumn = true,
   maxHeight,
   selectable = false,
   selectedRowIds,
@@ -210,6 +214,15 @@ export function DataTable<TData>({
     }
   };
 
+  const resolveSticky = (col: DataTableColumn<TData>, colIdx: number, explicitClassName?: string) => {
+    const pinnable = !explicitClassName?.includes('sticky') && columns.length > 2;
+    return {
+      left:
+        pinnable && (col.sticky === 'left' || (stickyFirstColumn && !selectable && colIdx === 0)),
+      right: pinnable && (col.sticky === 'right' || (stickyActionsColumn && col.id === 'actions')),
+    };
+  };
+
   const cellPadding = dense ? 'px-2.5 py-1.5 text-[var(--text-sm)]' : 'px-3 py-2.5 text-[var(--text-base)]';
   const headerPadding = dense ? 'px-2.5 py-2 text-xs' : 'px-3 py-2.5 text-xs';
 
@@ -260,15 +273,11 @@ export function DataTable<TData>({
                       : 'descending'
                     : 'none'
                   : undefined;
-                const hasExplicitSticky = Boolean(col.headerClassName?.includes('sticky'));
-                const isStickyLeft =
-                  !hasExplicitSticky &&
-                  columns.length > 2 &&
-                  (col.sticky === 'left' || (!selectable && colIdx === 0));
-                const isStickyRight =
-                  !hasExplicitSticky &&
-                  columns.length > 2 &&
-                  (col.sticky === 'right' || col.id === 'actions');
+                const { left: isStickyLeft, right: isStickyRight } = resolveSticky(
+                  col,
+                  colIdx,
+                  col.headerClassName,
+                );
 
                 return (
                   <th
@@ -395,15 +404,11 @@ export function DataTable<TData>({
                         content = rawVal === null || rawVal === undefined ? '—' : String(rawVal);
                       }
 
-                      const hasExplicitSticky = Boolean(col.cellClassName?.includes('sticky'));
-                      const isStickyLeft =
-                        !hasExplicitSticky &&
-                        columns.length > 2 &&
-                        (col.sticky === 'left' || (!selectable && colIdx === 0));
-                      const isStickyRight =
-                        !hasExplicitSticky &&
-                        columns.length > 2 &&
-                        (col.sticky === 'right' || col.id === 'actions');
+                      const { left: isStickyLeft, right: isStickyRight } = resolveSticky(
+                        col,
+                        colIdx,
+                        col.cellClassName,
+                      );
 
                       return (
                         <td

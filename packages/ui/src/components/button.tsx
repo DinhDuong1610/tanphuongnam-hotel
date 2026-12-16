@@ -17,7 +17,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          'border-[var(--color-brand)] bg-[var(--color-brand)] text-white shadow-[var(--shadow-xs)] hover:bg-[var(--color-brand-hover)] hover:border-[var(--color-brand-hover)]',
+          'border-[var(--color-brand)] bg-[var(--color-brand)] text-[var(--color-brand-foreground)] shadow-[var(--shadow-xs)] hover:bg-[var(--color-brand-hover)] hover:border-[var(--color-brand-hover)]',
         secondary:
           'border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-text)] hover:bg-[var(--color-border-subtle)]',
         outline:
@@ -25,7 +25,7 @@ export const buttonVariants = cva(
         ghost:
           'border-transparent bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]',
         danger:
-          'border-[var(--color-danger-600)] bg-[var(--color-danger-600)] text-white shadow-[var(--shadow-xs)] hover:bg-[var(--color-danger-700)] hover:border-[var(--color-danger-700)]',
+          'border-[var(--color-danger-600)] bg-[var(--color-danger-600)] text-[var(--color-danger-foreground)] shadow-[var(--shadow-xs)] hover:bg-[var(--color-danger-700)] hover:border-[var(--color-danger-700)]',
       },
       size: {
         xs: 'h-6 max-xl:min-h-[44px] max-xl:min-w-[44px] px-2 text-xs',
