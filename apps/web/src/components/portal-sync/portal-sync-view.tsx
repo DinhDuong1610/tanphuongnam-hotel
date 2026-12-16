@@ -28,9 +28,11 @@ import {
 import {
   AlertCircle,
   BookOpen,
+  Building2,
   CheckCircle2,
   Clock,
   ExternalLink,
+  Info,
   LogIn,
   Puzzle,
   RefreshCw,
@@ -42,6 +44,7 @@ import {
 import { useAppLocale } from '@/i18n/locale-provider';
 import { isApiClientError, useCatalog, usePortalDeclarations } from '@/lib/api';
 import {
+  type OneHotelSkipReasonType,
   type PortalSyncController,
   type PortalSyncProgress,
 } from '@/lib/portal-sync-engine';
@@ -130,7 +133,21 @@ function formatProgressText(
       page: progress.page + 1,
     });
   }
-  return tProgress('finishing');
+  if (progress.phase === 'FINISHING') return tProgress('finishing');
+  if (progress.phase === 'OH_STATUS') return tProgress('ohStatus');
+  if (progress.phase === 'OH_FETCH') {
+    return tProgress('ohFetch', {
+      dateFrom: progress.dateFrom ? formatDisplayDate(progress.dateFrom) : '—',
+      dateTo: progress.dateTo ? formatDisplayDate(progress.dateTo) : '—',
+    });
+  }
+  if (progress.phase === 'OH_BATCH') {
+    return tProgress('ohBatch', {
+      batch: progress.batch ?? 1,
+      totalBatches: progress.totalBatches ?? 1,
+    });
+  }
+  return tProgress('ohFinishing');
 }
 
 function PortalSyncViewContent({ sync }: { sync: PortalSyncContextValue }) {
@@ -140,7 +157,7 @@ function PortalSyncViewContent({ sync }: { sync: PortalSyncContextValue }) {
   const tCommon = useTranslations('common');
   const { locale } = useAppLocale();
 
-  const { snapshot, status, isStatusLoading } = sync;
+  const { snapshot, status, ohStatus, isStatusLoading, isOhStatusLoading } = sync;
   const isRunning = snapshot.isSyncing || snapshot.syncingInOtherTab;
 
   const [installGuideOpen, setInstallGuideOpen] = React.useState(false);
@@ -364,9 +381,10 @@ function PortalSyncViewContent({ sync }: { sync: PortalSyncContextValue }) {
 
   const nextAutoSyncIso = snapshot.nextAutoSyncAt;
 
-  const activeError =
-    snapshot.lastError ??
-    (status?.lastRun?.status === 'FAILED'
+  const activeKbttError =
+    snapshot.kbttError ??
+    (status?.lastRun?.status === 'FAILED' &&
+    !(status.lastRun.error === 'NOT_LOGGED_IN' && snapshot.portalLoggedIn)
       ? {
           code: status.lastRun.error === 'NOT_LOGGED_IN' ? 'NOT_LOGGED_IN' : 'SYNC_ERROR',
           message: status.lastRun.error ?? t('errors.genericError'),
@@ -374,7 +392,33 @@ function PortalSyncViewContent({ sync }: { sync: PortalSyncContextValue }) {
         }
       : null);
 
-  const isNotLoggedInError = activeError?.code === 'NOT_LOGGED_IN';
+  const activeOhError =
+    snapshot.ohError ??
+    (ohStatus?.lastRun?.status === 'FAILED' &&
+    !(ohStatus.lastRun.error === 'NOT_LOGGED_IN' && snapshot.ohLoggedIn)
+      ? {
+          code: ohStatus.lastRun.error === 'NOT_LOGGED_IN' ? 'NOT_LOGGED_IN' : 'SYNC_ERROR',
+          message: ohStatus.lastRun.error ?? t('errors.genericError'),
+          at: ohStatus.lastRun.finishedAt ?? ohStatus.lastRun.startedAt,
+        }
+      : null);
+
+  const isKbttNotLoggedInError = activeKbttError?.code === 'NOT_LOGGED_IN';
+  const isOhNotLoggedInError = activeOhError?.code === 'NOT_LOGGED_IN';
+
+  const matchingOhSkipReasons = React.useMemo(() => {
+    const run = ohStatus?.lastRun;
+    const summary = snapshot.lastOhSkipReasons;
+    if (!run || run.skipped <= 0 || !summary || summary.runId !== run.id) {
+      return [];
+    }
+    return Object.entries(summary.counts).filter(
+      (entry): entry is [OneHotelSkipReasonType, number] =>
+        typeof entry[1] === 'number' && entry[1] > 0,
+    );
+  }, [ohStatus?.lastRun, snapshot.lastOhSkipReasons]);
+
+  const isOhProgress = Boolean(snapshot.progress?.phase.startsWith('OH_'));
 
   return (
     <div className="flex flex-col">
@@ -387,13 +431,22 @@ function PortalSyncViewContent({ sync }: { sync: PortalSyncContextValue }) {
           { label: tNav('items.portalSync') },
         ]}
         badge={
-          status ? (
-            <Badge variant="brand" data-testid="portal-sync-counts-badge">
-              {t('cards.storedCounts', {
-                vn: status.counts.VN,
-                foreign: status.counts.FOREIGN,
-              })}
-            </Badge>
+          status || ohStatus ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {status ? (
+                <Badge variant="brand" data-testid="portal-sync-counts-badge">
+                  {t('cards.storedCounts', {
+                    vn: status.counts.VN,
+                    foreign: status.counts.FOREIGN,
+                  })}
+                </Badge>
+              ) : null}
+              {ohStatus ? (
+                <Badge variant="info" data-testid="onehotel-active-badge">
+                  {t('cards.ohActiveBadge', { count: ohStatus.activeImported })}
+                </Badge>
+              ) : null}
+            </div>
           ) : null
         }
         actions={
@@ -440,39 +493,41 @@ function PortalSyncViewContent({ sync }: { sync: PortalSyncContextValue }) {
       />
 
       <div className="mx-auto w-full max-w-[1600px] space-y-4 px-4 py-4 sm:px-5">
-        {/* Status Summary Grid */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {/* Top Connection & Schedule Grid */}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           {/* Card 1: Chrome Extension */}
           <Card data-testid="portal-sync-card-extension">
             <CardContent className="flex h-full flex-col justify-between gap-2.5 p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
-                  <Puzzle className="h-4 w-4 text-[var(--color-brand)]" aria-hidden="true" />
-                  <span>{t('cards.extensionTitle')}</span>
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                    <Puzzle className="h-4 w-4 text-[var(--color-brand)]" aria-hidden="true" />
+                    <span>{t('cards.extensionTitle')}</span>
+                  </div>
+                  {snapshot.extensionStatus === 'checking' ? (
+                    <Badge variant="default" size="sm" className="gap-1">
+                      <Spinner size="xs" />
+                      <span>{t('cards.extensionChecking')}</span>
+                    </Badge>
+                  ) : snapshot.extensionStatus === 'installed' ? (
+                    <Badge variant="success" size="sm" data-testid="ext-status-installed">
+                      {snapshot.extensionVersion
+                        ? t('cards.extensionInstalled', { version: snapshot.extensionVersion })
+                        : t('cards.extensionInstalledNoVersion')}
+                    </Badge>
+                  ) : (
+                    <Badge variant="warning" size="sm" data-testid="ext-status-missing">
+                      {t('cards.extensionNotInstalled')}
+                    </Badge>
+                  )}
                 </div>
-                {snapshot.extensionStatus === 'checking' ? (
-                  <Badge variant="default" size="sm" className="gap-1">
-                    <Spinner size="xs" />
-                    <span>{t('cards.extensionChecking')}</span>
-                  </Badge>
-                ) : snapshot.extensionStatus === 'installed' ? (
-                  <Badge variant="success" size="sm" data-testid="ext-status-installed">
-                    {snapshot.extensionVersion
-                      ? t('cards.extensionInstalled', { version: snapshot.extensionVersion })
-                      : t('cards.extensionInstalledNoVersion')}
-                  </Badge>
-                ) : (
-                  <Badge variant="warning" size="sm" data-testid="ext-status-missing">
-                    {t('cards.extensionNotInstalled')}
-                  </Badge>
-                )}
-              </div>
 
-              <p className="text-xs text-[var(--color-text-secondary)]">
-                {snapshot.extensionStatus === 'installed'
-                  ? t('cards.extensionInstalledHint')
-                  : t('cards.extensionMissingHint')}
-              </p>
+                <p className="text-xs text-[var(--color-text-secondary)]">
+                  {snapshot.extensionStatus === 'installed'
+                    ? t('cards.extensionInstalledHint')
+                    : t('cards.extensionMissingHint')}
+                </p>
+              </div>
 
               {snapshot.extensionStatus === 'not_installed' ? (
                 <div>
@@ -494,31 +549,33 @@ function PortalSyncViewContent({ sync }: { sync: PortalSyncContextValue }) {
           {/* Card 2: KBTT Portal Session */}
           <Card data-testid="portal-sync-card-portal">
             <CardContent className="flex h-full flex-col justify-between gap-2.5 p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
-                  <LogIn className="h-4 w-4 text-[var(--color-brand)]" aria-hidden="true" />
-                  <span>{t('cards.portalTitle')}</span>
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                    <LogIn className="h-4 w-4 text-[var(--color-brand)]" aria-hidden="true" />
+                    <span>{t('cards.portalTitle')}</span>
+                  </div>
+                  {snapshot.extensionStatus !== 'installed' ? (
+                    <Badge variant="default" size="sm">
+                      {t('cards.portalWaitingExt')}
+                    </Badge>
+                  ) : snapshot.portalLoggedIn ? (
+                    <Badge variant="success" size="sm" data-testid="portal-status-logged-in">
+                      {t('cards.portalLoggedIn')}
+                    </Badge>
+                  ) : (
+                    <Badge variant="warning" size="sm" data-testid="portal-status-not-logged-in">
+                      {t('cards.portalNotLoggedIn')}
+                    </Badge>
+                  )}
                 </div>
-                {snapshot.extensionStatus !== 'installed' ? (
-                  <Badge variant="default" size="sm">
-                    {t('cards.portalWaitingExt')}
-                  </Badge>
-                ) : snapshot.portalLoggedIn ? (
-                  <Badge variant="success" size="sm" data-testid="portal-status-logged-in">
-                    {t('cards.portalLoggedIn')}
-                  </Badge>
-                ) : (
-                  <Badge variant="warning" size="sm" data-testid="portal-status-not-logged-in">
-                    {t('cards.portalNotLoggedIn')}
-                  </Badge>
-                )}
-              </div>
 
-              <p className="text-xs text-[var(--color-text-secondary)]">
-                {snapshot.extensionStatus === 'installed' && snapshot.portalLoggedIn
-                  ? t('cards.portalLoggedInHint')
-                  : t('cards.portalNotLoggedInHint')}
-              </p>
+                <p className="text-xs text-[var(--color-text-secondary)]">
+                  {snapshot.extensionStatus === 'installed' && snapshot.portalLoggedIn
+                    ? t('cards.portalLoggedInHint')
+                    : t('cards.portalNotLoggedInHint')}
+                </p>
+              </div>
 
               {snapshot.extensionStatus === 'installed' ? (
                 <div>
@@ -537,9 +594,54 @@ function PortalSyncViewContent({ sync }: { sync: PortalSyncContextValue }) {
             </CardContent>
           </Card>
 
-          {/* Card 3: Last Sync Run */}
+          {/* Card 3: Next Auto Sync & Totals */}
+          <Card data-testid="portal-sync-card-next-auto">
+            <CardContent className="flex h-full flex-col gap-2.5 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                  <Clock className="h-4 w-4 text-[var(--color-brand)]" aria-hidden="true" />
+                  <span>{t('cards.nextAutoTitle')}</span>
+                </div>
+                {status ? (
+                  <Badge variant="default" size="sm">
+                    {t('cards.intervalLabel', { minutes: status.intervalMinutes })}
+                  </Badge>
+                ) : null}
+              </div>
+
+              {isStatusLoading ? (
+                <div className="space-y-1.5">
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="h-3 w-4/5" />
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-[var(--color-text)] font-[var(--font-mono)] tabular-nums">
+                    {isRunning
+                      ? t('cards.nextAutoRunning')
+                      : nextAutoSyncIso
+                        ? formatDisplayDateTime(nextAutoSyncIso)
+                        : t('cards.nextAutoReady')}
+                  </p>
+                  {status ? (
+                    <p className="text-xs text-[var(--color-text-secondary)] tabular-nums">
+                      {t('cards.storedCounts', {
+                        vn: status.counts.VN,
+                        foreign: status.counts.FOREIGN,
+                      })}
+                    </p>
+                  ) : null}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Sync Runs Grid: KBTT + One Hotel */}
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {/* Card 4: KBTT Last Sync Run */}
           <Card data-testid="portal-sync-card-last-run">
-            <CardContent className="flex h-full flex-col justify-between gap-2 p-4">
+            <CardContent className="flex h-full flex-col gap-2.5 p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
                   <CheckCircle2 className="h-4 w-4 text-[var(--color-brand)]" aria-hidden="true" />
@@ -600,47 +702,152 @@ function PortalSyncViewContent({ sync }: { sync: PortalSyncContextValue }) {
             </CardContent>
           </Card>
 
-          {/* Card 4: Next Auto Sync & Totals */}
-          <Card data-testid="portal-sync-card-next-auto">
-            <CardContent className="flex h-full flex-col justify-between gap-2 p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
-                  <Clock className="h-4 w-4 text-[var(--color-brand)]" aria-hidden="true" />
-                  <span>{t('cards.nextAutoTitle')}</span>
-                </div>
-                {status ? (
-                  <Badge variant="default" size="sm">
-                    {t('cards.intervalLabel', { minutes: status.intervalMinutes })}
-                  </Badge>
-                ) : null}
-              </div>
+          {/* Card 5: One Hotel Sync Status */}
+          <Card data-testid="portal-sync-card-onehotel">
+            <CardContent className="flex h-full flex-col justify-between gap-2.5 p-4">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                    <Building2 className="h-4 w-4 text-[var(--color-brand)]" aria-hidden="true" />
+                    <span>{t('cards.ohTitle')}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {snapshot.extensionStatus !== 'installed' ? (
+                      <Badge variant="default" size="sm">
+                        {t('cards.portalWaitingExt')}
+                      </Badge>
+                    ) : snapshot.ohLoggedIn ? (
+                      <Badge variant="success" size="sm" data-testid="oh-status-logged-in">
+                        {t('cards.portalLoggedIn')}
+                      </Badge>
+                    ) : (
+                      <Badge variant="warning" size="sm" data-testid="oh-status-not-logged-in">
+                        {t('cards.portalNotLoggedIn')}
+                      </Badge>
+                    )}
 
-              {isStatusLoading ? (
-                <div className="space-y-1.5">
-                  <Skeleton className="h-4 w-2/3" />
-                  <Skeleton className="h-3 w-4/5" />
+                    {ohStatus?.lastRun ? (
+                      <Badge
+                        size="sm"
+                        variant={
+                          ohStatus.lastRun.status === 'SUCCESS'
+                            ? 'success'
+                            : ohStatus.lastRun.status === 'RUNNING'
+                              ? 'info'
+                              : 'danger'
+                        }
+                        data-testid="oh-last-run-status-badge"
+                      >
+                        {t(`runStatus.${ohStatus.lastRun.status}`)}
+                      </Badge>
+                    ) : null}
+                  </div>
                 </div>
-              ) : (
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-[var(--color-text)] font-[var(--font-mono)] tabular-nums">
-                    {isRunning
-                      ? t('cards.nextAutoRunning')
-                      : nextAutoSyncIso
-                        ? formatDisplayDateTime(nextAutoSyncIso)
-                        : t('cards.nextAutoReady')}
-                  </p>
-                  {status ? (
-                    <p className="text-xs text-[var(--color-text-secondary)] tabular-nums">
-                      {t('cards.storedCounts', {
-                        vn: status.counts.VN,
-                        foreign: status.counts.FOREIGN,
+
+                {isOhStatusLoading ? (
+                  <div className="space-y-1.5">
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-3 w-full" />
+                  </div>
+                ) : ohStatus?.lastRun ? (
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-[var(--color-text)]">
+                      <span className="font-[var(--font-mono)] tabular-nums" data-testid="oh-last-run-time">
+                        {formatDisplayDateTime(
+                          ohStatus.lastRun.finishedAt ?? ohStatus.lastRun.startedAt,
+                        )}
+                      </span>
+                      <Badge variant="outline" size="sm">
+                        {t(`triggers.${ohStatus.lastRun.trigger}`)}
+                      </Badge>
+                    </div>
+
+                    <p
+                      className="text-xs text-[var(--color-text-secondary)] tabular-nums"
+                      data-testid="oh-last-run-stats"
+                    >
+                      {t('cards.ohRunStats', {
+                        created: ohStatus.lastRun.created,
+                        updated: ohStatus.lastRun.updated,
+                        cancelled: ohStatus.lastRun.cancelled,
+                        skipped: ohStatus.lastRun.skipped,
                       })}
                     </p>
-                  ) : null}
+
+                    <p
+                      className="text-xs text-[var(--color-text-muted)] font-[var(--font-mono)] tabular-nums"
+                      data-testid="oh-sync-scope-line"
+                    >
+                      {t('cards.ohSyncScope', {
+                        date: formatDisplayDate(ohStatus.syncFrom),
+                        active: ohStatus.activeImported,
+                      })}
+                    </p>
+
+                    {matchingOhSkipReasons.length > 0 ? (
+                      <div
+                        className="flex flex-wrap items-center gap-1.5 pt-0.5"
+                        data-testid="oh-skip-reasons-summary"
+                      >
+                        <span className="text-xs font-medium text-[var(--color-text-secondary)]">
+                          {t('cards.ohSkipReasonsTitle')}
+                        </span>
+                        {matchingOhSkipReasons.map(([reason, count]) => (
+                          <Badge key={reason} variant="warning" size="sm">
+                            {t('cards.ohSkipReasonItem', {
+                              reason: t(`skipReasons.${reason}`),
+                              count,
+                            })}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium text-[var(--color-text)]">
+                      {t('cards.neverSynced')}
+                    </p>
+                    {ohStatus ? (
+                      <p
+                        className="text-xs text-[var(--color-text-muted)] font-[var(--font-mono)] tabular-nums"
+                        data-testid="oh-sync-scope-line"
+                      >
+                        {t('cards.ohSyncScope', {
+                          date: formatDisplayDate(ohStatus.syncFrom),
+                          active: ohStatus.activeImported,
+                        })}
+                      </p>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+
+              {snapshot.extensionStatus === 'installed' ? (
+                <div>
+                  <Button
+                    type="button"
+                    variant={snapshot.ohLoggedIn ? 'outline' : 'primary'}
+                    size="xs"
+                    onClick={() => void sync.openOneHotelLogin()}
+                    leftIcon={<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />}
+                    data-testid="oh-open-login-btn"
+                  >
+                    {snapshot.ohLoggedIn ? t('actions.openOneHotel') : t('actions.openOneHotelLogin')}
+                  </Button>
                 </div>
-              )}
+              ) : null}
             </CardContent>
           </Card>
+        </div>
+
+        {/* One Hotel Priority Note */}
+        <div
+          data-testid="onehotel-priority-note"
+          className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-info-200)] bg-[var(--color-info-50)] px-3.5 py-2.5 text-xs text-[var(--color-info-700)]"
+        >
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p className="font-medium leading-relaxed">{t('cards.ohPriorityNote')}</p>
         </div>
 
         {/* Active Sync Progress Bar */}
@@ -664,7 +871,9 @@ function PortalSyncViewContent({ sync }: { sync: PortalSyncContextValue }) {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="font-[var(--font-mono)] text-xs font-semibold text-[var(--color-brand-700)] tabular-nums">
-                    {t('progress.rowsProcessed', { count: snapshot.progress?.rowsDone ?? 0 })}
+                    {isOhProgress
+                      ? t('progress.ohRowsProcessed', { count: snapshot.progress?.rowsDone ?? 0 })
+                      : t('progress.rowsProcessed', { count: snapshot.progress?.rowsDone ?? 0 })}
                   </span>
                   {snapshot.isSyncing ? (
                     <Button
@@ -697,14 +906,14 @@ function PortalSyncViewContent({ sync }: { sync: PortalSyncContextValue }) {
           </Card>
         ) : null}
 
-        {/* Error Banner */}
-        {activeError && !isRunning ? (
+        {/* KBTT Error Banner */}
+        {activeKbttError && !isRunning ? (
           <div
             role="alert"
             data-testid="portal-sync-error-banner"
             className={cn(
               'flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border px-4 py-3 text-sm',
-              isNotLoggedInError
+              isKbttNotLoggedInError
                 ? 'border-[var(--color-warning-200)] bg-[var(--color-warning-50)] text-[var(--color-warning-700)]'
                 : 'border-[var(--color-danger-200)] bg-[var(--color-danger-50)] text-[var(--color-danger-700)]',
             )}
@@ -713,18 +922,18 @@ function PortalSyncViewContent({ sync }: { sync: PortalSyncContextValue }) {
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <div>
                 <p className="font-semibold">
-                  {isNotLoggedInError
+                  {isKbttNotLoggedInError
                     ? t('errors.notLoggedInTitle')
                     : t('errors.syncFailedTitle')}
                 </p>
                 <p className="text-xs">
-                  {isNotLoggedInError ? t('errors.notLoggedInBody') : activeError.message}
+                  {isKbttNotLoggedInError ? t('errors.notLoggedInBody') : activeKbttError.message}
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {isNotLoggedInError ? (
+              {isKbttNotLoggedInError ? (
                 <Button
                   type="button"
                   size="sm"
@@ -734,6 +943,58 @@ function PortalSyncViewContent({ sync }: { sync: PortalSyncContextValue }) {
                   data-testid="error-open-login-btn"
                 >
                   {t('actions.openLogin')}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void sync.runManualSync()}
+                >
+                  {t('actions.retry')}
+                </Button>
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        {/* One Hotel Error Banner */}
+        {activeOhError && !isRunning ? (
+          <div
+            role="alert"
+            data-testid="onehotel-sync-error-banner"
+            className={cn(
+              'flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border px-4 py-3 text-sm',
+              isOhNotLoggedInError
+                ? 'border-[var(--color-warning-200)] bg-[var(--color-warning-50)] text-[var(--color-warning-700)]'
+                : 'border-[var(--color-danger-200)] bg-[var(--color-danger-50)] text-[var(--color-danger-700)]',
+            )}
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">
+                  {isOhNotLoggedInError
+                    ? t('errors.ohNotLoggedInTitle')
+                    : t('errors.ohSyncFailedTitle')}
+                </p>
+                <p className="text-xs">
+                  {isOhNotLoggedInError ? t('errors.ohNotLoggedInBody') : activeOhError.message}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {isOhNotLoggedInError ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  onClick={() => void sync.openOneHotelLogin()}
+                  leftIcon={<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />}
+                  data-testid="oh-error-open-login-btn"
+                >
+                  {t('actions.openOneHotelLogin')}
                 </Button>
               ) : (
                 <Button

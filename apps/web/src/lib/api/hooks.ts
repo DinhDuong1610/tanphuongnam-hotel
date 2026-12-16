@@ -20,6 +20,7 @@ import type {
   Invoice,
   InvoicePrintQuery,
   LoginRequest,
+  OneHotelSyncStatus,
   PaymentTransfer,
   PaymentVoucher,
   PortalDeclarationPage,
@@ -82,6 +83,7 @@ import {
   guestsApi,
   housekeepingApi,
   invoicesApi,
+  oneHotelSyncApi,
   paymentTransfersApi,
   paymentVouchersApi,
   portalSyncApi,
@@ -986,6 +988,7 @@ export function useReport<K extends ReportName>(
 
 export function invalidateAfterPortalSync(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ['portal-sync'] });
+  void queryClient.invalidateQueries({ queryKey: ['onehotel-sync'] });
   void queryClient.invalidateQueries({ queryKey: ['frontdesk', 'board'] });
   void queryClient.invalidateQueries({ queryKey: ['stays'] });
   void queryClient.invalidateQueries({ queryKey: ['reservations'] });
@@ -1002,6 +1005,17 @@ export function usePortalSyncStatus(options?: { enabled?: boolean }) {
   return useQuery<PortalSyncStatus>({
     queryKey: queryKeys.portalSyncStatus,
     queryFn: ({ signal }) => portalSyncApi.getStatus(signal),
+    enabled: mswReady && (options?.enabled ?? true),
+    staleTime: 15_000,
+  });
+}
+
+export function useOneHotelSyncStatus(options?: { enabled?: boolean }) {
+  const mswReady = useMswReady();
+
+  return useQuery<OneHotelSyncStatus>({
+    queryKey: queryKeys.oneHotelSyncStatus,
+    queryFn: ({ signal }) => oneHotelSyncApi.getStatus(signal),
     enabled: mswReady && (options?.enabled ?? true),
     staleTime: 15_000,
   });

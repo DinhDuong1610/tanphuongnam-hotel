@@ -57,10 +57,10 @@ describe('AppShell navigation feature flags', () => {
       '/residence/portal-sync',
     );
 
-    // "Khai báo lưu trú" dropdown exposes "Đồng bộ cổng khai báo" even when residence flag is off,
+    // "Khai báo lưu trú" dropdown exposes "Đồng bộ dữ liệu" even when residence flag is off,
     // while hiding the flagged "/residence" link.
     await user.click(within(desktopNav).getByRole('button', { name: 'Khai báo lưu trú' }));
-    expect(await screen.findByRole('menuitem', { name: 'Đồng bộ cổng khai báo' })).toHaveAttribute(
+    expect(await screen.findByRole('menuitem', { name: 'Đồng bộ dữ liệu' })).toHaveAttribute(
       'href',
       '/residence/portal-sync',
     );
@@ -79,7 +79,7 @@ describe('AppShell navigation feature flags', () => {
     const drawer = await screen.findByRole('dialog');
     expect(within(drawer).getByRole('link', { name: 'Đặt cọc' })).toBeInTheDocument();
     expect(within(drawer).getByRole('link', { name: 'Phiếu chi' })).toBeInTheDocument();
-    expect(within(drawer).getByRole('link', { name: 'Đồng bộ cổng khai báo' })).toHaveAttribute(
+    expect(within(drawer).getByRole('link', { name: 'Đồng bộ dữ liệu' })).toHaveAttribute(
       'href',
       '/residence/portal-sync',
     );
@@ -99,7 +99,7 @@ describe('AppShell navigation feature flags', () => {
     await user.click(within(desktopNav).getByRole('button', { name: 'Khai báo lưu trú' }));
     const residenceItem = await screen.findByRole('menuitem', { name: 'Khai báo lưu trú' });
     expect(residenceItem).toHaveAttribute('href', '/residence');
-    expect(screen.getByRole('menuitem', { name: 'Đồng bộ cổng khai báo' })).toHaveAttribute(
+    expect(screen.getByRole('menuitem', { name: 'Đồng bộ dữ liệu' })).toHaveAttribute(
       'href',
       '/residence/portal-sync',
     );
@@ -116,7 +116,7 @@ describe('AppShell navigation feature flags', () => {
       'href',
       '/residence',
     );
-    expect(within(drawer).getByRole('link', { name: 'Đồng bộ cổng khai báo' })).toHaveAttribute(
+    expect(within(drawer).getByRole('link', { name: 'Đồng bộ dữ liệu' })).toHaveAttribute(
       'href',
       '/residence/portal-sync',
     );

@@ -145,7 +145,7 @@
       "deposits": "Deposits",
       "vouchers": "Payment Vouchers",
       "residence": "Residence Declaration",
-      "portalSync": "KBTT Portal Sync",
+      "portalSync": "Data Sync",
       "reports": "Reports"
     }
   },
@@ -258,8 +258,8 @@
       "description": "Validate Vietnamese & foreign guest records, export police declaration files, and mark declared."
     },
     "portalSync": {
-      "title": "KBTT Portal Sync",
-      "description": "Automatically pull residence declarations from the police KBTT portal via Chrome extension and build stays."
+      "title": "Data Sync",
+      "description": "Automatically sync residence declarations from the police KBTT portal and upcoming bookings from One Hotel via Chrome extension."
     },
     "reports": {
       "title": "Front Desk & Cashier Reports",
@@ -1852,9 +1852,9 @@
   },
   "portalSync": {
     "indicator": {
-      "idle": "KBTT Portal Sync",
-      "syncing": "Syncing KBTT portal...",
-      "error": "KBTT portal sync error — click to view"
+      "idle": "Data Sync",
+      "syncing": "Syncing data...",
+      "error": "Data sync error — click to view"
     },
     "actions": {
       "syncNow": "Sync now",
@@ -1863,6 +1863,8 @@
       "recheck": "Check connection",
       "openLogin": "Sign in to portal",
       "openPortal": "Open portal",
+      "openOneHotelLogin": "Sign in to One Hotel",
+      "openOneHotel": "Open One Hotel",
       "installGuide": "Install guide",
       "retry": "Retry"
     },
@@ -1872,15 +1874,15 @@
       "extensionInstalled": "Installed (v{version})",
       "extensionInstalledNoVersion": "Installed",
       "extensionNotInstalled": "Not installed",
-      "extensionInstalledHint": "Read-only sync; portal token never leaves the browser.",
-      "extensionMissingHint": "Install the TPN KBTT Sync Chrome extension to pull portal records.",
+      "extensionInstalledHint": "Read-only sync; tokens and sessions never leave the browser.",
+      "extensionMissingHint": "Install the TPN Sync Chrome extension to pull KBTT and One Hotel records.",
       "portalTitle": "Police KBTT Portal",
       "portalWaitingExt": "Install extension first",
       "portalLoggedIn": "Signed in",
       "portalNotLoggedIn": "Not signed in",
       "portalLoggedInHint": "Session on tbltkbtt.bocongan.gov.vn is ready.",
       "portalNotLoggedInHint": "Open the portal and sign in (including CAPTCHA) to sync.",
-      "lastRunTitle": "Last Sync Run",
+      "lastRunTitle": "KBTT Portal — Last Sync Run",
       "neverSynced": "Never synced",
       "fetchFromLabel": "Fetch from {date}",
       "runStats": "New: {created} · Updated: {updated} · Skipped: {skipped}",
@@ -1888,7 +1890,22 @@
       "intervalLabel": "Interval: every {minutes} min",
       "nextAutoReady": "Ready when app opens",
       "nextAutoRunning": "Sync in progress...",
-      "storedCounts": "Stored: {vn} VN · {foreign} Foreign"
+      "storedCounts": "Stored: {vn} VN · {foreign} Foreign",
+      "ohTitle": "One Hotel — Upcoming Bookings",
+      "ohActiveBadge": "One Hotel: {count} bookings",
+      "ohRunStats": "Created: {created} · Updated: {updated} · Cancelled: {cancelled} · Skipped: {skipped}",
+      "ohSyncScope": "From {date} · Active imported: {active} bookings",
+      "ohPriorityNote": "Bookings from today onward are synced from One Hotel; if a room conflicts, KBTT residence declaration data takes priority.",
+      "ohSkipReasonsTitle": "Last run skip reasons:",
+      "ohSkipReasonItem": "{reason}: {count}"
+    },
+    "skipReasons": {
+      "KBTT_CONFLICT": "KBTT conflict",
+      "ROOM_CONFLICT": "Manual booking conflict",
+      "UNKNOWN_ROOM": "Unknown room",
+      "NO_ASSIGNMENT": "No room assigned",
+      "BEFORE_SYNC_FROM": "Before sync date",
+      "INVALID": "Invalid booking"
     },
     "triggers": {
       "AUTO": "Auto",
@@ -1900,28 +1917,42 @@
       "FAILED": "Failed"
     },
     "progress": {
-      "ping": "Checking extension and portal session...",
-      "history": "Fetching history — {kind} — {month} (page {page})",
-      "current": "Fetching current guests — {kind} (page {page})",
-      "finishing": "Finishing sync run...",
-      "otherTab": "Syncing in another tab...",
-      "rowsProcessed": "{count} rows processed"
+      "ping": "KBTT Portal: checking extension and portal session...",
+      "history": "KBTT Portal: fetching history — {kind} — {month} (page {page})",
+      "current": "KBTT Portal: fetching current guests — {kind} (page {page})",
+      "finishing": "KBTT Portal: finishing sync run...",
+      "ohStatus": "One Hotel: checking sync status...",
+      "ohFetch": "One Hotel: fetching bookings from {dateFrom} to {dateTo}...",
+      "ohBatch": "One Hotel: importing batch ({batch}/{totalBatches})...",
+      "ohFinishing": "One Hotel: finishing sync run...",
+      "otherTab": "Syncing data in another tab...",
+      "rowsProcessed": "{count} rows processed",
+      "ohRowsProcessed": "{count} bookings processed"
     },
     "errors": {
       "notLoggedInTitle": "Not signed in to KBTT portal",
       "notLoggedInBody": "Your tbltkbtt.bocongan.gov.vn portal session is missing or expired. Please sign in to continue syncing.",
-      "noExtensionBody": "TPN KBTT Sync Chrome extension was not detected. Follow the installation guide, then click Check connection.",
+      "ohNotLoggedInTitle": "Not signed in to One Hotel",
+      "ohNotLoggedInBody": "Your gialinh.onehotelonline.com session is missing or expired. KBTT sync continues normally; sign in to One Hotel to sync upcoming bookings.",
+      "noExtensionBody": "TPN Sync Chrome extension was not detected. Follow the installation guide, then click Check connection.",
       "syncFailedTitle": "KBTT portal sync failed",
-      "genericError": "Could not sync data from KBTT portal.",
+      "ohSyncFailedTitle": "One Hotel sync failed",
+      "genericError": "Could not sync data.",
       "loadError": "Unable to load synced declarations. Please try again."
     },
     "toasts": {
-      "manualSuccessTitle": "Portal sync completed",
-      "manualSuccessDesc": "Processed {received} rows (new: {created}, updated: {updated}, skipped: {skipped}).",
+      "manualSuccessTitle": "Data sync completed",
+      "manualSuccessDesc": "KBTT: processed {received} rows (new: {created}, updated: {updated}, skipped: {skipped}).",
+      "manualBothSuccessDesc": "KBTT: {kbttCreated} new, {kbttUpdated} updated · One Hotel: {ohCreated} created, {ohUpdated} updated, {ohCancelled} cancelled, {ohSkipped} skipped.",
       "notLoggedInTitle": "KBTT portal sign-in required",
       "notLoggedInDesc": "Your KBTT portal session is not signed in or has expired.",
-      "failedTitle": "Portal sync failed",
-      "noExtensionTitle": "TPN KBTT Sync extension not installed",
+      "ohNotLoggedInTitle": "One Hotel sign-in required",
+      "ohNotLoggedInDesc": "Your One Hotel session is not signed in or has expired. KBTT sync remains unaffected.",
+      "bothNotLoggedInTitle": "KBTT & One Hotel sign-in required",
+      "bothNotLoggedInDesc": "Both your KBTT portal and One Hotel sessions are not signed in or have expired.",
+      "failedTitle": "KBTT portal sync failed",
+      "ohFailedTitle": "One Hotel sync failed",
+      "noExtensionTitle": "TPN Sync extension not installed",
       "noExtensionDesc": "Please install the Chrome extension before syncing.",
       "alreadyRunningTitle": "Another sync is already running",
       "cancelledTitle": "Sync cancelled"

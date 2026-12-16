@@ -25,6 +25,14 @@ import {
   Invoice,
   type InvoiceSearchQuery,
   InvoiceSearchResponse,
+  type OneHotelBooking,
+  OneHotelSkipReason,
+  OneHotelSyncBatchRequest,
+  OneHotelSyncBatchResponse,
+  OneHotelSyncFinishRequest,
+  OneHotelSyncRun,
+  OneHotelSyncRunStartRequest,
+  OneHotelSyncStatus,
   PaymentTransfer,
   PaymentVoucher,
   type PaymentVoucherSearchQuery,
@@ -69,6 +77,7 @@ import { buildSeedSegments } from './data/board';
 import { MOCK_STAFF_USERS, mockCatalog } from './data/catalog';
 import { buildSeedFinanceData } from './data/finance';
 import { MOCK_GUESTS } from './data/guests';
+import { buildSeedOneHotelSyncData } from './data/onehotel-sync';
 import { buildSeedPortalSyncData } from './data/portal-sync';
 import { buildSeedReservations } from './data/reservations';
 
@@ -206,6 +215,11 @@ let portalSyncRunsState: PortalSyncRun[] = seedPortalSyncInitial.runs.map((r) =>
 let portalDeclarationsState: PortalDeclarationRow[] = seedPortalSyncInitial.declarations.map(
   (d) => ({ ...d }),
 );
+let seedOneHotelSyncInitial = buildSeedOneHotelSyncData(todayHotelIso());
+let oneHotelSyncRunsState: OneHotelSyncRun[] = seedOneHotelSyncInitial.runs.map((r) => ({ ...r }));
+let oneHotelActiveImportedIds = new Set<string>(seedOneHotelSyncInitial.activeImportedIds);
+let oneHotelReservationIds = new Map<string, string>();
+let oneHotelRunSeenIds = new Map<string, Set<string>>();
 let mockEntityCounter = 1;
 let nextIndividualCodeSeq = 32200;
 let nextGroupCodeSeq = 44;
@@ -320,11 +334,20 @@ export function resetMockState(options?: {
     portalSyncRunsState = [];
     portalDeclarationsState = [];
     nextPortalReservationSeq = 1;
+    oneHotelSyncRunsState = [];
+    oneHotelActiveImportedIds = new Set();
+    oneHotelReservationIds = new Map();
+    oneHotelRunSeenIds = new Map();
   } else {
     seedPortalSyncInitial = buildSeedPortalSyncData(today);
     portalSyncRunsState = seedPortalSyncInitial.runs.map((r) => ({ ...r }));
     portalDeclarationsState = seedPortalSyncInitial.declarations.map((d) => ({ ...d }));
     nextPortalReservationSeq = 4;
+    seedOneHotelSyncInitial = buildSeedOneHotelSyncData(today);
+    oneHotelSyncRunsState = seedOneHotelSyncInitial.runs.map((r) => ({ ...r }));
+    oneHotelActiveImportedIds = new Set(seedOneHotelSyncInitial.activeImportedIds);
+    oneHotelReservationIds = new Map();
+    oneHotelRunSeenIds = new Map();
   }
   mockEntityCounter = 1;
   nextIndividualCodeSeq = 32200;
@@ -3646,4 +3669,398 @@ export function listMockPortalDeclarations(
     page: query.page,
     pageSize: query.pageSize,
   });
+}
+
+/* ---------- One Hotel Sync (BE-17 parity) ---------- */
+export function getMockOneHotelSyncStatus(): z.infer<typeof OneHotelSyncStatus> {
+  const sortedRuns = [...oneHotelSyncRunsState].sort(
+    (a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt),
+  );
+  const lastRun = sortedRuns[0] ?? null;
+  const lastSuccessRun = sortedRuns.find((r) => r.status === 'SUCCESS') ?? null;
+  const lastSuccessAt = lastSuccessRun?.finishedAt ?? lastSuccessRun?.startedAt ?? null;
+
+  return OneHotelSyncStatus.parse({
+    lastRun,
+    lastSuccessAt,
+    syncFrom: todayHotelIso(),
+    intervalMinutes: 60,
+    activeImported: oneHotelActiveImportedIds.size,
+  });
+}
+
+export function startMockOneHotelSyncRun(
+  input: z.infer<typeof OneHotelSyncRunStartRequest>,
+): z.infer<typeof OneHotelSyncRun> {
+  const now = nowRealtimeHotelIso();
+  const staleCutoffMs = Date.now() - 30 * 60_000;
+  oneHotelSyncRunsState = oneHotelSyncRunsState.map((run) => {
+    if (run.status === 'RUNNING' && Date.parse(run.startedAt) < staleCutoffMs) {
+      return {
+        ...run,
+        status: 'FAILED',
+        finishedAt: now,
+        error: 'Timed out after 30 minutes',
+      };
+    }
+    return run;
+  });
+
+  const actor = mockActor();
+  const run = OneHotelSyncRun.parse({
+    id: nextMockUuid(0x0921),
+    trigger: input.trigger,
+    status: 'RUNNING',
+    syncFrom: input.syncFrom,
+    startedAt: now,
+    finishedAt: null,
+    startedByName: actor.fullName,
+    received: 0,
+    created: 0,
+    updated: 0,
+    cancelled: 0,
+    skipped: 0,
+    error: null,
+  });
+  oneHotelSyncRunsState = [run, ...oneHotelSyncRunsState];
+  oneHotelRunSeenIds.set(run.id, new Set());
+  return run;
+}
+
+function hasKbttConflictForRoom(
+  roomNumber: string,
+  startIso: string,
+  endIso: string,
+): boolean {
+  const startMs = Date.parse(`${startIso}T14:00:00+07:00`);
+  const endMs = Date.parse(`${endIso}T12:00:00+07:00`);
+  for (const decl of portalDeclarationsState) {
+    if (decl.roomNumber !== roomNumber || !decl.arrivalAt) continue;
+    const declEndIso =
+      decl.departedAt ??
+      decl.expectedDepartureAt ??
+      `${addDaysIso(decl.arrivalAt.slice(0, 10), 1)}T12:00:00+07:00`;
+    const declStartMs = Date.parse(decl.arrivalAt);
+    const declEndMs = Date.parse(declEndIso);
+    if (
+      Number.isFinite(declStartMs) &&
+      Number.isFinite(declEndMs) &&
+      intervalsOverlap(startMs, endMs, declStartMs, declEndMs)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function buildMockReservationFromOneHotel(
+  booking: OneHotelBooking,
+  existingReservationId?: string,
+): Reservation {
+  const cashMethodId =
+    mockCatalog.paymentMethods.find((p) => p.code === 'CASH')?.id ??
+    mockCatalog.paymentMethods[0]!.id;
+  const cbPriceTypeId =
+    mockCatalog.priceTypes.find((p) => p.code === 'CB')?.id ??
+    mockCatalog.priceTypes[0]!.id;
+  const fallbackRoomClass = roomClassesState[0]!;
+  const matchedClass = booking.roomClassName
+    ? roomClassesState.find(
+        (rc) =>
+          rc.code.toLowerCase() === booking.roomClassName!.trim().toLowerCase() ||
+          rc.name.toLowerCase() === booking.roomClassName!.trim().toLowerCase(),
+      )
+    : undefined;
+
+  const existingRes = existingReservationId
+    ? reservationsState.find((r) => r.id === existingReservationId)
+    : undefined;
+  const resId = existingRes?.id ?? nextMockUuid(0x0922);
+
+  const usedCodes = new Set(reservationsState.filter((r) => r.id !== resId).map((r) => r.code));
+  const code = existingRes?.code ?? (usedCodes.has(booking.code) ? `OH-${booking.reservationId}` : booking.code);
+
+  const guestName = booking.guestName?.trim() || booking.bookerName?.trim() || 'Khách One Hotel';
+  const guestId = existingRes?.rooms[0]?.guests[0]?.guest.id ?? nextMockUuid(0x0924);
+  const guestObj: Guest = {
+    id: guestId,
+    fullName: guestName,
+    gender: null,
+    isAdult: true,
+    dob: null,
+    nationalityIso3: null,
+    idType: null,
+    idNumber: null,
+    phone: null,
+    email: null,
+    addressLine: null,
+    ward: null,
+    province: null,
+    visaType: null,
+    visaNumber: null,
+    entryDate: null,
+    entryPort: null,
+    entryPurpose: null,
+    note: null,
+  };
+
+  const rooms = booking.assignments.map((assignment, idx) => {
+    const physicalRoom = roomsState.find((r) => r.number === assignment.roomNumber)!;
+    const rc =
+      roomClassesState.find((c) => c.id === physicalRoom.roomClassId) ??
+      matchedClass ??
+      fallbackRoomClass;
+    const departureDate = addDaysIso(assignment.from, assignment.nights);
+    const arrivalAt = `${assignment.from}T14:00:00+07:00`;
+    const departureAt = `${departureDate}T12:00:00+07:00`;
+    const isInHouse =
+      assignment.statusClass.includes('bg-purple') || assignment.statusClass.includes('bg-blue');
+    const unitVnd = booking.rate !== null && booking.rate >= 0 ? booking.rate : rc.rackRateVnd;
+    const roomNights: RoomNightData[] = [];
+    for (let n = 0; n < assignment.nights; n += 1) {
+      roomNights.push({
+        id: nextMockUuid(0x0925),
+        stayDate: addDaysIso(assignment.from, n),
+        priceVnd: unitVnd,
+        priceUsd: rc.rackRateUsd,
+        source: booking.rate !== null ? 'MANUAL' : 'RACK',
+      });
+    }
+    const totalVnd = unitVnd * assignment.nights;
+    return {
+      id: existingRes?.rooms[idx]?.id ?? nextMockUuid(0x0923),
+      roomClassId: rc.id,
+      roomClassCode: rc.code,
+      roomId: physicalRoom.id,
+      roomNumber: physicalRoom.number,
+      arrivalAt,
+      departureAt,
+      nights: assignment.nights,
+      adults: 2,
+      children: 0,
+      breakfast: 0,
+      priceTypeId: cbPriceTypeId,
+      fixedPrice: booking.rate !== null,
+      discountPercent: 0,
+      discountAmountVnd: 0,
+      status: isInHouse ? ('IN_HOUSE' as const) : ('CONFIRMED' as const),
+      checkedInAt: isInHouse ? arrivalAt : null,
+      checkedOutAt: null,
+      roomNights,
+      totalVnd,
+      depositVnd: 0,
+      paidVnd: 0,
+      remainingVnd: totalVnd,
+      guests: idx === 0 ? [{ isRepresentative: true, guest: guestObj }] : [],
+    };
+  });
+
+  return Reservation.parse({
+    id: resId,
+    code,
+    kind: booking.groupCode ? 'GROUP' : 'INDIVIDUAL',
+    createdAt: booking.createdDate ? `${booking.createdDate}T08:00:00+07:00` : nowRealtimeHotelIso(),
+    createdBy: booking.createdBy ?? mockActor().fullName,
+    companyId: null,
+    contactId: null,
+    customerTypeId: null,
+    marketId: null,
+    provinceId: null,
+    salePlaceId: null,
+    bookerName: booking.bookerName,
+    bookerPhone: null,
+    bookerEmail: null,
+    fax: null,
+    groupCode: booking.groupCode,
+    groupName: booking.groupCode ? `Đoàn ${booking.groupCode}` : null,
+    otaRef: null,
+    paymentMethodId: cashMethodId,
+    currency: 'VND',
+    exchangeRate: 1,
+    companyPaysRoom: false,
+    companyPaysService: false,
+    hidePriceOnInvoice: false,
+    showGuestName: true,
+    confirmed: true,
+    note: booking.note,
+    rooms,
+  });
+}
+
+export function ingestMockOneHotelSyncBatch(
+  runId: string,
+  input: z.infer<typeof OneHotelSyncBatchRequest>,
+): z.infer<typeof OneHotelSyncBatchResponse> {
+  const runIdx = oneHotelSyncRunsState.findIndex((r) => r.id === runId);
+  if (runIdx < 0) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy phiên đồng bộ One Hotel.');
+  }
+  const run = oneHotelSyncRunsState[runIdx]!;
+  if (run.status !== 'RUNNING') {
+    throw new MockHttpError(409, 'CONFLICT', 'Phiên đồng bộ One Hotel đã kết thúc.');
+  }
+
+  const seenSet = oneHotelRunSeenIds.get(runId) ?? new Set<string>();
+  oneHotelRunSeenIds.set(runId, seenSet);
+
+  const roomByNumber = new Map(roomsState.map((r) => [r.number, r]));
+  let created = 0;
+  let updated = 0;
+  const skipped: Array<{
+    code: string;
+    roomNumber: string | null;
+    reason: z.infer<typeof OneHotelSkipReason>;
+  }> = [];
+
+  for (const booking of input.bookings) {
+    if (booking.arrivalDate < run.syncFrom) {
+      skipped.push({
+        code: booking.code,
+        roomNumber: booking.assignments[0]?.roomNumber ?? null,
+        reason: 'BEFORE_SYNC_FROM',
+      });
+      continue;
+    }
+
+    if (booking.assignments.length === 0) {
+      skipped.push({
+        code: booking.code,
+        roomNumber: null,
+        reason: 'NO_ASSIGNMENT',
+      });
+      continue;
+    }
+
+    const unknownAssignment = booking.assignments.find((a) => !roomByNumber.has(a.roomNumber));
+    if (unknownAssignment) {
+      skipped.push({
+        code: booking.code,
+        roomNumber: unknownAssignment.roomNumber,
+        reason: 'UNKNOWN_ROOM',
+      });
+      continue;
+    }
+
+    const kbttConflict = booking.assignments.find((a) =>
+      hasKbttConflictForRoom(a.roomNumber, a.from, addDaysIso(a.from, a.nights)),
+    );
+    if (kbttConflict) {
+      skipped.push({
+        code: booking.code,
+        roomNumber: kbttConflict.roomNumber,
+        reason: 'KBTT_CONFLICT',
+      });
+      continue;
+    }
+
+    const existingResId = oneHotelReservationIds.get(booking.reservationId);
+    const existingRes = existingResId
+      ? reservationsState.find((r) => r.id === existingResId)
+      : undefined;
+    const excludeRoomIds = new Set(existingRes?.rooms.map((rm) => rm.id) ?? []);
+    const activeIntervals = getAllActiveRoomIntervals().filter(
+      (item) => !excludeRoomIds.has(item.reservationRoomId),
+    );
+
+    const roomConflict = booking.assignments.find((a) => {
+      const physical = roomByNumber.get(a.roomNumber)!;
+      const startMs = Date.parse(`${a.from}T14:00:00+07:00`);
+      const endMs = Date.parse(`${addDaysIso(a.from, a.nights)}T12:00:00+07:00`);
+      return activeIntervals.some(
+        (interval) =>
+          interval.roomId === physical.id &&
+          intervalsOverlap(startMs, endMs, interval.arrivalMs, interval.departureMs),
+      );
+    });
+
+    if (roomConflict) {
+      skipped.push({
+        code: booking.code,
+        roomNumber: roomConflict.roomNumber,
+        reason: 'ROOM_CONFLICT',
+      });
+      continue;
+    }
+
+    const nextReservation = buildMockReservationFromOneHotel(booking, existingResId);
+    if (existingResId && existingRes) {
+      reservationsState = reservationsState.map((r) =>
+        r.id === existingResId ? nextReservation : r,
+      );
+      updated += 1;
+    } else if (oneHotelActiveImportedIds.has(booking.reservationId)) {
+      reservationsState = [nextReservation, ...reservationsState];
+      updated += 1;
+    } else {
+      reservationsState = [nextReservation, ...reservationsState];
+      created += 1;
+    }
+    mutatedReservationIds.add(nextReservation.id);
+    oneHotelReservationIds.set(booking.reservationId, nextReservation.id);
+    oneHotelActiveImportedIds.add(booking.reservationId);
+    seenSet.add(booking.reservationId);
+  }
+
+  oneHotelSyncRunsState[runIdx] = {
+    ...run,
+    received: run.received + input.bookings.length,
+    created: run.created + created,
+    updated: run.updated + updated,
+    skipped: run.skipped + skipped.length,
+  };
+
+  return OneHotelSyncBatchResponse.parse({
+    received: input.bookings.length,
+    created,
+    updated,
+    skipped,
+  });
+}
+
+export function finishMockOneHotelSyncRun(
+  runId: string,
+  input: z.infer<typeof OneHotelSyncFinishRequest>,
+): z.infer<typeof OneHotelSyncRun> {
+  const runIdx = oneHotelSyncRunsState.findIndex((r) => r.id === runId);
+  if (runIdx < 0) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy phiên đồng bộ One Hotel.');
+  }
+  const run = oneHotelSyncRunsState[runIdx]!;
+  let cancelled = run.cancelled;
+
+  if (input.status === 'SUCCESS' && input.complete) {
+    const seenSet = oneHotelRunSeenIds.get(runId) ?? new Set<string>();
+    const missingIds = Array.from(oneHotelActiveImportedIds).filter((id) => !seenSet.has(id));
+    for (const missingId of missingIds) {
+      oneHotelActiveImportedIds.delete(missingId);
+      const resId = oneHotelReservationIds.get(missingId);
+      if (resId) {
+        reservationsState = reservationsState.map((res) =>
+          res.id === resId
+            ? {
+                ...res,
+                rooms: res.rooms.map((rm) =>
+                  rm.status === 'CONFIRMED' || rm.status === 'TENTATIVE'
+                    ? { ...rm, status: 'CANCELLED' as const }
+                    : rm,
+                ),
+              }
+            : res,
+        );
+        mutatedReservationIds.add(resId);
+      }
+      cancelled += 1;
+    }
+  }
+
+  const updatedRun = OneHotelSyncRun.parse({
+    ...run,
+    status: input.status,
+    finishedAt: nowRealtimeHotelIso(),
+    cancelled,
+    error: input.status === 'FAILED' ? (input.error ?? 'Sync failed') : null,
+  });
+  oneHotelSyncRunsState[runIdx] = updatedRun;
+  oneHotelRunSeenIds.delete(runId);
+  return updatedRun;
 }

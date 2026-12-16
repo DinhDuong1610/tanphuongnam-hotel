@@ -112,7 +112,7 @@ test.describe('Feature Flags OFF (FE-13: Residence & Invoices hidden by default)
     // 2b. /residence/portal-sync stays visible and accessible when FE-13 flags are off
     await page.goto('/residence/portal-sync', { waitUntil: 'networkidle' });
     await expect(page).toHaveURL(/\/residence\/portal-sync$/);
-    await expect(page.getByRole('heading', { name: 'Đồng bộ cổng khai báo' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Đồng bộ dữ liệu' })).toBeVisible();
 
     // 3. Reports remain accessible and untouched
     await page.goto('/reports', { waitUntil: 'networkidle' });

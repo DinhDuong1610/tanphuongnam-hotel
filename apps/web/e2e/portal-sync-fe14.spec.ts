@@ -133,8 +133,34 @@ test.describe('FE-14 Portal Sync (mocked bridge + MSW)', () => {
           return;
         }
 
-        if (msg.type === 'OPEN_LOGIN') {
+        if (msg.type === 'OPEN_LOGIN' || msg.type === 'OH_OPEN_LOGIN') {
           window.postMessage({ source: 'tpn-kbtt-ext', id: msg.id, ok: true }, '*');
+          return;
+        }
+
+        if (msg.type === 'OH_PING') {
+          window.postMessage(
+            {
+              source: 'tpn-kbtt-ext',
+              id: msg.id,
+              ok: true,
+              loggedIn: true,
+            },
+            '*',
+          );
+          return;
+        }
+
+        if (msg.type === 'OH_FETCH') {
+          window.postMessage(
+            {
+              source: 'tpn-kbtt-ext',
+              id: msg.id,
+              ok: true,
+              bookings: [],
+            },
+            '*',
+          );
           return;
         }
 
@@ -218,13 +244,13 @@ test.describe('FE-14 Portal Sync (mocked bridge + MSW)', () => {
 
     await loginAsMinh(page);
 
-    // Navigate via Khai báo lưu trú -> Đồng bộ cổng khai báo
+    // Navigate via Khai báo lưu trú -> Đồng bộ dữ liệu
     const nav = page.getByRole('navigation');
     await nav.getByRole('button', { name: 'Khai báo lưu trú' }).click();
-    await page.getByRole('menuitem', { name: 'Đồng bộ cổng khai báo' }).click();
+    await page.getByRole('menuitem', { name: 'Đồng bộ dữ liệu' }).click();
     await expect(page).toHaveURL(/\/residence\/portal-sync$/);
 
-    await expect(page.getByRole('heading', { name: 'Đồng bộ cổng khai báo' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Đồng bộ dữ liệu' })).toBeVisible();
     await expect(page.getByTestId('ext-status-installed')).toContainText('Đã cài đặt (v1.0.5)');
     await expect(page.getByTestId('portal-status-logged-in')).toContainText('Đã đăng nhập');
 
@@ -236,7 +262,7 @@ test.describe('FE-14 Portal Sync (mocked bridge + MSW)', () => {
     // Run manual sync and verify progress card + completion toast
     await page.getByTestId('portal-sync-now-btn').click();
     await expect(page.getByTestId('portal-sync-progress-card')).toBeVisible();
-    await expect(page.getByText('Đồng bộ cổng khai báo thành công', { exact: true })).toBeVisible();
+    await expect(page.getByText('Đồng bộ dữ liệu thành công', { exact: true })).toBeVisible();
     await expect(page.getByTestId('portal-sync-progress-card')).toBeHidden();
     const closeToast1 = page.getByRole('button', { name: 'Đóng thông báo' }).first();
     if (await closeToast1.isVisible()) {
@@ -318,8 +344,34 @@ test.describe('FE-14 Portal Sync (mocked bridge + MSW)', () => {
           return;
         }
 
-        if (msg.type === 'OPEN_LOGIN') {
+        if (msg.type === 'OPEN_LOGIN' || msg.type === 'OH_OPEN_LOGIN') {
           window.postMessage({ source: 'tpn-kbtt-ext', id: msg.id, ok: true }, '*');
+          return;
+        }
+
+        if (msg.type === 'OH_PING') {
+          window.postMessage(
+            {
+              source: 'tpn-kbtt-ext',
+              id: msg.id,
+              ok: true,
+              loggedIn: true,
+            },
+            '*',
+          );
+          return;
+        }
+
+        if (msg.type === 'OH_FETCH') {
+          window.postMessage(
+            {
+              source: 'tpn-kbtt-ext',
+              id: msg.id,
+              ok: true,
+              bookings: [],
+            },
+            '*',
+          );
           return;
         }
 

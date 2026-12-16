@@ -37,6 +37,12 @@ import {
   IsoDate,
   LoginRequest,
   MoveRoomRequest,
+  OneHotelSyncBatchRequest,
+  OneHotelSyncBatchResponse,
+  OneHotelSyncFinishRequest,
+  OneHotelSyncRun,
+  OneHotelSyncRunStartRequest,
+  OneHotelSyncStatus,
   PaymentTransfer,
   PaymentVoucher,
   PaymentVoucherSearchQuery,
@@ -1026,6 +1032,57 @@ export const portalSyncApi = {
       method: 'GET',
       responseSchema: PortalDeclarationPage,
       signal,
+    });
+  },
+};
+
+export type OneHotelSyncRunStartInput = z.input<typeof OneHotelSyncRunStartRequest>;
+export type OneHotelSyncBatchInput = z.input<typeof OneHotelSyncBatchRequest>;
+export type OneHotelSyncFinishInput = z.input<typeof OneHotelSyncFinishRequest>;
+
+export const oneHotelSyncApi = {
+  getStatus(signal?: AbortSignal): Promise<OneHotelSyncStatus> {
+    return apiRequest('/onehotel-sync/status', {
+      method: 'GET',
+      responseSchema: OneHotelSyncStatus,
+      signal,
+    });
+  },
+
+  startRun(input: OneHotelSyncRunStartInput): Promise<OneHotelSyncRun> {
+    return apiRequest('/onehotel-sync/runs', {
+      method: 'POST',
+      body: input,
+      bodySchema: OneHotelSyncRunStartRequest,
+      responseSchema: OneHotelSyncRun,
+    });
+  },
+
+  submitBatch(
+    runId: string,
+    input: OneHotelSyncBatchInput,
+    signal?: AbortSignal,
+  ): Promise<OneHotelSyncBatchResponse> {
+    const validId = Uuid.parse(runId);
+    return apiRequest(`/onehotel-sync/runs/${validId}/batches`, {
+      method: 'POST',
+      body: input,
+      bodySchema: OneHotelSyncBatchRequest,
+      responseSchema: OneHotelSyncBatchResponse,
+      signal,
+    });
+  },
+
+  finishRun(
+    runId: string,
+    input: OneHotelSyncFinishInput,
+  ): Promise<OneHotelSyncRun> {
+    const validId = Uuid.parse(runId);
+    return apiRequest(`/onehotel-sync/runs/${validId}/finish`, {
+      method: 'POST',
+      body: input,
+      bodySchema: OneHotelSyncFinishRequest,
+      responseSchema: OneHotelSyncRun,
     });
   },
 };

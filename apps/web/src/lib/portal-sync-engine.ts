@@ -1,4 +1,12 @@
+import type { z } from 'zod';
 import {
+  type OneHotelSyncBatchRequest,
+  type OneHotelSyncBatchResponse,
+  type OneHotelSyncFinishRequest,
+  type OneHotelSyncRun,
+  type OneHotelSyncRunStartRequest,
+  type OneHotelSyncStatus,
+  OneHotelSkipReason,
   PortalForeignRow,
   PortalVnRow,
   type PortalKind,
@@ -11,16 +19,26 @@ import {
 } from '@tpn/contracts';
 import { todayHotelIso, toHotelDayjs } from '@tpn/ui';
 import { isApiClientError } from './api/client';
-import { portalSyncApi } from './api/endpoints';
+import { oneHotelSyncApi, portalSyncApi } from './api/endpoints';
 import { isKbttBridgeError, type KbttBridge } from './kbtt-bridge';
 
 export const PORTAL_SYNC_FETCH_PAGE_SIZE = 500;
 export const PORTAL_SYNC_MAX_BATCH_SIZE = 1000;
+export const ONEHOTEL_SYNC_MAX_BATCH_SIZE = 200;
 export const PORTAL_SYNC_LOCK_KEY = 'tpn_portal_sync_lock';
+export const ONEHOTEL_SKIP_REASONS_STORAGE_KEY = 'tpn_oh_last_run_skip_reasons';
 export const PORTAL_SYNC_CHANNEL_NAME = 'tpn-portal-sync';
 export const PORTAL_SYNC_LOCK_TTL_MS = 90_000;
 export const PORTAL_SYNC_LOCK_HEARTBEAT_MS = 15_000;
 const STALE_RUNNING_CUTOFF_MS = 30 * 60_000;
+
+export type OneHotelSkipReasonType = z.infer<typeof OneHotelSkipReason>;
+export type OneHotelSkipReasonCounts = Partial<Record<OneHotelSkipReasonType, number>>;
+
+export interface OneHotelSkipReasonsSummary {
+  runId: string;
+  counts: OneHotelSkipReasonCounts;
+}
 
 export interface MonthRange {
   month: string; // YYYY-MM
@@ -29,7 +47,15 @@ export interface MonthRange {
 }
 
 export interface PortalSyncProgress {
-  phase: 'PING' | 'HISTORY' | 'CURRENT' | 'FINISHING';
+  phase:
+    | 'PING'
+    | 'HISTORY'
+    | 'CURRENT'
+    | 'FINISHING'
+    | 'OH_STATUS'
+    | 'OH_FETCH'
+    | 'OH_BATCH'
+    | 'OH_FINISHING';
   kind: PortalKind | null;
   month: string | null;
   page: number;
@@ -39,6 +65,11 @@ export interface PortalSyncProgress {
   staysCreated: number;
   skipped: number;
   percent: number;
+  dateFrom?: string | null;
+  dateTo?: string | null;
+  batch?: number;
+  totalBatches?: number;
+  cancelled?: number;
 }
 
 export interface PortalSyncErrorInfo {
@@ -72,6 +103,43 @@ export type PortalSyncOutcome =
       extensionVersion?: string | null;
     };
 
+export interface OneHotelSyncRunSummary {
+  received: number;
+  created: number;
+  updated: number;
+  cancelled: number;
+  skipped: number;
+}
+
+export type OneHotelSyncOutcome =
+  | {
+      outcome: 'SUCCESS';
+      run: OneHotelSyncRun;
+      stats: OneHotelSyncRunSummary;
+      skipReasons: OneHotelSkipReasonCounts;
+    }
+  | {
+      outcome: 'NOT_LOGGED_IN' | 'FAILED' | 'CANCELLED';
+      errorCode: string;
+      message: string;
+    };
+
+export type DataSyncOutcome =
+  | {
+      outcome: 'NO_EXTENSION' | 'LOCKED';
+    }
+  | {
+      outcome: 'CANCELLED';
+      kbtt: PortalSyncOutcome | null;
+      oneHotel: OneHotelSyncOutcome | null;
+    }
+  | {
+      outcome: 'COMPLETED';
+      extensionVersion?: string | null;
+      kbtt: PortalSyncOutcome;
+      oneHotel: OneHotelSyncOutcome;
+    };
+
 export interface PortalSyncApiClient {
   getStatus(signal?: AbortSignal): Promise<PortalSyncStatus>;
   startRun(input: PortalSyncRunStartRequest): Promise<PortalSyncRun>;
@@ -81,6 +149,17 @@ export interface PortalSyncApiClient {
     signal?: AbortSignal,
   ): Promise<PortalSyncBatchResponse>;
   finishRun(runId: string, input: PortalSyncFinishRequest): Promise<PortalSyncRun>;
+}
+
+export interface OneHotelSyncApiClient {
+  getStatus(signal?: AbortSignal): Promise<OneHotelSyncStatus>;
+  startRun(input: OneHotelSyncRunStartRequest): Promise<OneHotelSyncRun>;
+  submitBatch(
+    runId: string,
+    input: OneHotelSyncBatchRequest,
+    signal?: AbortSignal,
+  ): Promise<OneHotelSyncBatchResponse>;
+  finishRun(runId: string, input: OneHotelSyncFinishRequest): Promise<OneHotelSyncRun>;
 }
 
 export interface PortalSyncLockPayload {
@@ -107,6 +186,12 @@ export type PortalSyncBroadcastMessage =
       outcome: 'SUCCESS' | 'FAILED' | 'NOT_LOGGED_IN' | 'CANCELLED';
       errorCode?: string;
       message?: string;
+      kbttOutcome?: 'SUCCESS' | 'FAILED' | 'NOT_LOGGED_IN' | 'CANCELLED';
+      kbttErrorCode?: string;
+      kbttMessage?: string;
+      ohOutcome?: 'SUCCESS' | 'FAILED' | 'NOT_LOGGED_IN' | 'CANCELLED';
+      ohErrorCode?: string;
+      ohMessage?: string;
     };
 
 export interface BroadcastChannelLike {
@@ -306,7 +391,104 @@ export function sanitizePortalRow(
   return kind === 'VN' ? PortalVnRow.parse(cleaned) : PortalForeignRow.parse(cleaned);
 }
 
-export function isAutoSyncDue(status: PortalSyncStatus, nowMs = Date.now()): boolean {
+export function addYearsIso(isoDate: string, years: number): string {
+  const parsed = toHotelDayjs(isoDate);
+  if (!parsed) return isoDate;
+  return parsed.add(years, 'year').format('YYYY-MM-DD');
+}
+
+let inMemoryLastOhSkipReasons: OneHotelSkipReasonsSummary | null = null;
+
+function sanitizeSkipReasonsSummary(raw: unknown): OneHotelSkipReasonsSummary | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  if (typeof record.runId !== 'string' || !record.runId) return null;
+  if (!record.counts || typeof record.counts !== 'object' || Array.isArray(record.counts)) {
+    return null;
+  }
+  const counts: OneHotelSkipReasonCounts = {};
+  for (const [k, v] of Object.entries(record.counts as Record<string, unknown>)) {
+    const parsedKey = OneHotelSkipReason.safeParse(k);
+    if (parsedKey.success && typeof v === 'number' && Number.isInteger(v) && v > 0) {
+      counts[parsedKey.data] = v;
+    }
+  }
+  return { runId: record.runId, counts };
+}
+
+export function saveLastOneHotelSkipReasons(
+  summary: OneHotelSkipReasonsSummary,
+  storage?: StorageLike | null,
+): void {
+  const clean = sanitizeSkipReasonsSummary(summary);
+  if (!clean) return;
+  inMemoryLastOhSkipReasons = clean;
+  const targetStorage =
+    storage !== undefined
+      ? storage
+      : typeof window !== 'undefined'
+        ? (() => {
+            try {
+              return window.localStorage;
+            } catch {
+              return null;
+            }
+          })()
+        : null;
+  if (!targetStorage) return;
+  try {
+    targetStorage.setItem(ONEHOTEL_SKIP_REASONS_STORAGE_KEY, JSON.stringify(clean));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+export function loadLastOneHotelSkipReasons(
+  storage?: StorageLike | null,
+): OneHotelSkipReasonsSummary | null {
+  const targetStorage =
+    storage !== undefined
+      ? storage
+      : typeof window !== 'undefined'
+        ? (() => {
+            try {
+              return window.localStorage;
+            } catch {
+              return null;
+            }
+          })()
+        : null;
+  if (targetStorage) {
+    try {
+      const raw = targetStorage.getItem(ONEHOTEL_SKIP_REASONS_STORAGE_KEY);
+      if (raw) {
+        const parsed = sanitizeSkipReasonsSummary(JSON.parse(raw));
+        if (parsed) {
+          inMemoryLastOhSkipReasons = parsed;
+          return parsed;
+        }
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+  }
+  return inMemoryLastOhSkipReasons;
+}
+
+export function resetOneHotelSkipReasonsForTests(): void {
+  inMemoryLastOhSkipReasons = null;
+}
+
+export interface AutoSyncStatusLike {
+  lastRun: {
+    status: 'RUNNING' | 'SUCCESS' | 'FAILED';
+    startedAt: string;
+    finishedAt: string | null;
+  } | null;
+  intervalMinutes: number;
+}
+
+export function isAutoSyncDue(status: AutoSyncStatusLike, nowMs = Date.now()): boolean {
   const intervalMs = Math.max(1, status.intervalMinutes) * 60_000;
   const lastRun = status.lastRun;
   if (!lastRun) {
@@ -329,8 +511,22 @@ export function isAutoSyncDue(status: PortalSyncStatus, nowMs = Date.now()): boo
   return nowMs - refMs > intervalMs;
 }
 
+export function isCombinedAutoSyncDue(
+  kbttStatus: AutoSyncStatusLike | null | undefined,
+  ohStatus?: AutoSyncStatusLike | null,
+  nowMs = Date.now(),
+): boolean {
+  if (kbttStatus && isAutoSyncDue(kbttStatus, nowMs)) {
+    return true;
+  }
+  if (ohStatus && isAutoSyncDue(ohStatus, nowMs)) {
+    return true;
+  }
+  return false;
+}
+
 export function computeNextAutoSyncAt(
-  status: PortalSyncStatus | null | undefined,
+  status: AutoSyncStatusLike | null | undefined,
   nowMs = Date.now(),
 ): string | null {
   if (!status) return null;
@@ -346,6 +542,19 @@ export function computeNextAutoSyncAt(
   }
   const nextMs = Math.max(nowMs, refMs + intervalMs);
   return new Date(nextMs).toISOString();
+}
+
+export function computeCombinedNextAutoSyncAt(
+  kbttStatus: AutoSyncStatusLike | null | undefined,
+  ohStatus?: AutoSyncStatusLike | null,
+  nowMs = Date.now(),
+): string | null {
+  const nextKbtt = computeNextAutoSyncAt(kbttStatus, nowMs);
+  const nextOh = computeNextAutoSyncAt(ohStatus, nowMs);
+  if (nextKbtt && nextOh) {
+    return Date.parse(nextKbtt) <= Date.parse(nextOh) ? nextKbtt : nextOh;
+  }
+  return nextKbtt ?? nextOh;
 }
 
 function extractSyncErrorDetails(err: unknown): { code: string; message: string } {
@@ -384,28 +593,28 @@ export interface ExecutePortalSyncOptions {
   onProgress?: (progress: PortalSyncProgress) => void;
 }
 
-export async function executePortalSync(
-  options: ExecutePortalSyncOptions,
-): Promise<PortalSyncOutcome> {
-  const {
-    trigger,
-    bridge,
-    api = portalSyncApi,
-    signal,
-    todayIso = todayHotelIso(),
-    skipPingCheck = false,
-    pageSize = PORTAL_SYNC_FETCH_PAGE_SIZE,
-    maxBatchSize = PORTAL_SYNC_MAX_BATCH_SIZE,
-    lock = createBrowserPortalSyncLock(),
-    ownerId = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    onProgress,
-  } = options;
+export interface ExecuteDataSyncOptions extends ExecutePortalSyncOptions {
+  oneHotelApi?: OneHotelSyncApiClient;
+  oneHotelMaxBatchSize?: number;
+  storage?: StorageLike | null;
+}
 
+async function withSyncLock<T>(
+  config: {
+    trigger: 'AUTO' | 'MANUAL';
+    lock: PortalSyncLockAdapter;
+    ownerId: string;
+    onProgress?: (progress: PortalSyncProgress) => void;
+  },
+  onLocked: () => T,
+  task: (emitProgress: (progress: PortalSyncProgress) => void) => Promise<T>,
+): Promise<T> {
+  const { trigger, lock, ownerId, onProgress } = config;
   if (inMemoryActiveOwner !== null) {
-    return { outcome: 'LOCKED' };
+    return onLocked();
   }
   if (!lock.acquire(ownerId, trigger)) {
-    return { outcome: 'LOCKED' };
+    return onLocked();
   }
   inMemoryActiveOwner = ownerId;
 
@@ -431,52 +640,52 @@ export async function executePortalSync(
     window.addEventListener('beforeunload', handlePageUnload);
   }
 
-  let runId: string | null = null;
-  let probedExtensionVersion: string | null = null;
+  try {
+    return await task(emitProgress);
+  } finally {
+    clearInterval(heartbeat);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', handlePageUnload);
+      window.removeEventListener('beforeunload', handlePageUnload);
+    }
+    if (inMemoryActiveOwner === ownerId) {
+      inMemoryActiveOwner = null;
+    }
+    lock.release(ownerId);
+  }
+}
 
+async function runKbttPhase(params: {
+  trigger: 'AUTO' | 'MANUAL';
+  bridge: KbttBridge;
+  api: PortalSyncApiClient;
+  signal?: AbortSignal;
+  todayIso: string;
+  pageSize: number;
+  maxBatchSize: number;
+  extensionVersion: string | null;
+  percentOffset: number;
+  percentSpan: number;
+  emitProgress: (progress: PortalSyncProgress) => void;
+}): Promise<PortalSyncOutcome> {
+  const {
+    trigger,
+    bridge,
+    api,
+    signal,
+    todayIso,
+    pageSize,
+    maxBatchSize,
+    extensionVersion,
+    percentOffset,
+    percentSpan,
+    emitProgress,
+  } = params;
+
+  let runId: string | null = null;
   try {
     if (signal?.aborted) {
       return { outcome: 'CANCELLED', errorCode: 'ABORTED', message: 'Sync cancelled.' };
-    }
-
-    const initialProgress: PortalSyncProgress = {
-      phase: 'PING',
-      kind: null,
-      month: null,
-      page: 0,
-      rowsDone: 0,
-      created: 0,
-      updated: 0,
-      staysCreated: 0,
-      skipped: 0,
-      percent: 0,
-    };
-    onProgress?.(initialProgress);
-    lock.broadcast({ type: 'SYNC_STARTED', ownerId, trigger, progress: initialProgress });
-
-    if (!skipPingCheck) {
-      const probe = await bridge.probe(signal);
-      probedExtensionVersion = probe.version;
-      if (!probe.installed) {
-        return { outcome: 'NO_EXTENSION' };
-      }
-      if (!probe.loggedIn) {
-        const message = probe.errorMessage ?? 'Chưa đăng nhập cổng khai báo lưu trú.';
-        const code = probe.errorCode ?? 'NOT_LOGGED_IN';
-        lock.broadcast({
-          type: 'SYNC_FINISHED',
-          ownerId,
-          outcome: 'NOT_LOGGED_IN',
-          errorCode: code,
-          message,
-        });
-        return {
-          outcome: 'NOT_LOGGED_IN',
-          errorCode: code,
-          message,
-          extensionVersion: probe.version,
-        };
-      }
     }
 
     const status = await api.getStatus(signal);
@@ -506,7 +715,10 @@ export async function executePortalSync(
       month: string | null,
       page: number,
     ) => {
-      const percent = Math.min(99, Math.round((completedSteps / totalSteps) * 100));
+      const percent = Math.min(
+        percentOffset + percentSpan,
+        percentOffset + Math.round((completedSteps / totalSteps) * percentSpan),
+      );
       emitProgress({
         phase,
         kind,
@@ -606,22 +818,23 @@ export async function executePortalSync(
       updated: stats.updated,
       staysCreated: stats.staysCreated,
       skipped: stats.skipped,
-      percent: 100,
+      percent: percentOffset + percentSpan,
     });
 
     const finishedRun = await api.finishRun(run.id, { status: 'SUCCESS' });
-    lock.broadcast({ type: 'SYNC_FINISHED', ownerId, outcome: 'SUCCESS' });
     return {
       outcome: 'SUCCESS',
       run: finishedRun,
       stats,
-      extensionVersion: probedExtensionVersion,
+      extensionVersion,
     };
   } catch (err) {
     const { code, message } = extractSyncErrorDetails(err);
     const isAborted = Boolean(signal?.aborted) || code === 'ABORTED';
     const isNotLoggedIn = code === 'NOT_LOGGED_IN';
-    const failureText = (isAborted ? 'Cancelled by user' : message).slice(0, 500);
+    const failureText = (
+      isAborted ? 'Cancelled by user' : isNotLoggedIn ? 'NOT_LOGGED_IN' : message
+    ).slice(0, 500);
 
     if (runId) {
       try {
@@ -634,37 +847,496 @@ export async function executePortalSync(
       }
     }
 
-    const broadcastOutcome = isAborted
-      ? 'CANCELLED'
-      : isNotLoggedIn
-        ? 'NOT_LOGGED_IN'
-        : 'FAILED';
-    lock.broadcast({
-      type: 'SYNC_FINISHED',
-      ownerId,
-      outcome: broadcastOutcome,
-      errorCode: code,
-      message,
+    if (isAborted) {
+      return { outcome: 'CANCELLED', errorCode: 'ABORTED', message: failureText };
+    }
+    if (isNotLoggedIn) {
+      return { outcome: 'NOT_LOGGED_IN', errorCode: code, message, extensionVersion };
+    }
+    return { outcome: 'FAILED', errorCode: code, message };
+  }
+}
+
+export async function runOneHotelPhase(params: {
+  trigger: 'AUTO' | 'MANUAL';
+  bridge: KbttBridge;
+  oneHotelApi: OneHotelSyncApiClient;
+  signal?: AbortSignal;
+  maxBatchSize?: number;
+  storage?: StorageLike | null;
+  percentOffset?: number;
+  percentSpan?: number;
+  emitProgress?: (progress: PortalSyncProgress) => void;
+}): Promise<OneHotelSyncOutcome> {
+  const {
+    trigger,
+    bridge,
+    oneHotelApi,
+    signal,
+    maxBatchSize = ONEHOTEL_SYNC_MAX_BATCH_SIZE,
+    storage,
+    percentOffset = 62,
+    percentSpan = 38,
+    emitProgress,
+  } = params;
+
+  let runId: string | null = null;
+  const skipReasons: OneHotelSkipReasonCounts = {};
+
+  try {
+    if (signal?.aborted) {
+      return { outcome: 'CANCELLED', errorCode: 'ABORTED', message: 'Sync cancelled.' };
+    }
+
+    emitProgress?.({
+      phase: 'OH_STATUS',
+      kind: null,
+      month: null,
+      page: 0,
+      rowsDone: 0,
+      created: 0,
+      updated: 0,
+      staysCreated: 0,
+      skipped: 0,
+      percent: percentOffset,
     });
+
+    const ohStatus = await oneHotelApi.getStatus(signal);
+    if (signal?.aborted) {
+      return { outcome: 'CANCELLED', errorCode: 'ABORTED', message: 'Sync cancelled.' };
+    }
+
+    const syncFrom = ohStatus.syncFrom;
+    const dateTo = addYearsIso(syncFrom, 2);
+    const run = await oneHotelApi.startRun({ trigger, syncFrom });
+    runId = run.id;
+
+    emitProgress?.({
+      phase: 'OH_FETCH',
+      kind: null,
+      month: null,
+      page: 0,
+      rowsDone: 0,
+      created: 0,
+      updated: 0,
+      staysCreated: 0,
+      skipped: 0,
+      percent: percentOffset + Math.round(percentSpan * 0.2),
+      dateFrom: syncFrom,
+      dateTo,
+    });
+
+    const fetchRes = await bridge.ohFetch({ dateFrom: syncFrom, dateTo }, signal);
+    if (signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
+    const stats: OneHotelSyncRunSummary = {
+      received: 0,
+      created: 0,
+      updated: 0,
+      cancelled: 0,
+      skipped: 0,
+    };
+
+    const chunks = chunkArray(fetchRes.bookings, maxBatchSize);
+    for (let idx = 0; idx < chunks.length; idx += 1) {
+      if (signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      const chunk = chunks[idx]!;
+      const batchPercent =
+        percentOffset +
+        Math.round(percentSpan * (0.3 + (0.6 * idx) / Math.max(1, chunks.length)));
+
+      emitProgress?.({
+        phase: 'OH_BATCH',
+        kind: null,
+        month: null,
+        page: idx,
+        rowsDone: stats.received,
+        created: stats.created,
+        updated: stats.updated,
+        staysCreated: 0,
+        skipped: stats.skipped,
+        percent: batchPercent,
+        dateFrom: syncFrom,
+        dateTo,
+        batch: idx + 1,
+        totalBatches: chunks.length,
+      });
+
+      const batchRes = await oneHotelApi.submitBatch(run.id, { bookings: chunk }, signal);
+      stats.received += batchRes.received;
+      stats.created += batchRes.created;
+      stats.updated += batchRes.updated;
+      stats.skipped += batchRes.skipped.length;
+      for (const item of batchRes.skipped) {
+        const parsedReason = OneHotelSkipReason.safeParse(item.reason);
+        if (parsedReason.success) {
+          skipReasons[parsedReason.data] = (skipReasons[parsedReason.data] ?? 0) + 1;
+        }
+      }
+    }
+
+    emitProgress?.({
+      phase: 'OH_FINISHING',
+      kind: null,
+      month: null,
+      page: 0,
+      rowsDone: stats.received,
+      created: stats.created,
+      updated: stats.updated,
+      staysCreated: 0,
+      skipped: stats.skipped,
+      percent: 100,
+      dateFrom: syncFrom,
+      dateTo,
+    });
+
+    const finishedRun = await oneHotelApi.finishRun(run.id, {
+      status: 'SUCCESS',
+      complete: true,
+    });
+    stats.cancelled = finishedRun.cancelled;
+    saveLastOneHotelSkipReasons({ runId: finishedRun.id, counts: skipReasons }, storage);
+
+    return {
+      outcome: 'SUCCESS',
+      run: finishedRun,
+      stats,
+      skipReasons,
+    };
+  } catch (err) {
+    const { code, message } = extractSyncErrorDetails(err);
+    const isAborted = Boolean(signal?.aborted) || code === 'ABORTED';
+    const isNotLoggedIn = code === 'NOT_LOGGED_IN';
+    const failureText = (
+      isAborted ? 'Cancelled by user' : isNotLoggedIn ? 'NOT_LOGGED_IN' : message
+    ).slice(0, 500);
+
+    if (runId) {
+      if (Object.keys(skipReasons).length > 0) {
+        saveLastOneHotelSkipReasons({ runId, counts: skipReasons }, storage);
+      }
+      try {
+        await oneHotelApi.finishRun(runId, {
+          status: 'FAILED',
+          complete: false,
+          error: failureText,
+        });
+      } catch {
+        // Preserve original failure
+      }
+    }
 
     if (isAborted) {
       return { outcome: 'CANCELLED', errorCode: 'ABORTED', message: failureText };
     }
     if (isNotLoggedIn) {
-      return { outcome: 'NOT_LOGGED_IN', errorCode: code, message };
+      return { outcome: 'NOT_LOGGED_IN', errorCode: 'NOT_LOGGED_IN', message };
     }
     return { outcome: 'FAILED', errorCode: code, message };
-  } finally {
-    clearInterval(heartbeat);
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('pagehide', handlePageUnload);
-      window.removeEventListener('beforeunload', handlePageUnload);
-    }
-    if (inMemoryActiveOwner === ownerId) {
-      inMemoryActiveOwner = null;
-    }
-    lock.release(ownerId);
   }
+}
+
+export async function executePortalSync(
+  options: ExecutePortalSyncOptions,
+): Promise<PortalSyncOutcome> {
+  const {
+    trigger,
+    bridge,
+    api = portalSyncApi,
+    signal,
+    todayIso = todayHotelIso(),
+    skipPingCheck = false,
+    pageSize = PORTAL_SYNC_FETCH_PAGE_SIZE,
+    maxBatchSize = PORTAL_SYNC_MAX_BATCH_SIZE,
+    lock = createBrowserPortalSyncLock(),
+    ownerId = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    onProgress,
+  } = options;
+
+  return withSyncLock<PortalSyncOutcome>(
+    { trigger, lock, ownerId, onProgress },
+    () => ({ outcome: 'LOCKED' }),
+    async (emitProgress) => {
+      if (signal?.aborted) {
+        return { outcome: 'CANCELLED', errorCode: 'ABORTED', message: 'Sync cancelled.' };
+      }
+
+      const initialProgress: PortalSyncProgress = {
+        phase: 'PING',
+        kind: null,
+        month: null,
+        page: 0,
+        rowsDone: 0,
+        created: 0,
+        updated: 0,
+        staysCreated: 0,
+        skipped: 0,
+        percent: 0,
+      };
+      onProgress?.(initialProgress);
+      lock.broadcast({ type: 'SYNC_STARTED', ownerId, trigger, progress: initialProgress });
+
+      let probedExtensionVersion: string | null = null;
+      if (!skipPingCheck) {
+        try {
+          const probe = await bridge.probe(signal);
+          probedExtensionVersion = probe.version;
+          if (!probe.installed) {
+            return { outcome: 'NO_EXTENSION' };
+          }
+          if (!probe.loggedIn) {
+            const message = probe.errorMessage ?? 'Chưa đăng nhập cổng khai báo lưu trú.';
+            const code = probe.errorCode ?? 'NOT_LOGGED_IN';
+            lock.broadcast({
+              type: 'SYNC_FINISHED',
+              ownerId,
+              outcome: 'NOT_LOGGED_IN',
+              errorCode: code,
+              message,
+            });
+            return {
+              outcome: 'NOT_LOGGED_IN',
+              errorCode: code,
+              message,
+              extensionVersion: probe.version,
+            };
+          }
+        } catch (err) {
+          const { code, message } = extractSyncErrorDetails(err);
+          const isAborted = Boolean(signal?.aborted) || code === 'ABORTED';
+          lock.broadcast({
+            type: 'SYNC_FINISHED',
+            ownerId,
+            outcome: isAborted ? 'CANCELLED' : 'FAILED',
+            errorCode: code,
+            message,
+          });
+          return isAborted
+            ? { outcome: 'CANCELLED', errorCode: 'ABORTED', message: 'Cancelled by user' }
+            : { outcome: 'FAILED', errorCode: code, message };
+        }
+      }
+
+      const result = await runKbttPhase({
+        trigger,
+        bridge,
+        api,
+        signal,
+        todayIso,
+        pageSize,
+        maxBatchSize,
+        extensionVersion: probedExtensionVersion,
+        percentOffset: 0,
+        percentSpan: 100,
+        emitProgress,
+      });
+
+      const broadcastOutcome =
+        result.outcome === 'SUCCESS'
+          ? 'SUCCESS'
+          : result.outcome === 'CANCELLED'
+            ? 'CANCELLED'
+            : result.outcome === 'NOT_LOGGED_IN'
+              ? 'NOT_LOGGED_IN'
+              : 'FAILED';
+      lock.broadcast({
+        type: 'SYNC_FINISHED',
+        ownerId,
+        outcome: broadcastOutcome,
+        errorCode: 'errorCode' in result ? result.errorCode : undefined,
+        message: 'message' in result ? result.message : undefined,
+      });
+      return result;
+    },
+  );
+}
+
+export async function executeDataSync(
+  options: ExecuteDataSyncOptions,
+): Promise<DataSyncOutcome> {
+  const {
+    trigger,
+    bridge,
+    api = portalSyncApi,
+    oneHotelApi = oneHotelSyncApi,
+    signal,
+    todayIso = todayHotelIso(),
+    skipPingCheck = false,
+    pageSize = PORTAL_SYNC_FETCH_PAGE_SIZE,
+    maxBatchSize = PORTAL_SYNC_MAX_BATCH_SIZE,
+    oneHotelMaxBatchSize = ONEHOTEL_SYNC_MAX_BATCH_SIZE,
+    lock = createBrowserPortalSyncLock(),
+    ownerId = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    storage,
+    onProgress,
+  } = options;
+
+  return withSyncLock<DataSyncOutcome>(
+    { trigger, lock, ownerId, onProgress },
+    () => ({ outcome: 'LOCKED' }),
+    async (emitProgress) => {
+      if (signal?.aborted) {
+        return { outcome: 'CANCELLED', kbtt: null, oneHotel: null };
+      }
+
+      const initialProgress: PortalSyncProgress = {
+        phase: 'PING',
+        kind: null,
+        month: null,
+        page: 0,
+        rowsDone: 0,
+        created: 0,
+        updated: 0,
+        staysCreated: 0,
+        skipped: 0,
+        percent: 0,
+      };
+      onProgress?.(initialProgress);
+      lock.broadcast({ type: 'SYNC_STARTED', ownerId, trigger, progress: initialProgress });
+
+      let probedExtensionVersion: string | null = null;
+      let kbttOutcome: PortalSyncOutcome;
+
+      if (!skipPingCheck) {
+        try {
+          const probe = await bridge.probe(signal);
+          probedExtensionVersion = probe.version;
+          if (!probe.installed) {
+            return { outcome: 'NO_EXTENSION' };
+          }
+          if (!probe.loggedIn) {
+            kbttOutcome = {
+              outcome: 'NOT_LOGGED_IN',
+              errorCode: probe.errorCode ?? 'NOT_LOGGED_IN',
+              message: probe.errorMessage ?? 'Chưa đăng nhập cổng khai báo lưu trú.',
+              extensionVersion: probe.version,
+            };
+          } else {
+            kbttOutcome = await runKbttPhase({
+              trigger,
+              bridge,
+              api,
+              signal,
+              todayIso,
+              pageSize,
+              maxBatchSize,
+              extensionVersion: probedExtensionVersion,
+              percentOffset: 0,
+              percentSpan: 60,
+              emitProgress,
+            });
+          }
+        } catch (err) {
+          const { code, message } = extractSyncErrorDetails(err);
+          const isAborted = Boolean(signal?.aborted) || code === 'ABORTED';
+          if (isAborted) {
+            lock.broadcast({ type: 'SYNC_FINISHED', ownerId, outcome: 'CANCELLED' });
+            return {
+              outcome: 'CANCELLED',
+              kbtt: { outcome: 'CANCELLED', errorCode: 'ABORTED', message: 'Cancelled by user' },
+              oneHotel: null,
+            };
+          }
+          kbttOutcome = { outcome: 'FAILED', errorCode: code, message };
+        }
+      } else {
+        kbttOutcome = await runKbttPhase({
+          trigger,
+          bridge,
+          api,
+          signal,
+          todayIso,
+          pageSize,
+          maxBatchSize,
+          extensionVersion: probedExtensionVersion,
+          percentOffset: 0,
+          percentSpan: 60,
+          emitProgress,
+        });
+      }
+
+      if (kbttOutcome.outcome === 'CANCELLED' || signal?.aborted) {
+        lock.broadcast({ type: 'SYNC_FINISHED', ownerId, outcome: 'CANCELLED' });
+        return { outcome: 'CANCELLED', kbtt: kbttOutcome, oneHotel: null };
+      }
+
+      // Phase 2: One Hotel always runs after KBTT finishes (whether KBTT succeeded or failed)
+      const oneHotelOutcome = await runOneHotelPhase({
+        trigger,
+        bridge,
+        oneHotelApi,
+        signal,
+        maxBatchSize: oneHotelMaxBatchSize,
+        storage,
+        percentOffset: 62,
+        percentSpan: 38,
+        emitProgress,
+      });
+
+      if (oneHotelOutcome.outcome === 'CANCELLED') {
+        lock.broadcast({ type: 'SYNC_FINISHED', ownerId, outcome: 'CANCELLED' });
+        return { outcome: 'CANCELLED', kbtt: kbttOutcome, oneHotel: oneHotelOutcome };
+      }
+
+      const kbttTag =
+        kbttOutcome.outcome === 'SUCCESS'
+          ? 'SUCCESS'
+          : kbttOutcome.outcome === 'NOT_LOGGED_IN'
+            ? 'NOT_LOGGED_IN'
+            : 'FAILED';
+      const ohTag =
+        oneHotelOutcome.outcome === 'SUCCESS'
+          ? 'SUCCESS'
+          : oneHotelOutcome.outcome === 'NOT_LOGGED_IN'
+            ? 'NOT_LOGGED_IN'
+            : 'FAILED';
+
+      const aggregateOutcome =
+        kbttTag === 'SUCCESS' && ohTag === 'SUCCESS'
+          ? 'SUCCESS'
+          : kbttTag === 'FAILED' || ohTag === 'FAILED'
+            ? 'FAILED'
+            : 'NOT_LOGGED_IN';
+
+      const aggregateMessage =
+        kbttTag !== 'SUCCESS' && 'message' in kbttOutcome
+          ? kbttOutcome.message
+          : ohTag !== 'SUCCESS' && 'message' in oneHotelOutcome
+            ? oneHotelOutcome.message
+            : undefined;
+      const aggregateCode =
+        kbttTag !== 'SUCCESS' && 'errorCode' in kbttOutcome
+          ? kbttOutcome.errorCode
+          : ohTag !== 'SUCCESS' && 'errorCode' in oneHotelOutcome
+            ? oneHotelOutcome.errorCode
+            : undefined;
+
+      lock.broadcast({
+        type: 'SYNC_FINISHED',
+        ownerId,
+        outcome: aggregateOutcome,
+        errorCode: aggregateCode,
+        message: aggregateMessage,
+        kbttOutcome: kbttTag,
+        kbttErrorCode: 'errorCode' in kbttOutcome ? kbttOutcome.errorCode : undefined,
+        kbttMessage: 'message' in kbttOutcome ? kbttOutcome.message : undefined,
+        ohOutcome: ohTag,
+        ohErrorCode: 'errorCode' in oneHotelOutcome ? oneHotelOutcome.errorCode : undefined,
+        ohMessage: 'message' in oneHotelOutcome ? oneHotelOutcome.message : undefined,
+      });
+
+      return {
+        outcome: 'COMPLETED',
+        extensionVersion: probedExtensionVersion,
+        kbtt: kbttOutcome,
+        oneHotel: oneHotelOutcome,
+      };
+    },
+  );
 }
 
 export type ExtensionCheckStatus = 'checking' | 'installed' | 'not_installed';
@@ -673,27 +1345,38 @@ export interface PortalSyncControllerSnapshot {
   extensionStatus: ExtensionCheckStatus;
   extensionVersion: string | null;
   portalLoggedIn: boolean;
+  ohLoggedIn: boolean;
   isSyncing: boolean;
   syncingInOtherTab: boolean;
   progress: PortalSyncProgress | null;
   lastError: PortalSyncErrorInfo | null;
+  kbttError: PortalSyncErrorInfo | null;
+  ohError: PortalSyncErrorInfo | null;
   lastOutcome: PortalSyncOutcome | null;
+  lastOhOutcome: OneHotelSyncOutcome | null;
+  lastOhSkipReasons: OneHotelSkipReasonsSummary | null;
   nextAutoSyncAt: string | null;
+}
+
+export interface PortalSyncNotifyEvent {
+  trigger: 'AUTO' | 'MANUAL';
+  outcome: 'SUCCESS' | 'FAILED' | 'NOT_LOGGED_IN' | 'NO_EXTENSION' | 'LOCKED' | 'CANCELLED';
+  errorCode?: string;
+  message?: string;
+  stats?: PortalSyncRunSummary;
+  ohStats?: OneHotelSyncRunSummary;
+  kbttOutcome?: PortalSyncOutcome;
+  ohOutcome?: OneHotelSyncOutcome;
 }
 
 export interface PortalSyncControllerOptions {
   bridge: KbttBridge;
   api?: PortalSyncApiClient;
+  oneHotelApi?: OneHotelSyncApiClient;
   lock?: PortalSyncLockAdapter;
   createChannel?: () => BroadcastChannelLike | null;
   onSuccessInvalidate?: () => void;
-  onNotifyToast?: (event: {
-    trigger: 'AUTO' | 'MANUAL';
-    outcome: 'SUCCESS' | 'FAILED' | 'NOT_LOGGED_IN' | 'NO_EXTENSION' | 'LOCKED' | 'CANCELLED';
-    errorCode?: string;
-    message?: string;
-    stats?: PortalSyncRunSummary;
-  }) => void;
+  onNotifyToast?: (event: PortalSyncNotifyEvent) => void;
   now?: () => number;
   autoRunEnabled?: boolean;
 }
@@ -701,6 +1384,7 @@ export interface PortalSyncControllerOptions {
 export class PortalSyncController {
   private readonly bridge: KbttBridge;
   private readonly api: PortalSyncApiClient;
+  private readonly oneHotelApi: OneHotelSyncApiClient;
   private readonly lock: PortalSyncLockAdapter;
   private readonly createChannel?: () => BroadcastChannelLike | null;
   private readonly onSuccessInvalidate?: () => void;
@@ -722,17 +1406,23 @@ export class PortalSyncController {
     extensionStatus: 'checking',
     extensionVersion: null,
     portalLoggedIn: false,
+    ohLoggedIn: false,
     isSyncing: false,
     syncingInOtherTab: false,
     progress: null,
     lastError: null,
+    kbttError: null,
+    ohError: null,
     lastOutcome: null,
+    lastOhOutcome: null,
+    lastOhSkipReasons: loadLastOneHotelSkipReasons(),
     nextAutoSyncAt: null,
   };
 
   constructor(options: PortalSyncControllerOptions) {
     this.bridge = options.bridge;
     this.api = options.api ?? portalSyncApi;
+    this.oneHotelApi = options.oneHotelApi ?? oneHotelSyncApi;
     this.createChannel = options.createChannel;
     this.now = options.now ?? (() => Date.now());
     this.ownerId = `ctrl-${this.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -861,21 +1551,51 @@ export class PortalSyncController {
         progress: msg.progress,
       });
     } else if (msg.type === 'SYNC_FINISHED') {
+      const nowIso = new Date(this.now()).toISOString();
+      const nextKbttError =
+        msg.kbttOutcome === 'FAILED' || msg.kbttOutcome === 'NOT_LOGGED_IN'
+          ? {
+              code: msg.kbttErrorCode ?? msg.kbttOutcome,
+              message: msg.kbttMessage ?? msg.kbttOutcome,
+              at: nowIso,
+            }
+          : msg.kbttOutcome === 'SUCCESS'
+            ? null
+            : msg.outcome === 'FAILED' || msg.outcome === 'NOT_LOGGED_IN'
+              ? {
+                  code: msg.errorCode ?? msg.outcome,
+                  message: msg.message ?? msg.outcome,
+                  at: nowIso,
+                }
+              : msg.outcome === 'SUCCESS'
+                ? null
+                : this.snapshot.kbttError;
+
+      const nextOhError =
+        msg.ohOutcome === 'FAILED' || msg.ohOutcome === 'NOT_LOGGED_IN'
+          ? {
+              code: msg.ohErrorCode ?? msg.ohOutcome,
+              message: msg.ohMessage ?? msg.ohOutcome,
+              at: nowIso,
+            }
+          : msg.ohOutcome === 'SUCCESS'
+            ? null
+            : this.snapshot.ohError;
+
+      const nextLastError = nextKbttError ?? nextOhError;
       this.updateSnapshot({
         syncingInOtherTab: false,
         progress: null,
-        lastError:
-          msg.outcome === 'FAILED' || msg.outcome === 'NOT_LOGGED_IN'
-            ? {
-                code: msg.errorCode ?? msg.outcome,
-                message: msg.message ?? msg.outcome,
-                at: new Date(this.now()).toISOString(),
-              }
-            : msg.outcome === 'SUCCESS'
-              ? null
-              : this.snapshot.lastError,
+        kbttError: nextKbttError,
+        ohError: nextOhError,
+        lastError: nextLastError,
+        lastOhSkipReasons: loadLastOneHotelSkipReasons() ?? this.snapshot.lastOhSkipReasons,
       });
-      if (msg.outcome === 'SUCCESS') {
+      if (
+        msg.outcome === 'SUCCESS' ||
+        msg.kbttOutcome === 'SUCCESS' ||
+        msg.ohOutcome === 'SUCCESS'
+      ) {
         this.onSuccessInvalidate?.();
       }
     }
@@ -886,16 +1606,30 @@ export class PortalSyncController {
       extensionStatus:
         this.snapshot.extensionStatus === 'installed' ? 'installed' : 'checking',
     });
-    const probe = await this.bridge.probe();
-    const shouldClearNotLoggedIn =
-      probe.installed && probe.loggedIn && this.snapshot.lastError?.code === 'NOT_LOGGED_IN';
+    const [kbttProbe, ohProbe] = await Promise.all([
+      this.bridge.probe(),
+      this.bridge.ohProbe(),
+    ]);
+    const nextKbttError =
+      kbttProbe.installed && kbttProbe.loggedIn && this.snapshot.kbttError?.code === 'NOT_LOGGED_IN'
+        ? null
+        : this.snapshot.kbttError;
+    const nextOhError =
+      ohProbe.installed && ohProbe.loggedIn && this.snapshot.ohError?.code === 'NOT_LOGGED_IN'
+        ? null
+        : this.snapshot.ohError;
+    const installed = kbttProbe.installed || ohProbe.installed;
+
     this.updateSnapshot({
-      extensionStatus: probe.installed ? 'installed' : 'not_installed',
-      extensionVersion: probe.version,
-      portalLoggedIn: probe.loggedIn,
-      ...(shouldClearNotLoggedIn ? { lastError: null } : {}),
+      extensionStatus: installed ? 'installed' : 'not_installed',
+      extensionVersion: kbttProbe.version,
+      portalLoggedIn: kbttProbe.loggedIn,
+      ohLoggedIn: ohProbe.loggedIn,
+      kbttError: nextKbttError,
+      ohError: nextOhError,
+      lastError: nextKbttError ?? nextOhError,
     });
-    return probe.installed && probe.loggedIn;
+    return installed && kbttProbe.loggedIn && ohProbe.loggedIn;
   }
 
   async openPortalLogin(): Promise<boolean> {
@@ -904,12 +1638,10 @@ export class PortalSyncController {
       return true;
     } catch (err) {
       const { code, message } = extractSyncErrorDetails(err);
+      const nextErr = { code, message, at: new Date(this.now()).toISOString() };
       this.updateSnapshot({
-        lastError: {
-          code,
-          message,
-          at: new Date(this.now()).toISOString(),
-        },
+        kbttError: nextErr,
+        lastError: nextErr,
       });
       this.onNotifyToast?.({
         trigger: 'MANUAL',
@@ -921,7 +1653,28 @@ export class PortalSyncController {
     }
   }
 
-  async runSync(trigger: 'AUTO' | 'MANUAL'): Promise<PortalSyncOutcome> {
+  async openOneHotelLogin(): Promise<boolean> {
+    try {
+      await this.bridge.ohOpenLogin();
+      return true;
+    } catch (err) {
+      const { code, message } = extractSyncErrorDetails(err);
+      const nextErr = { code, message, at: new Date(this.now()).toISOString() };
+      this.updateSnapshot({
+        ohError: nextErr,
+        lastError: this.snapshot.kbttError ?? nextErr,
+      });
+      this.onNotifyToast?.({
+        trigger: 'MANUAL',
+        outcome: 'FAILED',
+        errorCode: code,
+        message,
+      });
+      return false;
+    }
+  }
+
+  async runSync(trigger: 'AUTO' | 'MANUAL'): Promise<DataSyncOutcome> {
     if (this.snapshot.isSyncing || this.lock.isLockedByOther(this.ownerId)) {
       if (trigger === 'MANUAL') {
         this.onNotifyToast?.({ trigger, outcome: 'LOCKED' });
@@ -945,14 +1698,15 @@ export class PortalSyncController {
         skipped: 0,
         percent: 0,
       },
-      ...(trigger === 'MANUAL' ? { lastError: null } : {}),
+      ...(trigger === 'MANUAL' ? { lastError: null, kbttError: null, ohError: null } : {}),
     });
 
     try {
-      const result = await executePortalSync({
+      const result = await executeDataSync({
         trigger,
         bridge: this.bridge,
         api: this.api,
+        oneHotelApi: this.oneHotelApi,
         signal: controller.signal,
         lock: this.lock,
         ownerId: this.ownerId,
@@ -962,78 +1716,124 @@ export class PortalSyncController {
       });
 
       const intervalMs = (this.activeIntervalMinutes ?? 60) * 60_000;
-      const nextAutoSyncAt =
-        result.outcome === 'SUCCESS' || result.outcome === 'FAILED' || result.outcome === 'NOT_LOGGED_IN'
-          ? new Date(this.now() + intervalMs).toISOString()
-          : this.snapshot.nextAutoSyncAt;
 
       if (result.outcome === 'NO_EXTENSION') {
         this.updateSnapshot({
           extensionStatus: 'not_installed',
           extensionVersion: null,
           portalLoggedIn: false,
-          lastOutcome: result,
+          ohLoggedIn: false,
+          lastOutcome: { outcome: 'NO_EXTENSION' },
         });
         if (trigger === 'MANUAL') {
           this.onNotifyToast?.({ trigger, outcome: 'NO_EXTENSION' });
         }
-      } else if (result.outcome === 'NOT_LOGGED_IN') {
+        return result;
+      }
+
+      if (result.outcome === 'CANCELLED') {
         this.updateSnapshot({
-          extensionStatus: 'installed',
-          extensionVersion: result.extensionVersion ?? this.snapshot.extensionVersion,
-          portalLoggedIn: false,
-          lastError: {
-            code: result.errorCode,
-            message: result.message,
-            at: new Date(this.now()).toISOString(),
-          },
-          lastOutcome: result,
-          nextAutoSyncAt,
-        });
-        this.onNotifyToast?.({
-          trigger,
-          outcome: 'NOT_LOGGED_IN',
-          errorCode: result.errorCode,
-          message: result.message,
-        });
-      } else if (result.outcome === 'FAILED') {
-        this.updateSnapshot({
-          lastError: {
-            code: result.errorCode,
-            message: result.message,
-            at: new Date(this.now()).toISOString(),
-          },
-          lastOutcome: result,
-          nextAutoSyncAt,
-        });
-        this.onNotifyToast?.({
-          trigger,
-          outcome: 'FAILED',
-          errorCode: result.errorCode,
-          message: result.message,
-        });
-      } else if (result.outcome === 'CANCELLED') {
-        this.updateSnapshot({
-          lastOutcome: result,
+          lastOutcome:
+            result.kbtt ?? { outcome: 'CANCELLED', errorCode: 'ABORTED', message: 'Cancelled' },
+          ...(result.oneHotel ? { lastOhOutcome: result.oneHotel } : {}),
         });
         if (trigger === 'MANUAL') {
           this.onNotifyToast?.({ trigger, outcome: 'CANCELLED' });
         }
-      } else if (result.outcome === 'SUCCESS') {
+        return result;
+      }
+
+      if (result.outcome === 'COMPLETED') {
+        const nextAutoSyncAt = new Date(this.now() + intervalMs).toISOString();
+        const nowIso = new Date(this.now()).toISOString();
+        const { kbtt, oneHotel } = result;
+
+        const nextKbttError: PortalSyncErrorInfo | null =
+          kbtt.outcome === 'NOT_LOGGED_IN' || kbtt.outcome === 'FAILED'
+            ? { code: kbtt.errorCode, message: kbtt.message, at: nowIso }
+            : null;
+        const nextOhError: PortalSyncErrorInfo | null =
+          oneHotel.outcome === 'NOT_LOGGED_IN' || oneHotel.outcome === 'FAILED'
+            ? { code: oneHotel.errorCode, message: oneHotel.message, at: nowIso }
+            : null;
+        const nextLastError = nextKbttError ?? nextOhError;
+
+        const nextPortalLoggedIn =
+          kbtt.outcome === 'SUCCESS'
+            ? true
+            : kbtt.outcome === 'NOT_LOGGED_IN'
+              ? false
+              : this.snapshot.portalLoggedIn;
+        const nextOhLoggedIn =
+          oneHotel.outcome === 'SUCCESS'
+            ? true
+            : oneHotel.outcome === 'NOT_LOGGED_IN'
+              ? false
+              : this.snapshot.ohLoggedIn;
+
+        const nextSkipReasons =
+          oneHotel.outcome === 'SUCCESS'
+            ? { runId: oneHotel.run.id, counts: oneHotel.skipReasons }
+            : (loadLastOneHotelSkipReasons() ?? this.snapshot.lastOhSkipReasons);
+
         this.updateSnapshot({
           extensionStatus: 'installed',
           extensionVersion: result.extensionVersion ?? this.snapshot.extensionVersion,
-          portalLoggedIn: true,
-          lastError: null,
-          lastOutcome: result,
+          portalLoggedIn: nextPortalLoggedIn,
+          ohLoggedIn: nextOhLoggedIn,
+          kbttError: nextKbttError,
+          ohError: nextOhError,
+          lastError: nextLastError,
+          lastOutcome: kbtt,
+          lastOhOutcome: oneHotel,
+          lastOhSkipReasons: nextSkipReasons,
           nextAutoSyncAt,
         });
+
         this.onSuccessInvalidate?.();
-        if (trigger === 'MANUAL') {
+
+        if (kbtt.outcome === 'SUCCESS' && oneHotel.outcome === 'SUCCESS') {
+          if (trigger === 'MANUAL') {
+            this.onNotifyToast?.({
+              trigger,
+              outcome: 'SUCCESS',
+              stats: kbtt.stats,
+              ohStats: oneHotel.stats,
+              kbttOutcome: kbtt,
+              ohOutcome: oneHotel,
+            });
+          }
+        } else if (
+          kbtt.outcome === 'FAILED' ||
+          oneHotel.outcome === 'FAILED'
+        ) {
+          const primaryFail =
+            kbtt.outcome === 'FAILED' ? kbtt : (oneHotel as Extract<OneHotelSyncOutcome, { outcome: 'FAILED' }>);
           this.onNotifyToast?.({
             trigger,
-            outcome: 'SUCCESS',
-            stats: result.stats,
+            outcome: 'FAILED',
+            errorCode: primaryFail.errorCode,
+            message: primaryFail.message,
+            stats: kbtt.outcome === 'SUCCESS' ? kbtt.stats : undefined,
+            ohStats: oneHotel.outcome === 'SUCCESS' ? oneHotel.stats : undefined,
+            kbttOutcome: kbtt,
+            ohOutcome: oneHotel,
+          });
+        } else {
+          // At least one is NOT_LOGGED_IN (and none hard-failed)
+          const loginErr =
+            kbtt.outcome === 'NOT_LOGGED_IN'
+              ? kbtt
+              : (oneHotel as Extract<OneHotelSyncOutcome, { outcome: 'NOT_LOGGED_IN' }>);
+          this.onNotifyToast?.({
+            trigger,
+            outcome: 'NOT_LOGGED_IN',
+            errorCode: loginErr.errorCode,
+            message: loginErr.message,
+            stats: kbtt.outcome === 'SUCCESS' ? kbtt.stats : undefined,
+            ohStats: oneHotel.outcome === 'SUCCESS' ? oneHotel.stats : undefined,
+            kbttOutcome: kbtt,
+            ohOutcome: oneHotel,
           });
         }
       }
@@ -1054,10 +1854,16 @@ export class PortalSyncController {
     this.abortController?.abort();
   }
 
-  configureAutoSchedule(status: PortalSyncStatus): void {
+  configureAutoSchedule(
+    status: PortalSyncStatus,
+    ohStatus?: OneHotelSyncStatus | null,
+  ): void {
     if (this.disposed) return;
 
-    const intervalMinutes = Math.max(1, status.intervalMinutes);
+    const intervalMinutes = Math.max(
+      1,
+      status.intervalMinutes || ohStatus?.intervalMinutes || 60,
+    );
     if (this.activeIntervalMinutes !== intervalMinutes) {
       if (this.intervalTimer) {
         clearInterval(this.intervalTimer);
@@ -1074,16 +1880,16 @@ export class PortalSyncController {
       this.initialAutoChecked = true;
       const nowMs = this.now();
       this.updateSnapshot({
-        nextAutoSyncAt: computeNextAutoSyncAt(status, nowMs),
+        nextAutoSyncAt: computeCombinedNextAutoSyncAt(status, ohStatus, nowMs),
       });
-      if (isAutoSyncDue(status, nowMs)) {
+      if (isCombinedAutoSyncDue(status, ohStatus, nowMs)) {
         void this.runSync('AUTO');
       } else {
         void this.recheckConnection();
       }
     } else if (!this.snapshot.nextAutoSyncAt) {
       this.updateSnapshot({
-        nextAutoSyncAt: computeNextAutoSyncAt(status, this.now()),
+        nextAutoSyncAt: computeCombinedNextAutoSyncAt(status, ohStatus, this.now()),
       });
     }
   }

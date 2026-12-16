@@ -48,4 +48,5 @@ export const queryKeys = {
   portalSyncStatus: ['portal-sync', 'status'] as const,
   portalSyncDeclarations: (params: Record<string, unknown>) =>
     ['portal-sync', 'declarations', params] as const,
+  oneHotelSyncStatus: ['onehotel-sync', 'status'] as const,
 } as const;

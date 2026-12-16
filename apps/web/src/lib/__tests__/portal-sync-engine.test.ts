@@ -1,23 +1,41 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PortalSyncRun, PortalSyncStatus } from '@tpn/contracts';
-import type { KbttBridge, KbttFetchParams } from '@/lib/kbtt-bridge';
+import type {
+  OneHotelBooking,
+  OneHotelSyncRun,
+  OneHotelSyncStatus,
+  PortalSyncRun,
+  PortalSyncStatus,
+} from '@tpn/contracts';
+import type {
+  KbttBridge,
+  KbttFetchParams,
+  OneHotelFetchParams,
+} from '@/lib/kbtt-bridge';
 import { KbttBridgeError } from '@/lib/kbtt-bridge';
 import {
   type BroadcastChannelLike,
+  ONEHOTEL_SKIP_REASONS_STORAGE_KEY,
+  type OneHotelSyncApiClient,
   PORTAL_SYNC_LOCK_KEY,
   PortalSyncController,
   type PortalSyncProgress,
   type StorageLike,
+  addYearsIso,
   chunkArray,
   createBrowserPortalSyncLock,
+  executeDataSync,
   executePortalSync,
   isAutoSyncDue,
+  isCombinedAutoSyncDue,
+  loadLastOneHotelSkipReasons,
   resetInMemorySyncLockForTests,
+  resetOneHotelSkipReasonsForTests,
   sanitizePortalRow,
   splitDateRangeByMonth,
 } from '@/lib/portal-sync-engine';
 
 const RUN_UUID = '00000000-0901-4000-8000-000000000001';
+const OH_RUN_UUID = '00000000-0921-4000-8000-000000000001';
 
 function createMemoryStorage(): StorageLike {
   const store = new Map<string, string>();
@@ -61,10 +79,80 @@ function makeStatus(overrides: Partial<PortalSyncStatus> = {}): PortalSyncStatus
   };
 }
 
+function makeOhRun(overrides: Partial<OneHotelSyncRun> = {}): OneHotelSyncRun {
+  return {
+    id: OH_RUN_UUID,
+    trigger: 'MANUAL',
+    status: 'RUNNING',
+    syncFrom: '2026-12-17',
+    startedAt: '2026-12-17T08:02:00+07:00',
+    finishedAt: null,
+    startedByName: 'Minh',
+    received: 0,
+    created: 0,
+    updated: 0,
+    cancelled: 0,
+    skipped: 0,
+    error: null,
+    ...overrides,
+  };
+}
+
+function makeOhStatus(overrides: Partial<OneHotelSyncStatus> = {}): OneHotelSyncStatus {
+  return {
+    lastRun: null,
+    lastSuccessAt: null,
+    syncFrom: '2026-12-17',
+    intervalMinutes: 60,
+    activeImported: 0,
+    ...overrides,
+  };
+}
+
+function makeOhBooking(index: number, overrides: Partial<OneHotelBooking> = {}): OneHotelBooking {
+  return {
+    reservationId: `oh-${index}`,
+    code: `W09${String(index).padStart(4, '0')}`,
+    groupCode: null,
+    createdDate: '2026-12-17',
+    createdBy: 'Minh',
+    company: null,
+    guestName: `Khách OH ${index}`,
+    bookerName: null,
+    arrivalDate: '2026-12-20',
+    departureDate: '2026-12-22',
+    roomCount: 1,
+    nights: 2,
+    rate: 1_090_000,
+    amount: 2_180_000,
+    status: 'Đã xếp phòng',
+    hasDeposit: false,
+    currency: 'VND',
+    roomClassName: 'TWJUI',
+    note: null,
+    assignments: [
+      {
+        cellId: `cell-${index}`,
+        roomNumber: '201',
+        from: '2026-12-20',
+        nights: 2,
+        statusClass: 'bg-green',
+        resStatus: 'Đã xếp phòng',
+      },
+    ],
+    ...overrides,
+  };
+}
+
 function makeMockBridge(
   fetchImpl: (params: KbttFetchParams) => Promise<{ content: Array<Record<string, unknown>>; totalElements: number }>,
   probeResult = { installed: true, version: '1.0.0', loggedIn: true },
+  options?: {
+    ohLoggedIn?: boolean;
+    ohFetchImpl?: (params: OneHotelFetchParams) => Promise<{ bookings: OneHotelBooking[] }>;
+  },
 ): KbttBridge {
+  const ohLoggedIn = options?.ohLoggedIn ?? probeResult.loggedIn;
   return {
     ensureListening: vi.fn(),
     destroy: vi.fn(),
@@ -78,6 +166,15 @@ function makeMockBridge(
     fetch: vi.fn(fetchImpl),
     openLogin: vi.fn(async () => {}),
     probe: vi.fn(async () => probeResult),
+    ohPing: vi.fn(async () => ({ loggedIn: ohLoggedIn })),
+    ohFetch: vi.fn(
+      options?.ohFetchImpl ?? (async () => ({ bookings: [] })),
+    ),
+    ohOpenLogin: vi.fn(async () => {}),
+    ohProbe: vi.fn(async () => ({
+      installed: probeResult.installed,
+      loggedIn: probeResult.installed ? ohLoggedIn : false,
+    })),
   };
 }
 
@@ -364,6 +461,7 @@ describe('PortalSyncController auto-sync & interval', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     resetInMemorySyncLockForTests();
+    resetOneHotelSkipReasonsForTests();
   });
 
   afterEach(() => {
@@ -382,6 +480,12 @@ describe('PortalSyncController auto-sync & interval', () => {
         finishedAt: '2026-12-17T08:00:00+07:00',
       }),
     });
+    const ohStatus = makeOhStatus({
+      lastRun: makeOhRun({
+        status: 'SUCCESS',
+        finishedAt: '2026-12-17T08:05:00+07:00',
+      }),
+    });
 
     const bridge = makeMockBridge(async () => ({ content: [], totalElements: 0 }));
     const api = {
@@ -390,34 +494,43 @@ describe('PortalSyncController auto-sync & interval', () => {
       submitBatch: vi.fn(),
       finishRun: vi.fn(async () => makeRun({ trigger: 'AUTO', status: 'SUCCESS' })),
     };
+    const oneHotelApi: OneHotelSyncApiClient = {
+      getStatus: vi.fn(async () => ohStatus),
+      startRun: vi.fn(async () => makeOhRun({ trigger: 'AUTO' })),
+      submitBatch: vi.fn(),
+      finishRun: vi.fn(async () => makeOhRun({ trigger: 'AUTO', status: 'SUCCESS' })),
+    };
     const onSuccessInvalidate = vi.fn();
     const onNotifyToast = vi.fn();
 
     const ctrl = new PortalSyncController({
       bridge,
       api,
+      oneHotelApi,
       lock: createBrowserPortalSyncLock({ storage: createMemoryStorage() }),
       createChannel: () => null,
       onSuccessInvalidate,
       onNotifyToast,
     });
 
-    ctrl.configureAutoSchedule(status);
+    ctrl.configureAutoSchedule(status, ohStatus);
     await vi.advanceTimersByTimeAsync(10);
 
     expect(api.startRun).toHaveBeenCalledTimes(1);
+    expect(oneHotelApi.startRun).toHaveBeenCalledTimes(1);
     expect(onSuccessInvalidate).toHaveBeenCalledTimes(1);
     expect(onNotifyToast).not.toHaveBeenCalled();
 
     // Advance 60 minutes -> triggers second AUTO sync
     await vi.advanceTimersByTimeAsync(60 * 60_000);
     expect(api.startRun).toHaveBeenCalledTimes(2);
+    expect(oneHotelApi.startRun).toHaveBeenCalledTimes(2);
     expect(onNotifyToast).not.toHaveBeenCalled();
 
     ctrl.dispose();
   });
 
-  it('waits until intervalMinutes if lastRun < 60 min ago and toasts on NOT_LOGGED_IN', async () => {
+  it('waits until intervalMinutes if both runs < 60 min ago and toasts on NOT_LOGGED_IN', async () => {
     vi.setSystemTime(new Date('2026-12-17T10:00:00+07:00'));
 
     const status = makeStatus({
@@ -426,6 +539,12 @@ describe('PortalSyncController auto-sync & interval', () => {
       lastRun: makeRun({
         status: 'SUCCESS',
         finishedAt: '2026-12-17T09:30:00+07:00',
+      }),
+    });
+    const ohStatus = makeOhStatus({
+      lastRun: makeOhRun({
+        status: 'SUCCESS',
+        finishedAt: '2026-12-17T09:32:00+07:00',
       }),
     });
 
@@ -439,21 +558,29 @@ describe('PortalSyncController auto-sync & interval', () => {
       submitBatch: vi.fn(),
       finishRun: vi.fn(),
     };
+    const oneHotelApi: OneHotelSyncApiClient = {
+      getStatus: vi.fn(async () => ohStatus),
+      startRun: vi.fn(async () => makeOhRun({ trigger: 'AUTO' })),
+      submitBatch: vi.fn(),
+      finishRun: vi.fn(async () => makeOhRun({ trigger: 'AUTO', status: 'FAILED', error: 'NOT_LOGGED_IN' })),
+    };
     const onNotifyToast = vi.fn();
 
     const ctrl = new PortalSyncController({
       bridge,
       api,
+      oneHotelApi,
       lock: createBrowserPortalSyncLock({ storage: createMemoryStorage() }),
       createChannel: () => null,
       onNotifyToast,
     });
 
-    ctrl.configureAutoSchedule(status);
+    ctrl.configureAutoSchedule(status, ohStatus);
     await vi.advanceTimersByTimeAsync(10);
 
     // Recent run -> did NOT start auto sync yet, only probed connection
     expect(api.startRun).not.toHaveBeenCalled();
+    expect(oneHotelApi.startRun).not.toHaveBeenCalled();
     expect(onNotifyToast).not.toHaveBeenCalled();
 
     // Advance 60 minutes -> interval fires -> hits NOT_LOGGED_IN -> toasts and sets lastError
@@ -466,6 +593,50 @@ describe('PortalSyncController auto-sync & interval', () => {
     );
     expect(ctrl.getSnapshot().lastError?.code).toBe('NOT_LOGGED_IN');
 
+    ctrl.dispose();
+  });
+
+  it('triggers AUTO sync when KBTT is recent but One Hotel has never synced', async () => {
+    vi.setSystemTime(new Date('2026-12-17T10:00:00+07:00'));
+
+    const status = makeStatus({
+      fetchFrom: '2026-12-16',
+      intervalMinutes: 60,
+      lastRun: makeRun({
+        status: 'SUCCESS',
+        finishedAt: '2026-12-17T09:45:00+07:00',
+      }),
+    });
+    const ohStatus = makeOhStatus({ lastRun: null });
+    expect(isCombinedAutoSyncDue(status, ohStatus, Date.now())).toBe(true);
+
+    const bridge = makeMockBridge(async () => ({ content: [], totalElements: 0 }));
+    const api = {
+      getStatus: vi.fn(async () => status),
+      startRun: vi.fn(async () => makeRun({ trigger: 'AUTO' })),
+      submitBatch: vi.fn(),
+      finishRun: vi.fn(async () => makeRun({ trigger: 'AUTO', status: 'SUCCESS' })),
+    };
+    const oneHotelApi: OneHotelSyncApiClient = {
+      getStatus: vi.fn(async () => ohStatus),
+      startRun: vi.fn(async () => makeOhRun({ trigger: 'AUTO' })),
+      submitBatch: vi.fn(),
+      finishRun: vi.fn(async () => makeOhRun({ trigger: 'AUTO', status: 'SUCCESS' })),
+    };
+
+    const ctrl = new PortalSyncController({
+      bridge,
+      api,
+      oneHotelApi,
+      lock: createBrowserPortalSyncLock({ storage: createMemoryStorage() }),
+      createChannel: () => null,
+    });
+
+    ctrl.configureAutoSchedule(status, ohStatus);
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(api.startRun).toHaveBeenCalledTimes(1);
+    expect(oneHotelApi.startRun).toHaveBeenCalledTimes(1);
     ctrl.dispose();
   });
 
@@ -523,5 +694,312 @@ describe('PortalSyncController auto-sync & interval', () => {
     expect(onSuccessInvalidate).toHaveBeenCalledTimes(1);
 
     ctrl.dispose();
+  });
+});
+
+describe('executeDataSync (KBTT -> One Hotel)', () => {
+  beforeEach(() => {
+    resetInMemorySyncLockForTests();
+    resetOneHotelSkipReasonsForTests();
+  });
+
+  it('runs KBTT first then One Hotel (syncFrom + 2 years), batches <= 200, finishes complete:true, and stores PII-free skip reasons', async () => {
+    expect(addYearsIso('2026-12-17', 2)).toBe('2028-12-17');
+    expect(addYearsIso('2024-02-29', 2)).toBe('2026-02-28');
+
+    const callOrder: string[] = [];
+    const batchSizes: number[] = [];
+    const finishInputs: Array<{ status: string; complete?: boolean; error?: string }> = [];
+    const progressPhases: string[] = [];
+    const storage = createMemoryStorage();
+
+    const bookings = Array.from({ length: 450 }, (_, idx) => makeOhBooking(idx + 1));
+
+    const bridge = makeMockBridge(
+      async () => ({ content: [], totalElements: 0 }),
+      { installed: true, version: '1.1.0', loggedIn: true },
+      {
+        ohLoggedIn: true,
+        ohFetchImpl: async (params) => {
+          callOrder.push(`ohFetch:${params.dateFrom}->${params.dateTo}`);
+          return { bookings };
+        },
+      },
+    );
+
+    const api = {
+      getStatus: vi.fn(async () => {
+        callOrder.push('kbtt:status');
+        return makeStatus({ fetchFrom: '2026-12-17' });
+      }),
+      startRun: vi.fn(async () => {
+        callOrder.push('kbtt:start');
+        return makeRun();
+      }),
+      submitBatch: vi.fn(),
+      finishRun: vi.fn(async (_runId, input) => {
+        callOrder.push(`kbtt:finish:${input.status}`);
+        return makeRun({ status: input.status });
+      }),
+    };
+
+    const oneHotelApi: OneHotelSyncApiClient = {
+      getStatus: vi.fn(async () => {
+        callOrder.push('oh:status');
+        return makeOhStatus({ syncFrom: '2026-12-17' });
+      }),
+      startRun: vi.fn(async (input) => {
+        callOrder.push(`oh:start:${input.syncFrom}`);
+        return makeOhRun({ syncFrom: input.syncFrom });
+      }),
+      submitBatch: vi.fn<OneHotelSyncApiClient['submitBatch']>(async (_runId, input) => {
+        batchSizes.push(input.bookings.length);
+        callOrder.push(`oh:batch:${input.bookings.length}`);
+        if (batchSizes.length === 1) {
+          return {
+            received: input.bookings.length,
+            created: input.bookings.length - 2,
+            updated: 0,
+            skipped: [
+              { code: 'W090001', roomNumber: '201', reason: 'KBTT_CONFLICT' },
+              { code: 'W090002', roomNumber: null, reason: 'NO_ASSIGNMENT' },
+            ],
+          };
+        }
+        if (batchSizes.length === 2) {
+          return {
+            received: input.bookings.length,
+            created: input.bookings.length - 1,
+            updated: 0,
+            skipped: [{ code: 'W090201', roomNumber: '202', reason: 'KBTT_CONFLICT' }],
+          };
+        }
+        return {
+          received: input.bookings.length,
+          created: input.bookings.length,
+          updated: 0,
+          skipped: [],
+        };
+      }),
+      finishRun: vi.fn(async (_runId, input) => {
+        finishInputs.push(input);
+        callOrder.push(`oh:finish:${input.status}:${String(input.complete)}`);
+        return makeOhRun({
+          status: input.status,
+          received: 450,
+          created: 447,
+          updated: 0,
+          cancelled: 1,
+          skipped: 3,
+        });
+      }),
+    };
+
+    const result = await executeDataSync({
+      trigger: 'MANUAL',
+      bridge,
+      api,
+      oneHotelApi,
+      todayIso: '2026-12-17',
+      lock: createBrowserPortalSyncLock({ storage }),
+      storage,
+      onProgress: (p) => progressPhases.push(p.phase),
+    });
+
+    expect(result.outcome).toBe('COMPLETED');
+    if (result.outcome !== 'COMPLETED') throw new Error('Expected COMPLETED');
+    expect(result.kbtt.outcome).toBe('SUCCESS');
+    expect(result.oneHotel.outcome).toBe('SUCCESS');
+    if (result.oneHotel.outcome !== 'SUCCESS') throw new Error('Expected OH SUCCESS');
+
+    expect(batchSizes).toEqual([200, 200, 50]);
+    expect(finishInputs).toEqual([{ status: 'SUCCESS', complete: true }]);
+    expect(result.oneHotel.stats).toEqual({
+      received: 450,
+      created: 447,
+      updated: 0,
+      cancelled: 1,
+      skipped: 3,
+    });
+    expect(result.oneHotel.skipReasons).toEqual({
+      KBTT_CONFLICT: 2,
+      NO_ASSIGNMENT: 1,
+    });
+
+    // Verify KBTT completes before OH starts
+    const kbttFinishIdx = callOrder.indexOf('kbtt:finish:SUCCESS');
+    const ohStatusIdx = callOrder.indexOf('oh:status');
+    expect(kbttFinishIdx).toBeGreaterThan(-1);
+    expect(ohStatusIdx).toBeGreaterThan(kbttFinishIdx);
+    expect(callOrder).toContain('ohFetch:2026-12-17->2028-12-17');
+
+    // Progress includes both KBTT and One Hotel phases
+    expect(progressPhases).toContain('PING');
+    expect(progressPhases).toContain('FINISHING');
+    expect(progressPhases).toContain('OH_STATUS');
+    expect(progressPhases).toContain('OH_FETCH');
+    expect(progressPhases).toContain('OH_BATCH');
+    expect(progressPhases).toContain('OH_FINISHING');
+
+    // Persisted skip reasons contain NO PII (no booking codes or room numbers)
+    const rawSaved = storage.getItem(ONEHOTEL_SKIP_REASONS_STORAGE_KEY);
+    expect(rawSaved).toBeTruthy();
+    expect(rawSaved).not.toContain('W090001');
+    expect(rawSaved).not.toContain('201');
+    expect(loadLastOneHotelSkipReasons(storage)).toEqual({
+      runId: OH_RUN_UUID,
+      counts: { KBTT_CONFLICT: 2, NO_ASSIGNMENT: 1 },
+    });
+  });
+
+  it('isolates One Hotel NOT_LOGGED_IN failure without failing KBTT', async () => {
+    const kbttFinishCalls: Array<{ status: string }> = [];
+    const ohFinishCalls: Array<{ status: string; complete?: boolean; error?: string }> = [];
+    const storage = createMemoryStorage();
+
+    const bridge = makeMockBridge(
+      async () => ({ content: [], totalElements: 0 }),
+      { installed: true, version: '1.1.0', loggedIn: true },
+      {
+        ohLoggedIn: false,
+        ohFetchImpl: async () => {
+          throw new KbttBridgeError('NOT_LOGGED_IN', 'Chưa đăng nhập One Hotel');
+        },
+      },
+    );
+
+    const api = {
+      getStatus: vi.fn(async () => makeStatus({ fetchFrom: '2026-12-17' })),
+      startRun: vi.fn(async () => makeRun()),
+      submitBatch: vi.fn(),
+      finishRun: vi.fn(async (_id, input) => {
+        kbttFinishCalls.push(input);
+        return makeRun({ status: input.status });
+      }),
+    };
+
+    const oneHotelApi: OneHotelSyncApiClient = {
+      getStatus: vi.fn(async () => makeOhStatus({ syncFrom: '2026-12-17' })),
+      startRun: vi.fn(async () => makeOhRun()),
+      submitBatch: vi.fn(),
+      finishRun: vi.fn(async (_id, input) => {
+        ohFinishCalls.push(input);
+        return makeOhRun({ status: input.status, error: input.error ?? null });
+      }),
+    };
+
+    const result = await executeDataSync({
+      trigger: 'MANUAL',
+      bridge,
+      api,
+      oneHotelApi,
+      todayIso: '2026-12-17',
+      lock: createBrowserPortalSyncLock({ storage }),
+      storage,
+    });
+
+    expect(result.outcome).toBe('COMPLETED');
+    if (result.outcome !== 'COMPLETED') throw new Error('Expected COMPLETED');
+    expect(result.kbtt.outcome).toBe('SUCCESS');
+    expect(result.oneHotel).toEqual({
+      outcome: 'NOT_LOGGED_IN',
+      errorCode: 'NOT_LOGGED_IN',
+      message: 'Chưa đăng nhập One Hotel',
+    });
+    expect(kbttFinishCalls).toEqual([{ status: 'SUCCESS' }]);
+    expect(ohFinishCalls).toEqual([
+      { status: 'FAILED', complete: false, error: 'NOT_LOGGED_IN' },
+    ]);
+  });
+
+  it('still runs One Hotel when KBTT fails or is NOT_LOGGED_IN', async () => {
+    const storage = createMemoryStorage();
+    const bridge = makeMockBridge(
+      async () => ({ content: [], totalElements: 0 }),
+      { installed: true, version: '1.1.0', loggedIn: false },
+      {
+        ohLoggedIn: true,
+        ohFetchImpl: async () => ({ bookings: [makeOhBooking(1)] }),
+      },
+    );
+
+    const api = {
+      getStatus: vi.fn(async () => makeStatus()),
+      startRun: vi.fn(),
+      submitBatch: vi.fn(),
+      finishRun: vi.fn(),
+    };
+    const oneHotelApi: OneHotelSyncApiClient = {
+      getStatus: vi.fn(async () => makeOhStatus({ syncFrom: '2026-12-17' })),
+      startRun: vi.fn(async () => makeOhRun()),
+      submitBatch: vi.fn(async (_id, input) => ({
+        received: input.bookings.length,
+        created: input.bookings.length,
+        updated: 0,
+        skipped: [],
+      })),
+      finishRun: vi.fn(async (_id, input) => makeOhRun({ status: input.status, created: 1, received: 1 })),
+    };
+
+    const result = await executeDataSync({
+      trigger: 'MANUAL',
+      bridge,
+      api,
+      oneHotelApi,
+      todayIso: '2026-12-17',
+      lock: createBrowserPortalSyncLock({ storage }),
+      storage,
+    });
+
+    expect(result.outcome).toBe('COMPLETED');
+    if (result.outcome !== 'COMPLETED') throw new Error('Expected COMPLETED');
+    expect(result.kbtt.outcome).toBe('NOT_LOGGED_IN');
+    expect(result.oneHotel.outcome).toBe('SUCCESS');
+    expect(api.startRun).not.toHaveBeenCalled();
+    expect(oneHotelApi.finishRun).toHaveBeenCalledWith(OH_RUN_UUID, {
+      status: 'SUCCESS',
+      complete: true,
+    });
+  });
+
+  it('does not start One Hotel when user cancels during KBTT', async () => {
+    const storage = createMemoryStorage();
+    const abortController = new AbortController();
+
+    const bridge = makeMockBridge(
+      async () => {
+        abortController.abort();
+        throw new KbttBridgeError('ABORTED', 'Cancelled');
+      },
+      { installed: true, version: '1.1.0', loggedIn: true },
+    );
+
+    const api = {
+      getStatus: vi.fn(async () => makeStatus({ fetchFrom: '2026-12-17' })),
+      startRun: vi.fn(async () => makeRun()),
+      submitBatch: vi.fn(),
+      finishRun: vi.fn(async () => makeRun({ status: 'FAILED', error: 'Cancelled by user' })),
+    };
+    const oneHotelApi: OneHotelSyncApiClient = {
+      getStatus: vi.fn(),
+      startRun: vi.fn(),
+      submitBatch: vi.fn(),
+      finishRun: vi.fn(),
+    };
+
+    const result = await executeDataSync({
+      trigger: 'MANUAL',
+      bridge,
+      api,
+      oneHotelApi,
+      signal: abortController.signal,
+      todayIso: '2026-12-17',
+      lock: createBrowserPortalSyncLock({ storage }),
+      storage,
+    });
+
+    expect(result.outcome).toBe('CANCELLED');
+    expect(oneHotelApi.getStatus).not.toHaveBeenCalled();
+    expect(oneHotelApi.startRun).not.toHaveBeenCalled();
   });
 });

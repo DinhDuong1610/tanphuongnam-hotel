@@ -11,9 +11,16 @@ export function PortalSyncHeaderIndicator({ disabled = false }: { disabled?: boo
   const sync = useOptionalPortalSync();
 
   const isRunning = Boolean(sync?.snapshot.isSyncing || sync?.snapshot.syncingInOtherTab);
+  const kbttRunFailed = Boolean(
+    sync?.status?.lastRun?.status === 'FAILED' &&
+      !(sync.status.lastRun.error === 'NOT_LOGGED_IN' && sync.snapshot.portalLoggedIn),
+  );
+  const ohRunFailed = Boolean(
+    sync?.ohStatus?.lastRun?.status === 'FAILED' &&
+      !(sync.ohStatus.lastRun.error === 'NOT_LOGGED_IN' && sync.snapshot.ohLoggedIn),
+  );
   const hasError = Boolean(
-    !isRunning &&
-      (sync?.snapshot.lastError !== null || sync?.status?.lastRun?.status === 'FAILED'),
+    !isRunning && (sync?.snapshot.lastError !== null || kbttRunFailed || ohRunFailed),
   );
 
   const syncState = isRunning ? 'syncing' : hasError ? 'error' : 'idle';
