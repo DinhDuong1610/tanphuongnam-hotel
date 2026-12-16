@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { AuthGuard } from '@/components/auth/auth-guard';
 import { UnderDevelopmentView } from '@/components/shell/under-development-view';
 import { features } from '@/lib/features';
 
@@ -13,11 +14,13 @@ export default function ResidencePage() {
   }
 
   return (
-    <UnderDevelopmentView
-      pageKey="residence"
-      groupKey="residence"
-      milestone="M3"
-      routePath="/residence"
-    />
+    <AuthGuard>
+      <UnderDevelopmentView
+        pageKey="residence"
+        groupKey="residence"
+        milestone="M3"
+        routePath="/residence"
+      />
+    </AuthGuard>
   );
 }

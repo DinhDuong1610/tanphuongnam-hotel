@@ -87,3 +87,16 @@
 - Tiếp theo: review FE-10 → PM-05 nghiệm thu M3 (`docs/reports/M3/`) → merge main tag m3. M4: FE-12 (responsive/PWA/a11y/e2e toàn bộ), PM-06 (Docker production + Chromium cho PDF #37, tài liệu, UAT).
 - Câu hỏi chờ khách: chặn check-in khi thiếu trường khai báo (#42), SĐT/MST khách sạn (#44, env `HOTEL_PHONE`/`HOTEL_TAX_CODE`), mẫu file khai báo lưu trú (#41), quy tắc công nợ (#40).
 - Lưu ý máy: RAM thấp — chạy verify tuần tự, vitest `--pool=forks --maxWorkers=1`, e2e `--workers=1`; worktree mới cần chép `.env` và `apps/api/.env`.
+
+## 2026-12-16 — M4 ĐẠT, tag m4
+- FE-12 (Gemini) merge: responsive/tablet, PWA, axe a11y, e2e toàn luồng, lỗi web M3. Lead sửa race trong `full-flow-fe12.spec.ts`. Máy cần Chromium Playwright rev 1259 (đã cài).
+- Hướng dẫn sử dụng: `docs/user-guide/huong-dan-su-dung.md`. Checklist UAT: `docs/uat/UAT-checklist.md`. Biên bản: `docs/reports/M4/README.md`.
+- PM-06: ĐẠT CÓ ĐIỀU KIỆN → Lead sửa lỗi #1–#5 (API chặn đổi mật khẩu bắt buộc, `/dev/ui` 404 ở prod, tổng còn thu check-out, run-e2e build deps, RUNBOOK khóa tài khoản) → ĐẠT. Verify: API 307+201, Web 95 unit + 24 e2e.
+- Công cụ: `.agents/tools/m4-flows.cjs` (luồng thật), `m4-security-perf.cjs`. DB `tpn_m4` để lại cho chạy lại.
+
+### Còn lại
+- Khách chạy UAT + ký; trả lời câu hỏi mục 7 của biên bản M4 (domain/máy chủ, SĐT/MST khách sạn, số tài khoản, hiệu năng stay-list).
+- Nit FE-12: prop `stickyFirstColumn/stickyActionsColumn` của DataTable chưa dùng; nút primary dùng `text-white` thay token.
+- Backlog: FE-10 + `PATCH /guests/:id` nếu bật lại khai báo lưu trú; dọn worktree cũ trong `../tanphuongnam-wt`; `m2-flows.cjs` cũ so với #46.
+- Codex hết credit: backend do Claude subagent làm (#47).
+

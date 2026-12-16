@@ -35,6 +35,20 @@ function clearNextDevCache() {
   }
 }
 
+// Workspace packages are consumed from dist/; rebuild them so e2e never runs against stale UI/contracts.
+function buildWorkspaceDeps() {
+  const result = spawnSync('npm', ['run', 'build', '-w', '@tpn/contracts', '-w', '@tpn/ui'], {
+    cwd: path.resolve(webRoot, '..', '..'),
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+  });
+  if (result.status !== 0) {
+    process.exit(result.status ?? 1);
+  }
+}
+
+buildWorkspaceDeps();
+
 if (hasExplicitConfig) {
   runPlaywright(rawArgs);
 } else {

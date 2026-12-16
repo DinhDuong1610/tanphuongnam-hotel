@@ -184,7 +184,7 @@ export function InvoicesView() {
         cell: (row) => (
           <Link
             href={`/payments/${row.reservationId}?tab=invoices`}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-brand-700)] hover:underline"
+            className="inline-flex max-xl:min-h-[44px] max-xl:min-w-[44px] items-center gap-1 text-xs font-semibold text-[var(--color-brand-700)] hover:underline"
           >
             <CreditCard className="h-3 w-3" aria-hidden="true" />
             <span>{t('openFolioLink')}</span>

@@ -201,7 +201,7 @@ export function InvoicePrintDialog({
           <span className="font-semibold text-[var(--color-text-secondary)]">
             {t('optionsLabel')}:
           </span>
-          <label className="inline-flex cursor-pointer items-center gap-1.5">
+          <label className="inline-flex max-xl:min-h-[44px] cursor-pointer items-center gap-1.5">
             <Checkbox
               checked={flags.hidePrice}
               onCheckedChange={(v) => toggleFlag('hidePrice', Boolean(v))}
@@ -209,7 +209,7 @@ export function InvoicePrintDialog({
             />
             <span>{t('flagHidePrice')}</span>
           </label>
-          <label className="inline-flex cursor-pointer items-center gap-1.5">
+          <label className="inline-flex max-xl:min-h-[44px] cursor-pointer items-center gap-1.5">
             <Checkbox
               checked={flags.groupByPrice}
               onCheckedChange={(v) => toggleFlag('groupByPrice', Boolean(v))}
@@ -232,7 +232,7 @@ export function InvoicePrintDialog({
               ]}
             />
           </div>
-          <label className="inline-flex cursor-pointer items-center gap-1.5">
+          <label className="inline-flex max-xl:min-h-[44px] cursor-pointer items-center gap-1.5">
             <Checkbox
               checked={flags.combineRooms}
               onCheckedChange={(v) => toggleFlag('combineRooms', Boolean(v))}
@@ -240,7 +240,7 @@ export function InvoicePrintDialog({
             />
             <span>{t('flagCombineRooms')}</span>
           </label>
-          <label className="inline-flex cursor-pointer items-center gap-1.5">
+          <label className="inline-flex max-xl:min-h-[44px] cursor-pointer items-center gap-1.5">
             <Checkbox
               checked={flags.wholeGroup}
               onCheckedChange={(v) => toggleFlag('wholeGroup', Boolean(v))}

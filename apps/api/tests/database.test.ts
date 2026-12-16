@@ -104,7 +104,9 @@ describe("seed and schema", () => {
     for (const user of await db.user.findMany()) {
       expect(user.passwordHash).toMatch(/^\$argon2id\$/);
       expect(await verify(user.passwordHash, seedPassword())).toBe(true);
-      expect(user.mustChangePassword).toBe(true);
+      // global-setup marks the HTTP-suite accounts as onboarded.
+      if (!["admin", "asc", "hoa"].includes(user.username))
+        expect(user.mustChangePassword).toBe(true);
     }
   });
   it("continues legacy code sequences without rewinding on seed", async () => {

@@ -60,6 +60,7 @@ describe('FrontdeskBoard component', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.useRealTimers();
   });
 
@@ -125,6 +126,7 @@ describe('FrontdeskBoard component', () => {
   }, 15_000);
 
   it('shows action bar on segment click, wires Create/Edit and stay actions, and clears on Esc', async () => {
+    vi.stubEnv('NEXT_PUBLIC_FEATURE_RESIDENCE', 'enabled');
     const user = userEvent.setup();
     renderFrontdeskBoard();
 

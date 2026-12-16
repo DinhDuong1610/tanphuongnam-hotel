@@ -992,7 +992,7 @@ function PaymentFolioWorkspace({
                         </CardDescription>
                       </div>
 
-                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--color-brand-200)] bg-[var(--color-brand-50)] px-3 py-1.5 text-xs font-semibold text-[var(--color-brand-800)]">
+                      <label className="inline-flex max-xl:min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--color-brand-200)] bg-[var(--color-brand-50)] px-3 py-1.5 text-xs font-semibold text-[var(--color-brand-800)]">
                         <Checkbox
                           checked={wholeGroup}
                           disabled={unbilledNights.length === 0 && unbilledIncomingTransfers.length === 0}
@@ -1859,7 +1859,7 @@ function PaymentFolioWorkspace({
                         {tPrint('optionsLabel')}
                       </div>
                       <div className="grid grid-cols-2 gap-1.5">
-                        <label className="inline-flex cursor-pointer items-center gap-1.5">
+                        <label className="inline-flex max-xl:min-h-[44px] cursor-pointer items-center gap-1.5">
                           <Checkbox
                             checked={printFlags.hidePrice}
                             onCheckedChange={(v) =>
@@ -1868,7 +1868,7 @@ function PaymentFolioWorkspace({
                           />
                           <span>{tPrint('flagHidePrice')}</span>
                         </label>
-                        <label className="inline-flex cursor-pointer items-center gap-1.5">
+                        <label className="inline-flex max-xl:min-h-[44px] cursor-pointer items-center gap-1.5">
                           <Checkbox
                             checked={printFlags.groupByPrice}
                             onCheckedChange={(v) =>
@@ -1877,7 +1877,7 @@ function PaymentFolioWorkspace({
                           />
                           <span>{tPrint('flagGroupByPrice')}</span>
                         </label>
-                        <label className="inline-flex cursor-pointer items-center gap-1.5">
+                        <label className="inline-flex max-xl:min-h-[44px] cursor-pointer items-center gap-1.5">
                           <Checkbox
                             checked={printFlags.multipleCurrencies}
                             onCheckedChange={(v) =>
@@ -1886,7 +1886,7 @@ function PaymentFolioWorkspace({
                           />
                           <span>{tPrint('flagMultiCurrency')}</span>
                         </label>
-                        <label className="inline-flex cursor-pointer items-center gap-1.5">
+                        <label className="inline-flex max-xl:min-h-[44px] cursor-pointer items-center gap-1.5">
                           <Checkbox
                             checked={printFlags.combineRooms}
                             onCheckedChange={(v) =>

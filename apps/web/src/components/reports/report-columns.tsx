@@ -148,6 +148,7 @@ export function buildMonthlyBookingsColumns(
   tCol: TranslatorFn,
   tResStatus: TranslatorFn,
   tKind: TranslatorFn,
+  formatCompany: (raw: string | null | undefined) => string = (raw) => raw || '',
 ): ReportTableColumn<MonthlyBookingsByCompanyReportResponse['rows'][number]>[] {
   return [
     {
@@ -161,7 +162,7 @@ export function buildMonthlyBookingsColumns(
     {
       id: 'companyName',
       header: tCol('companyName'),
-      cell: (r) => r.companyName || tCol('unassignedCompany'),
+      cell: (r) => (r.companyName ? formatCompany(r.companyName) : tCol('unassignedCompany')),
     },
     {
       id: 'bookingCode',
@@ -224,6 +225,8 @@ export function buildMonthlyBookingsColumns(
 export function buildFrontDeskRoomRevenueColumns(
   report: FrontDeskRoomRevenueReportResponse,
   tCol: TranslatorFn,
+  formatSource: (raw: string | null | undefined) => string = (raw) => raw || '—',
+  formatCompany: (raw: string | null | undefined) => string = (raw) => raw || '—',
 ): ReportTableColumn<FrontDeskRoomRevenueReportResponse['rows'][number]>[] {
   return [
     {
@@ -255,13 +258,13 @@ export function buildFrontDeskRoomRevenueColumns(
     {
       id: 'companyName',
       header: tCol('companyName'),
-      cell: (r) => r.companyName || '—',
+      cell: (r) => formatCompany(r.companyName),
     },
     {
       id: 'customerType',
       header: tCol('customerType'),
       nowrap: true,
-      cell: (r) => r.customerType || '—',
+      cell: (r) => formatSource(r.customerType),
     },
     {
       id: 'room',
@@ -321,6 +324,7 @@ export function buildFrontDeskRoomRevenueColumns(
 export function buildDailyRevenueColumns(
   report: DailyRevenueReportResponse,
   tCol: TranslatorFn,
+  formatSource: (raw: string | null | undefined) => string = (raw) => raw || '—',
 ): ReportTableColumn<DailyRevenueReportResponse['rows'][number]>[] {
   return [
     {
@@ -342,7 +346,7 @@ export function buildDailyRevenueColumns(
       id: 'source',
       header: tCol('source'),
       nowrap: true,
-      cell: (r) => r.source || '—',
+      cell: (r) => formatSource(r.source),
     },
     {
       id: 'bookingCode',
@@ -396,6 +400,7 @@ export function buildStayListColumns(
   report: StayListReportResponse,
   tCol: TranslatorFn,
   tResStatus: TranslatorFn,
+  formatCompany: (raw: string | null | undefined) => string = (raw) => raw || '—',
 ): ReportTableColumn<StayListReportResponse['rows'][number]>[] {
   return [
     {
@@ -420,7 +425,7 @@ export function buildStayListColumns(
     {
       id: 'companyName',
       header: tCol('companyName'),
-      cell: (r) => r.companyName || '—',
+      cell: (r) => formatCompany(r.companyName),
     },
     {
       id: 'room',
@@ -501,6 +506,8 @@ export function buildGuestsInHouseColumns(
   report: GuestsInHouseReportResponse,
   tCol: TranslatorFn,
   tResStatus: TranslatorFn,
+  formatNationality: (raw: string | null | undefined) => string = (raw) => raw || '—',
+  formatCompany: (raw: string | null | undefined) => string = (raw) => raw || '—',
 ): ReportTableColumn<GuestsInHouseReportResponse['rows'][number]>[] {
   return [
     {
@@ -527,7 +534,7 @@ export function buildGuestsInHouseColumns(
       id: 'nationality',
       header: tCol('nationality'),
       nowrap: true,
-      cell: (r) => r.nationality || '—',
+      cell: (r) => formatNationality(r.nationality),
     },
     {
       id: 'room',
@@ -538,7 +545,7 @@ export function buildGuestsInHouseColumns(
     {
       id: 'companyName',
       header: tCol('companyName'),
-      cell: (r) => r.companyName || '—',
+      cell: (r) => formatCompany(r.companyName),
     },
     {
       id: 'arrivalAt',
@@ -644,6 +651,7 @@ export function buildOccupancyColumns(
 export function buildCompanyDebtColumns(
   report: CompanyDebtReportResponse,
   tCol: TranslatorFn,
+  formatCompany: (raw: string | null | undefined) => string = (raw) => raw || '',
 ): ReportTableColumn<CompanyDebtReportResponse['rows'][number]>[] {
   return [
     {
@@ -657,7 +665,11 @@ export function buildCompanyDebtColumns(
     {
       id: 'companyName',
       header: tCol('companyName'),
-      cell: (r) => <span className="font-medium">{r.companyName || tCol('unassignedCompany')}</span>,
+      cell: (r) => (
+        <span className="font-medium">
+          {r.companyName ? formatCompany(r.companyName) : tCol('unassignedCompany')}
+        </span>
+      ),
     },
     {
       id: 'bookingCode',

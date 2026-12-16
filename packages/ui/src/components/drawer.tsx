@@ -85,7 +85,7 @@ export const DrawerContent = React.forwardRef<
           {showCloseButton ? (
             <DialogPrimitive.Close
               aria-label={closeLabel}
-              className="absolute right-3.5 top-3.5 inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] cursor-pointer"
+              className="absolute right-3.5 top-3.5 max-xl:right-2 max-xl:top-2 inline-flex h-7 w-7 max-xl:h-[44px] max-xl:w-[44px] items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] cursor-pointer"
             >
               <X className="h-4 w-4" />
             </DialogPrimitive.Close>
@@ -101,7 +101,7 @@ export function DrawerHeader({ className, ...props }: React.HTMLAttributes<HTMLD
   return (
     <div
       className={cn(
-        'flex flex-col gap-1 border-b border-[var(--color-border-subtle)] px-5 py-3.5 pr-10',
+        'flex flex-col gap-1 border-b border-[var(--color-border-subtle)] px-5 py-3.5 pr-10 max-xl:pr-14',
         className,
       )}
       {...props}

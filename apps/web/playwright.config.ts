@@ -25,7 +25,7 @@ export default defineConfig({
   webServer: {
     command: 'npx next dev -p 3100',
     url: 'http://localhost:3100/dev/ui',
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 120_000,
     env: {
       ...process.env,

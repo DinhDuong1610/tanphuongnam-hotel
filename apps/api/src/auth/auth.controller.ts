@@ -26,7 +26,12 @@ import type { CurrentUser as User } from "@tpn/contracts";
 import type { Response } from "express";
 import { ZodValidationPipe } from "../common/validation";
 import { AuthService, SESSION_COOKIE } from "./auth.service";
-import { AuthRequest, CurrentUser, Public } from "./auth.guard";
+import {
+  AllowPendingPasswordChange,
+  AuthRequest,
+  CurrentUser,
+  Public,
+} from "./auth.guard";
 import { loginSchema, passwordSchema, sessionSchema } from "./openapi";
 
 @ApiTags("auth")
@@ -52,12 +57,14 @@ export class AuthController {
   }
 
   @Get("me")
+  @AllowPendingPasswordChange()
   @ApiOkResponse({ schema: sessionSchema })
   me(@CurrentUser() user: User) {
     return SessionResponse.parse({ user });
   }
 
   @Post("logout")
+  @AllowPendingPasswordChange()
   @HttpCode(204)
   @ApiNoContentResponse()
   async logout(
@@ -71,6 +78,7 @@ export class AuthController {
   }
 
   @Post("change-password")
+  @AllowPendingPasswordChange()
   @HttpCode(204)
   @ApiBody({ schema: passwordSchema })
   @ApiNoContentResponse()

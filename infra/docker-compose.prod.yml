@@ -1,0 +1,122 @@
+# Production stack: Postgres + API + Web + Caddy (HTTPS) + daily backup.
+# Usage (from the repo root):
+#   docker compose --env-file infra/.env.prod -f infra/docker-compose.prod.yml up -d --build
+# See docs/ops/RUNBOOK.md.
+name: ${COMPOSE_PROJECT_NAME:-tpn}
+
+x-restart: &restart
+  restart: unless-stopped
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "5"
+
+services:
+  db:
+    image: postgres:17-bookworm
+    <<: [*restart, *logging]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+      TZ: Asia/Ho_Chi_Minh
+    # No published port: only reachable on the internal compose network.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  api:
+    image: ${IMAGE_PREFIX:-tpn}/api:${TAG:-latest}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      args:
+        APP_COMMIT: ${APP_COMMIT:-unknown}
+    <<: [*restart, *logging]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Ho_Chi_Minh
+      API_PORT: "4000"
+      # Password must be URL-safe (letters/digits) or percent-encoded.
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      WEB_ORIGIN: ${WEB_ORIGIN:-https://${DOMAIN}}
+      # Exactly one trusted proxy (Caddy) in front; the API port is never published.
+      TRUST_PROXY_HOPS: "1"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      MIGRATE_ON_START: ${MIGRATE_ON_START:-true}
+      HOTEL_NAME: ${HOTEL_NAME:-KHÁCH SẠN TÂN PHƯƠNG NAM}
+      HOTEL_ADDRESS: ${HOTEL_ADDRESS:-}
+      HOTEL_PHONE: ${HOTEL_PHONE:-}
+      HOTEL_TAX_CODE: ${HOTEL_TAX_CODE:-}
+      RESIDENCE_REQUIRED_ON_CHECKIN: ${RESIDENCE_REQUIRED_ON_CHECKIN:-false}
+      ALLOW_CHECKOUT_WITH_DEBT: ${ALLOW_CHECKOUT_WITH_DEBT:-false}
+      APP_COMMIT: ${APP_COMMIT:-unknown}
+
+  web:
+    image: ${IMAGE_PREFIX:-tpn}/web:${TAG:-latest}
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: /api/v1
+        NEXT_PUBLIC_FEATURE_RESIDENCE: ${NEXT_PUBLIC_FEATURE_RESIDENCE:-}
+        NEXT_PUBLIC_FEATURE_INVOICES: ${NEXT_PUBLIC_FEATURE_INVOICES:-}
+    <<: [*restart, *logging]
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+
+  caddy:
+    image: caddy:2
+    <<: [*restart, *logging]
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  backup:
+    image: postgres:17-bookworm
+    <<: [*restart, *logging]
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["bash", "/backup/backup-loop.sh"]
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      # libpq environment: credentials never appear on a command line (DECISIONS #49).
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      BACKUP_DIR: /backups
+      BACKUP_AT: ${BACKUP_AT:-02:00}
+      RETENTION_DAYS: ${RETENTION_DAYS:-14}
+    volumes:
+      - ./backup:/backup:ro
+      - ${BACKUP_HOST_DIR:-./backups}:/backups
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

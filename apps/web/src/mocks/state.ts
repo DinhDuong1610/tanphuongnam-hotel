@@ -55,6 +55,7 @@ import {
   moneyInputToVndBigInt,
   usdCentsBigInt,
 } from '@/components/finance/finance-helpers';
+import { features } from '@/lib/features';
 import { buildSeedSegments } from './data/board';
 import { MOCK_STAFF_USERS, mockCatalog } from './data/catalog';
 import { buildSeedFinanceData } from './data/finance';
@@ -663,59 +664,67 @@ function saveGuestsFromInputs(
 }
 
 function validateStayGuestsF12(room: ReservationRoom): void {
-  if (!room.guests.some((g) => g.isRepresentative)) {
-    throw new MockHttpError(422, 'BUSINESS_RULE', 'Thiếu thông tin khách bắt buộc.', {
-      reservationRoomId: room.id,
-      fields: [{ path: ['guests'], message: 'Thiếu khách đại diện.' }],
-    });
-  }
-
-  const catalogRoom = room.roomId ? roomsState.find((r) => r.id === room.roomId) : null;
-  if (catalogRoom?.isVirtual) {
-    return;
+  if (!room.roomId) {
+    throw new MockHttpError(422, 'BUSINESS_RULE', 'Phải gán phòng trước khi thao tác lưu trú.');
   }
 
   const missing: { path: (string | number)[]; message: string }[] = [];
-  room.guests.forEach((link, index) => {
-    const guest = link.guest;
-    const baseFields = ['fullName', 'gender', 'dob', 'nationalityIso3', 'idType', 'idNumber'] as const;
-    const extraFields =
-      guest.nationalityIso3 === 'VNM'
-        ? (['addressLine', 'ward', 'province'] as const)
-        : (['visaType', 'visaNumber', 'entryDate', 'entryPort', 'entryPurpose'] as const);
+  const repIndex = room.guests.findIndex((g) => g.isRepresentative);
+  if (repIndex < 0) {
+    missing.push({ path: ['guests'], message: 'Thiếu khách đại diện.' });
+  } else if (!room.guests[repIndex]!.guest.fullName?.trim()) {
+    missing.push({
+      path: ['guests', repIndex, 'guest', 'fullName'],
+      message: 'Khách đại diện phải có họ tên.',
+    });
+  }
 
-    for (const field of [...baseFields, ...extraFields]) {
-      const val = guest[field];
-      if (val === null || val === undefined || (typeof val === 'string' && !val.trim())) {
+  const catalogRoom = roomsState.find((r) => r.id === room.roomId) ?? null;
+  if (features.residence && !catalogRoom?.isVirtual) {
+    room.guests.forEach((link, index) => {
+      const guest = link.guest;
+      const baseFields = ['fullName', 'gender', 'dob', 'nationalityIso3', 'idType', 'idNumber'] as const;
+      const extraFields =
+        guest.nationalityIso3 === 'VNM'
+          ? (['addressLine', 'ward', 'province'] as const)
+          : (['visaType', 'visaNumber', 'entryDate', 'entryPort', 'entryPurpose'] as const);
+
+      for (const field of [...baseFields, ...extraFields]) {
+        if (field === 'fullName' && index === repIndex && !guest.fullName?.trim()) {
+          continue;
+        }
+        const val = guest[field];
+        if (val === null || val === undefined || (typeof val === 'string' && !val.trim())) {
+          missing.push({
+            path: ['guests', index, 'guest', field],
+            message: 'Trường thông tin khách bắt buộc.',
+          });
+        }
+      }
+
+      if (
+        guest.nationalityIso3 &&
+        guest.nationalityIso3 !== 'VNM' &&
+        guest.idType &&
+        guest.idType !== 'PASSPORT'
+      ) {
         missing.push({
-          path: ['guests', index, 'guest', field],
-          message: 'Trường thông tin khách bắt buộc.',
+          path: ['guests', index, 'guest', 'idType'],
+          message: 'Khách nước ngoài cần hộ chiếu.',
         });
       }
-    }
-
-    if (
-      guest.nationalityIso3 &&
-      guest.nationalityIso3 !== 'VNM' &&
-      guest.idType &&
-      guest.idType !== 'PASSPORT'
-    ) {
-      missing.push({
-        path: ['guests', index, 'guest', 'idType'],
-        message: 'Khách nước ngoài cần hộ chiếu.',
-      });
-    }
-    if (
-      guest.nationalityIso3 === 'VNM' &&
-      guest.idType &&
-      !['CCCD', 'CMND', 'OTHER'].includes(guest.idType)
-    ) {
-      missing.push({
-        path: ['guests', index, 'guest', 'idType'],
-        message: 'Cần giấy tờ định danh Việt Nam.',
-      });
-    }
-  });
+      if (
+        guest.nationalityIso3 === 'VNM' &&
+        guest.idType &&
+        !['CCCD', 'CMND', 'OTHER'].includes(guest.idType)
+      ) {
+        missing.push({
+          path: ['guests', index, 'guest', 'idType'],
+          message: 'Cần giấy tờ định danh Việt Nam.',
+        });
+      }
+    });
+  }
 
   if (missing.length > 0) {
     throw new MockHttpError(422, 'BUSINESS_RULE', 'Thiếu thông tin khách bắt buộc.', {

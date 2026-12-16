@@ -1,0 +1,25 @@
+# Build context = repo root. Keep it small and secret-free.
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+**/playwright-report
+**/test-results
+**/*.log
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+.agents
+.claude
+.codex
+.gemini
+docs
+backups
+infra/backups
+infra/.env.prod
+apps/api/tests
+apps/web/e2e
+**/*.tsbuildinfo

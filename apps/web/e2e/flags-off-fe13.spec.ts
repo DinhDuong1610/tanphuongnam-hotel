@@ -95,14 +95,16 @@ test.describe('Feature Flags OFF (FE-13: Residence & Invoices hidden by default)
     await page.keyboard.press('Escape');
     await expect(drawer).toBeHidden();
 
-    // 2. Direct routes /residence and /invoices trigger notFound()
+    // 2. Direct routes /residence and /invoices return real HTTP 404 and render 404 UI
     await page.setViewportSize({ width: 1440, height: 900 });
     setExpect404(true);
-    await page.goto('/residence', { waitUntil: 'networkidle' });
+    const resResidence = await page.goto('/residence', { waitUntil: 'networkidle' });
+    expect(resResidence?.status()).toBe(404);
     await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'This page could not be found.' })).toBeVisible();
 
-    await page.goto('/invoices', { waitUntil: 'networkidle' });
+    const resInvoices = await page.goto('/invoices', { waitUntil: 'networkidle' });
+    expect(resInvoices?.status()).toBe(404);
     await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'This page could not be found.' })).toBeVisible();
     setExpect404(false);

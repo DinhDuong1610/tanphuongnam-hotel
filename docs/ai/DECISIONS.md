@@ -77,3 +77,10 @@
 47. Từ 15/12 Codex hết credit: task backend do Claude (subagent) làm trong worktree như Codex; quy trình review/verify giữ nguyên.
 48. BE-13: chấp nhận 7 cảnh báo `npm audit` mức high phía API (không có đường gọi, giải trình trong `apps/api/docs/BE-13.md`); gói web `@hookform/resolvers` xử lý ở M4. DB đo hiệu năng `tpn_perf` sẽ xóa (tạo lại bằng `npm run seed:volume`). Báo cáo stay-list ~1,6 s/20k booking — tối ưu sau nếu khách thấy chậm.
 49. Follow-up BE-13 (task backend kế tiếp): backup script không truyền `DATABASE_URL` qua argv (dùng biến PG*/PGPASSFILE); runbook deploy ghi chú index `perf_guest_recent` khóa ghi bảng guest vài giây khi migrate.
+
+## 2026-12-15 — PM-06a (deploy)
+50. Production: Docker Compose (`infra/docker-compose.prod.yml`) gồm postgres + api + web + **Caddy** (HTTPS tự động, `/api/*` → api, còn lại → web, cùng một origin). Hướng dẫn: `docs/ops/RUNBOOK.md`.
+51. Image api giữ ~1,9 GB (Chromium cho PDF + Prisma CLI để `migrate deploy` khi khởi động) — chấp nhận, tối ưu sau nếu cần.
+52. Seed tạo 10 tài khoản lễ tân với mật khẩu tạm, **bắt đổi mật khẩu lần đầu** — giữ; khi bàn giao, khách đổi hoặc khóa tài khoản không dùng (ghi trong RUNBOOK).
+53. API chặn tài khoản còn `mustChangePassword`: mọi route trả 403 `FORBIDDEN` trừ `/auth/me`, `/auth/change-password`, `/auth/logout` (M4 lỗi #1). DB test đánh dấu `admin`/`asc`/`hoa` đã đổi mật khẩu.
+54. FE-12: màu chữ phụ `--color-text-muted` đổi `#64748b` → `#526071` để đạt tương phản WCAG AA; vùng chạm ≥ 44 px dưới 1280 px (`max-xl:`). `/dev/ui` chỉ mở ở môi trường dev.

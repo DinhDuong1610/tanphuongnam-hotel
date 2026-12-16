@@ -27,11 +27,11 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        'flex flex-col gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3.5 md:flex-row md:items-center md:justify-between',
+        'flex flex-col gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3.5 lg:flex-row lg:items-center lg:justify-between',
         className,
       )}
     >
-      <div className="min-w-0 space-y-1">
+      <div className="min-w-0 flex-1 space-y-1">
         {breadcrumbs && breadcrumbs.length > 0 ? (
           <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-[var(--color-text-muted)]">
             {breadcrumbs.map((item, idx) => (
@@ -65,7 +65,7 @@ export function PageHeader({
       </div>
 
       {actions ? (
-        <div role="toolbar" aria-label="Thanh công cụ trang" className="flex flex-wrap items-center gap-2 shrink-0">
+        <div role="toolbar" aria-label="Thanh công cụ trang" className="flex flex-wrap items-center gap-2 lg:justify-end">
           {actions}
         </div>
       ) : null}

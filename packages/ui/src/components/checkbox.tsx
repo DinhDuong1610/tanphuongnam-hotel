@@ -18,10 +18,23 @@ export const Checkbox = React.forwardRef<
 >(({ className, label, description, error = false, id, checked, ...props }, ref) => {
   const autoId = React.useId();
   const controlId = id ?? autoId;
+  const innerRef = React.useRef<React.ComponentRef<typeof CheckboxPrimitive.Root> | null>(null);
+
+  const setRefs = React.useCallback(
+    (node: React.ComponentRef<typeof CheckboxPrimitive.Root> | null) => {
+      innerRef.current = node;
+      if (typeof ref === 'function') {
+        ref(node);
+      } else if (ref) {
+        ref.current = node;
+      }
+    },
+    [ref],
+  );
 
   const box = (
     <CheckboxPrimitive.Root
-      ref={ref}
+      ref={setRefs}
       id={controlId}
       checked={checked}
       aria-invalid={error || undefined}
@@ -48,12 +61,35 @@ export const Checkbox = React.forwardRef<
   );
 
   if (!label && !description) {
-    return box;
+    return (
+      <span
+        data-touch-wrapper="checkbox"
+        onClick={(e) => {
+          if (e.target === e.currentTarget && !e.currentTarget.closest('label')) {
+            innerRef.current?.click();
+          }
+        }}
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center max-xl:min-h-[44px] max-xl:min-w-[44px]',
+          props.disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+        )}
+      >
+        {box}
+      </span>
+    );
   }
 
   return (
-    <div className="inline-flex items-start gap-2">
-      <div className="pt-0.5">{box}</div>
+    <div className="inline-flex items-start max-xl:items-center max-xl:min-h-[44px] gap-2">
+      <label
+        htmlFor={controlId}
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center pt-0.5 max-xl:pt-0 max-xl:min-h-[44px] max-xl:min-w-[44px]',
+          props.disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+        )}
+      >
+        {box}
+      </label>
       <div className="flex flex-col leading-tight">
         {label ? (
           <label
