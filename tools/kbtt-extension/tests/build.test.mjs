@@ -21,7 +21,7 @@ it('builds a complete MV3 bundle with configured origins and no remote scripts',
   const manifest = JSON.parse(await readFile(new URL('manifest.json', dist), 'utf8'));
   expect(manifest.manifest_version).toBe(3);
   expect(manifest.content_scripts[0].matches).toEqual(['https://hotel.test/*', 'http://localhost:3001/*']);
-  expect(manifest.host_permissions).toEqual(['https://hotel.test/*', 'http://localhost:3001/*', 'https://tbltkbtt.bocongan.gov.vn/*', 'https://api-tbltkbtt.bocongan.gov.vn/*']);
+  expect(manifest.host_permissions).toEqual(['https://hotel.test/*', 'http://localhost:3001/*', 'https://tbltkbtt.bocongan.gov.vn/*', 'https://api-tbltkbtt.bocongan.gov.vn/*', 'http://gialinh.onehotelonline.com/*']);
   expect(manifest.permissions).toEqual(['tabs', 'scripting', 'storage', 'alarms']);
   expect(manifest).not.toHaveProperty('externally_connectable');
   for (const filename of [manifest.background.service_worker, manifest.action.default_popup, ...manifest.content_scripts[0].js, 'popup.js']) {
@@ -30,4 +30,20 @@ it('builds a complete MV3 bundle with configured origins and no remote scripts',
   const content = await readFile(new URL('content.js', dist), 'utf8');
   expect(content).toContain('https://hotel.test');
   expect(content).not.toMatch(/\brequire\(/);
+});
+
+it('supports one exact configurable One Hotel origin', async () => {
+  const previous = process.env.TPN_ONEHOTEL_ORIGIN;
+  try {
+    process.env.TPN_ONEHOTEL_ORIGIN = 'https://legacy.test';
+    await buildExtension();
+    const manifest = JSON.parse(await readFile(new URL('../dist/manifest.json', import.meta.url), 'utf8'));
+    expect(manifest.host_permissions).toContain('https://legacy.test/*');
+    expect(manifest.host_permissions).not.toContain('http://gialinh.onehotelonline.com/*');
+    process.env.TPN_ONEHOTEL_ORIGIN = 'https://a.test,https://b.test';
+    await expect(buildExtension()).rejects.toThrow('one exact origin');
+  } finally {
+    if (previous === undefined) delete process.env.TPN_ONEHOTEL_ORIGIN;
+    else process.env.TPN_ONEHOTEL_ORIGIN = previous;
+  }
 });

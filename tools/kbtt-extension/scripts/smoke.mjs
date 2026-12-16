@@ -1,13 +1,27 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+const profileRoot = resolve(fileURLToPath(new URL('../node_modules/', import.meta.url)));
+const profile = await mkdtemp(`${profileRoot}/.smoke-profile-`);
 const context = await chromium.launchPersistentContext(
-  fileURLToPath(new URL('../node_modules/.smoke-profile', import.meta.url)),
+  profile,
   { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`] },
 );
 try {
+  const ohOrigin = process.env.TPN_ONEHOTEL_ORIGIN ?? 'http://gialinh.onehotelonline.com';
+  let signedIn = false;
+  await context.route(`${ohOrigin}/**`, route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/BookingHistory')) {
+      const headers = ['RSV', 'Mã đoàn', 'Ngày tạo', 'Người tạo', 'Công ty', 'Tên khách', 'Người đặt', 'Ngày đến', 'Ngày đi', 'S.Phòng', 'S.Đêm', 'Giá phòng', 'Tiền phòng', 'Trạng thái', 'Đặt cọc?', 'Tiền tệ', 'Hạng phòng', 'Ghi chú'];
+      return route.fulfill({ contentType: 'text/html', body: `<table id="tb"><thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody></tbody></table>` });
+    }
+    return route.fulfill({ contentType: 'text/html', body: signedIn ? '<div id="_Lobby"></div>' : '<form>Login</form>' });
+  });
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 15_000 });
   const id = new URL(worker.url()).hostname;
   const page = await context.newPage();
@@ -19,7 +33,30 @@ try {
   assert.deepEqual(errors, []);
   const ping = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'PING' }));
   assert.deepEqual(ping, { ok: true, version: '0.1.0', loggedIn: false });
-  console.log('MV3 smoke PASS: service worker loaded; popup rendered; PING loggedIn=false; no page errors');
+  await page.waitForFunction(() => /No|Không/.test(document.querySelector('#oh-status').textContent));
+  assert.deepEqual(await page.evaluate(() => chrome.runtime.sendMessage({ type: 'OH_PING' })), { ok: true, loggedIn: false });
+  await page.locator('#oh-open').click();
+  // The login action reuses the existing One Hotel tab.
+  await page.waitForTimeout(100);
+  signedIn = true;
+  assert.deepEqual(await page.evaluate(() => chrome.runtime.sendMessage({ type: 'OH_PING' })), { ok: true, loggedIn: true });
+  // Exercise the actual built content script and preserve the correlation envelope.
+  const webOrigin = (process.env.TPN_WEB_ORIGINS ?? 'http://localhost:3000').split(',')[0].trim();
+  await context.route(`${webOrigin}/**`, route => route.fulfill({ contentType: 'text/html', body: '<html><body>Smoke</body></html>' }));
+  const web = await context.newPage();
+  await web.goto(webOrigin);
+  const fetched = await web.evaluate(() => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('OH bridge timeout')), 15_000);
+    window.addEventListener('message', event => {
+      if (event.data?.source === 'tpn-kbtt-ext' && event.data.id === 'oh-smoke') { clearTimeout(timer); resolve(event.data); }
+    });
+    window.postMessage({ source: 'tpn-web', id: 'oh-smoke', type: 'OH_FETCH', dateFrom: '2026-12-17', dateTo: '2027-12-17' }, location.origin);
+  }));
+  assert.deepEqual(fetched, { source: 'tpn-kbtt-ext', id: 'oh-smoke', ok: true, bookings: [] });
+  assert.deepEqual(errors, []);
+  console.log('MV3 smoke PASS: worker, popup, KBTT PING, OH login/PING, OH_FETCH through built web bridge; synthetic responses only');
 } finally {
   await context.close();
+  if (dirname(resolve(profile)) !== profileRoot) throw new Error('Unexpected smoke profile path');
+  await rm(profile, { recursive: true, force: true });
 }

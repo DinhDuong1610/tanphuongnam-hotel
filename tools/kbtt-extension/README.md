@@ -18,7 +18,7 @@ Bash:
 TPN_WEB_ORIGINS='https://hotel.example.vn,http://localhost:3000' npm run build -w @tpn/kbtt-extension
 ```
 
-Nếu không đặt biến, mặc định `http://localhost:3000`. Danh sách phân cách bằng dấu phẩy; mỗi phần phải là origin HTTP(S) đầy đủ, không có đường dẫn, dấu `/` cuối hoặc wildcard. Chỉ cấu hình những origin khách sạn tin cậy. Build đóng gói code và zod cục bộ vào `tools/kbtt-extension/dist/`, không dùng mã từ CDN. Manifest có quyền `tabs`, `scripting`, `storage`, `alarms`, hai host cổng và các origin web đã chọn. Chrome match pattern không phân biệt port; content script và service worker kiểm tra lại origin đầy đủ, gồm port, trước khi nhận yêu cầu.
+Nếu không đặt biến, mặc định `http://localhost:3000`. Danh sách phân cách bằng dấu phẩy; mỗi phần phải là origin HTTP(S) đầy đủ, không có đường dẫn, dấu `/` cuối hoặc wildcard. Chỉ cấu hình những origin khách sạn tin cậy. Build đóng gói code và zod cục bộ vào `tools/kbtt-extension/dist/`, không dùng mã từ CDN. Manifest có quyền `tabs`, `scripting`, `storage`, `alarms`, hai host cổng, host One Hotel và các origin web đã chọn. Chrome match pattern không phân biệt port; content script và service worker kiểm tra lại origin đầy đủ, gồm port, trước khi nhận yêu cầu.
 
 ## Cài và cập nhật
 
@@ -71,3 +71,26 @@ npm run build -w @tpn/kbtt-extension
 Unit test dùng Chrome APIs và dữ liệu giả lập, không gọi cổng thật. Test build dùng origins mẫu; chạy build cuối cùng với `TPN_WEB_ORIGINS` triển khai trước khi cài. Cần nghiệm thu đọc dữ liệu thật trên máy lễ tân với phiên cổng do người dùng tự đăng nhập.
 
 Smoke test tùy chọn: cài Chromium bằng `npx playwright install chromium`, rồi chạy `npm run test:smoke -w @tpn/kbtt-extension`. Lệnh build và nạp tiện ích thật vào Chromium headless, kiểm tra worker/popup/PING không đăng nhập; không gọi cổng thật. Profile thử nghiệm trống nằm trong `tools/kbtt-extension/node_modules/.smoke-profile` (git bỏ qua).
+
+## One Hotel
+
+Tiện ích cũng đọc đặt phòng từ `http://gialinh.onehotelonline.com` bằng phiên cookie của người dùng. Popup có trạng thái và nút **Đăng nhập One Hotel** riêng. Bấm nút để mở hoặc đưa tab One Hotel lên trước rồi tự đăng nhập. Không đọc/lưu cookie, mật khẩu hoặc localStorage; fetch và DOMParser chạy trong isolated world của tab One Hotel với `credentials: 'include'`.
+
+Có thể đổi host khi build bằng `$env:TPN_ONEHOTEL_ORIGIN = 'https://legacy.example.vn'` (một origin HTTP(S) chính xác, không có đường dẫn). Manifest chỉ thêm quyền host này; không thêm content script trên One Hotel. Build lại và Reload extension sau khi thay đổi cấu hình.
+
+Message dùng cùng envelope `source: 'tpn-web'`, `id`, phản hồi `source: 'tpn-kbtt-ext'`, `id`:
+
+```javascript
+window.postMessage({ source: 'tpn-web', id: 'oh-ping', type: 'OH_PING' }, location.origin);
+window.postMessage({ source: 'tpn-web', id: 'oh-login', type: 'OH_OPEN_LOGIN' }, location.origin);
+window.postMessage({ source: 'tpn-web', id: 'oh-fetch', type: 'OH_FETCH',
+  dateFrom: '2026-12-17', dateTo: '2028-01-31' }, location.origin);
+```
+
+- `OH_PING`: `{ok:true, loggedIn}`. GET RoomState phải có URL cuối không chứa `login` và có `#_Lobby` hoặc `simpletable`. Mở tab nền ở `/vi/LobbyManagement/RoomState` nếu chưa có tab.
+- `OH_OPEN_LOGIN`: mở/kích hoạt tab One Hotel và focus cửa sổ, trả `{ok:true}`.
+- `OH_FETCH`: ngày ISO hợp lệ, `dateFrom <= dateTo`; trả `{ok:true, bookings}` theo contract `onehotel-sync.ts`. Đọc BookingHistory với XHR header, 500 dòng/trang đến trang ngắn; dò cột theo tên tiêu đề. Đọc grid POST từng cửa sổ 90 ngày tới ngày đi xa nhất; nối phòng lẻ bằng resid, đoàn bằng resgroup, gộp các đêm liền nhau cùng đặt phòng và phòng, giữ metadata ô đầu.
+- Chung hàng đợi với KBTT, nghỉ ít nhất 1 giây giữa các request. Hạn 60 giây cho một lượt OH_FETCH gồm tải tab, kiểm tra phiên, tất cả trang và grid; thời gian chờ hàng đợi không tính vào hạn này. Timeout trả lỗi thay vì dữ liệu một phần.
+- Lỗi: `NOT_LOGGED_IN`, `PORTAL_ERROR`, `PARSE_ERROR` (thiếu bảng/cột, ngày/tiền/grid sai cấu trúc), `TIMEOUT`. Không trả body lỗi hay thông tin phiên ra web.
+
+`npm test -w @tpn/kbtt-extension` dùng Chromium từ Playwright để chạy DOMParser thật với HTML tổng hợp và tên khách giả. Cài Chromium bằng `npx playwright install chromium` nếu thiếu. Smoke kiểm tra worker/popup, đăng nhập One Hotel giả lập và OH_FETCH qua content script đã build, không gọi nguồn thật. Chưa nghiệm thu phiên One Hotel thật tại máy lễ tân.
