@@ -13,6 +13,7 @@ import {
 } from "@tpn/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { groupFailureReason } from "../src/portal-sync/portal-sync.helpers";
 import { FinanceService } from "../src/finance/finance.service";
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/prisma.module";
@@ -948,6 +949,400 @@ describe("BE-16 portal sync HTTP + test database (fake fixtures only)", () => {
       error: "INFRA_ERROR",
     }).expect(200);
   });
+  it.each(["one-batch", "forward-batches", "reverse-batches"] as const)(
+    "keeps same-day turnover as two stays with original timestamps (%s)",
+    async (mode) => {
+      const month = {
+        "one-batch": "07",
+        "forward-batches": "08",
+        "reverse-batches": "09",
+      }[mode];
+      const next = (await post("runs", { trigger: "MANUAL" }).expect(201)).body
+        .id;
+      const partyA = {
+        ...row(`night-a-${month}`, "B16-4"),
+        ngayDenCslt: time(`2044-${month}-08`, "12:00:00"),
+        ngayDiCslt: time(`2044-${month}-10`, "14:00:00"),
+      };
+      const partyB = {
+        ...row(`night-b-${month}`, "B16-4"),
+        ngayDenCslt: time(`2044-${month}-10`, "12:00:00"),
+        ngayDiCslt: time(`2044-${month}-12`, "10:00:00"),
+      };
+      const batches =
+        mode === "one-batch"
+          ? [[partyB, partyA]]
+          : mode === "forward-batches"
+            ? [[partyA], [partyB]]
+            : [[partyB], [partyA]];
+      let created = 0;
+      for (const rows of batches) {
+        const result = (
+          await post(`runs/${next}/batches`, { kind: "VN", rows }).expect(200)
+        ).body;
+        expect(result.skipped).toEqual([]);
+        created += result.staysCreated;
+      }
+      expect(created).toBe(2);
+      const stayA = await db.reservationRoom.findUniqueOrThrow({
+        where: { legacyCode: `KBTT:B16-4:2044-${month}-08` },
+      });
+      const stayB = await db.reservationRoom.findUniqueOrThrow({
+        where: { legacyCode: `KBTT:B16-4:2044-${month}-10` },
+      });
+      expect(stayA.departureAt.toISOString()).toBe(
+        new Date(partyA.ngayDiCslt).toISOString(),
+      );
+      expect(stayB.arrivalAt.toISOString()).toBe(
+        new Date(partyB.ngayDenCslt).toISOString(),
+      );
+      expect(stayA.departureAt.getTime()).toBeGreaterThan(
+        stayB.arrivalAt.getTime(),
+      );
+      for (const stay of [stayA, stayB]) {
+        expect(
+          await db.reservationGuest.count({
+            where: { reservationRoomId: stay.id },
+          }),
+        ).toBe(1);
+        const payment = await db.invoicePayment.findFirstOrThrow({
+          where: { invoice: { reservationId: stay.reservationId } },
+        });
+        expect(payment.amountVnd).toBe(640000n); // two independent two-night parties
+      }
+      const before = await counts();
+      expect(
+        (
+          await post(`runs/${next}/batches`, {
+            kind: "VN",
+            rows: [partyB, partyA],
+          }).expect(200)
+        ).body,
+      ).toMatchObject({ created: 0, staysCreated: 0, skipped: [] });
+      expect(await counts()).toEqual(before);
+      await post(`runs/${next}/finish`, { status: "SUCCESS" }).expect(200);
+    },
+  );
+  it("joins next-day companions who share a hotel night", async () => {
+    const next = (await post("runs", { trigger: "MANUAL" }).expect(201)).body
+      .id;
+    const first = {
+      ...row("night-companion-first", "B16-5"),
+      ngayDenCslt: time("2044-10-08", "23:30:00"),
+      ngayDiCslt: time("2044-10-11", "14:00:00"),
+    };
+    const companion = {
+      ...row("night-companion-next", "B16-5"),
+      ngayDenCslt: time("2044-10-09", "00:30:00"),
+      ngayDiCslt: time("2044-10-12", "06:00:00"),
+    };
+    await post(`runs/${next}/batches`, { kind: "VN", rows: [first] }).expect(
+      200,
+    );
+    const stay = await db.reservationRoom.findUniqueOrThrow({
+      where: { legacyCode: "KBTT:B16-5:2044-10-08" },
+    });
+    const originalPayment = await db.invoicePayment.findFirstOrThrow({
+      where: { invoice: { reservationId: stay.reservationId } },
+    });
+    expect(
+      (
+        await post(`runs/${next}/batches`, {
+          kind: "VN",
+          rows: [companion],
+        }).expect(200)
+      ).body,
+    ).toMatchObject({ created: 1, staysCreated: 0, skipped: [] });
+    expect(
+      await db.reservationGuest.count({
+        where: { reservationRoomId: stay.id },
+      }),
+    ).toBe(2);
+    const updated = await db.reservationRoom.findUniqueOrThrow({
+      where: { id: stay.id },
+    });
+    expect(updated.arrivalAt.toISOString()).toBe(
+      new Date(first.ngayDenCslt).toISOString(),
+    );
+    expect(updated.departureAt.toISOString()).toBe(
+      new Date(companion.ngayDiCslt).toISOString(),
+    );
+    expect(
+      (
+        await db.invoicePayment.findUniqueOrThrow({
+          where: { id: originalPayment.id },
+        })
+      ).amountVnd,
+    ).toBe(1280000n); // Oct 8 -> Oct 12: four nights
+    expect(
+      await db.invoicePayment.count({
+        where: { invoice: { reservationId: stay.reservationId } },
+      }),
+    ).toBe(1);
+    await post(`runs/${next}/finish`, { status: "SUCCESS" }).expect(200);
+  });
+  it("does not attach turnover to a manual stay or mistake that manual stay for a bridge", async () => {
+    const next = (await post("runs", { trigger: "MANUAL" }).expect(201)).body
+      .id;
+    const manual = await db.reservationRoom.findFirstOrThrow({
+      where: { reservationId: manualId },
+    });
+    // Manual leaves Jan 4 at 10:00, portal party arrives two hours earlier on Jan 4.
+    const turnover = {
+      ...row("night-manual-turnover", "B16-3"),
+      ngayDiDuKien: time("2043-01-06", "12:00:00"),
+      ngayDenCslt: time("2043-01-04", "08:00:00"),
+      ngayDiCslt: time("2043-01-06", "12:00:00"),
+    };
+    const response = (
+      await post(`runs/${next}/batches`, {
+        kind: "VN",
+        rows: [turnover],
+      }).expect(200)
+    ).body;
+    expect(response).toMatchObject({
+      created: 1,
+      staysCreated: 1,
+      skipped: [],
+    });
+    const stored = await db.portalDeclaration.findUniqueOrThrow({
+      where: { kind_portalId: { kind: "VN", portalId: turnover.id } },
+      include: { reservationGuest: { include: { reservationRoom: true } } },
+    });
+    expect(stored.reservationGuest!.reservationRoomId).not.toBe(manual.id);
+    expect(
+      stored.reservationGuest!.reservationRoom.arrivalAt.toISOString(),
+    ).toBe(new Date(turnover.ngayDenCslt).toISOString());
+    expect(
+      await db.reservationRoom.findUniqueOrThrow({ where: { id: manual.id } }),
+    ).toEqual(manual);
+    expect(await db.invoice.count({ where: { reservationId: manualId } })).toBe(
+      0,
+    );
+    // A companion shares Jan 5 with the portal party; manual's Jan 4 checkout shares no night.
+    const companion = {
+      ...row("night-manual-companion", "B16-3"),
+      ngayDenCslt: time("2043-01-05", "09:00:00"),
+      ngayDiCslt: time("2043-01-07", "12:00:00"),
+    };
+    expect(
+      (
+        await post(`runs/${next}/batches`, {
+          kind: "VN",
+          rows: [companion],
+        }).expect(200)
+      ).body,
+    ).toMatchObject({ staysCreated: 0, skipped: [] });
+    await post(`runs/${next}/finish`, { status: "SUCCESS" }).expect(200);
+  });
+  it("enforces shared-night exclusions for portal and mixed pairs in the database", async () => {
+    const portal = await db.reservationRoom.findUniqueOrThrow({
+      where: { legacyCode: "KBTT:B16-4:2043-01-01" },
+    });
+    const manual = await db.reservationRoom.findFirstOrThrow({
+      where: { reservationId: manualId },
+    });
+    for (const testCase of [
+      {
+        roomId: portal.roomId,
+        legacyCode: "KBTT:night-guard-portal",
+        arrivalAt: new Date(time("2043-01-01", "12:00:00")),
+        departureAt: new Date(time("2043-01-01", "14:00:00")),
+      },
+      {
+        roomId: manual.roomId,
+        legacyCode: "KBTT:night-guard-mixed",
+        arrivalAt: new Date(time("2043-01-02", "12:00:00")),
+        departureAt: new Date(time("2043-01-03", "14:00:00")),
+      },
+    ]) {
+      let rejection: unknown;
+      try {
+        await db.reservationRoom.create({
+          data: {
+            ...testCase,
+            reservationId: portal.reservationId,
+            roomClassId: portal.roomClassId,
+            priceTypeId: portal.priceTypeId,
+            status: "CHECKED_OUT",
+          },
+        });
+      } catch (error) {
+        rejection = error;
+      }
+      expect(groupFailureReason(rejection)).toBe("ROOM_OVERLAP");
+      expect(
+        await db.reservationRoom.findUnique({
+          where: { legacyCode: testCase.legacyCode },
+        }),
+      ).toBeNull();
+    }
+  });
+  it.each(["one-batch", "forward-batches", "reverse-batches"] as const)(
+    "caps late portal checkout at the next party after planned departure (%s)",
+    async (mode) => {
+      const month = {
+        "one-batch": "01",
+        "forward-batches": "02",
+        "reverse-batches": "03",
+      }[mode];
+      const turnoverDay = mode === "one-batch" ? 11 : 10;
+      const turnover = String(turnoverDay);
+      const recorded = String(turnoverDay + 2);
+      const next = (await post("runs", { trigger: "MANUAL" }).expect(201)).body
+        .id;
+      const first = {
+        ...row(`late-first-${month}`, "B16-4"),
+        ngayDenCslt: time(`2045-${month}-08`, "14:00:00"),
+        ngayDiDuKien: time(`2045-${month}-10`, "12:00:00"),
+        ngayDiCslt: time(`2045-${month}-${recorded}`, "16:00:00"),
+      };
+      const second = {
+        ...row(`late-second-${month}`, "B16-4"),
+        ngayDenCslt: time(`2045-${month}-${turnover}`, "12:00:00"),
+        ngayDiDuKien: time(`2045-${month}-13`, "12:00:00"),
+        ngayDiCslt: time(`2045-${month}-13`, "15:00:00"),
+      };
+      const batches =
+        mode === "one-batch"
+          ? [[second, first]]
+          : mode === "forward-batches"
+            ? [[first], [second]]
+            : [[second], [first]];
+      let previousPayment: string | undefined;
+      for (const [index, rows] of batches.entries()) {
+        const result = (
+          await post(`runs/${next}/batches`, { kind: "VN", rows }).expect(200)
+        ).body;
+        expect(result.skipped).toEqual([]);
+        if (mode === "forward-batches" && index === 0) {
+          const stay = await db.reservationRoom.findUniqueOrThrow({
+            where: { legacyCode: `KBTT:B16-4:2045-${month}-08` },
+          });
+          const payment = await db.invoicePayment.findFirstOrThrow({
+            where: { invoice: { reservationId: stay.reservationId } },
+          });
+          previousPayment = payment.id;
+          expect(payment.amountVnd).toBe(1280000n);
+        }
+      }
+      const stays = await db.reservationRoom.findMany({
+        where: { legacyCode: { startsWith: `KBTT:B16-4:2045-${month}` } },
+        orderBy: { arrivalAt: "asc" },
+      });
+      expect(stays).toHaveLength(2);
+      const oldStay = stays[0]!,
+        newStay = stays[1]!;
+      expect(oldStay.departureAt.toISOString()).toBe(
+        new Date(time(`2045-${month}-${turnover}`, "00:00:00")).toISOString(),
+      );
+      expect(oldStay.checkedOutAt).toEqual(oldStay.departureAt);
+      expect(oldStay.status).toBe("CHECKED_OUT");
+      expect(newStay.arrivalAt.toISOString()).toBe(
+        new Date(second.ngayDenCslt).toISOString(),
+      );
+      const payment = await db.invoicePayment.findFirstOrThrow({
+        where: { invoice: { reservationId: oldStay.reservationId } },
+      });
+      expect(payment.amountVnd).toBe(BigInt(turnoverDay - 8) * 320000n); // Two or three nights at the flat rack rate, with no late fees.
+      if (previousPayment) expect(payment.id).toBe(previousPayment);
+      expect(
+        await db.invoicePayment.count({
+          where: { invoice: { reservationId: oldStay.reservationId } },
+        }),
+      ).toBe(1);
+      expect(
+        await db.roomNight.count({ where: { reservationRoomId: oldStay.id } }),
+      ).toBe(turnoverDay - 8);
+      expect(
+        (
+          await db.portalDeclaration.findUniqueOrThrow({
+            where: { kind_portalId: { kind: "VN", portalId: first.id } },
+          })
+        ).departedAt!.toISOString(),
+      ).toBe(new Date(first.ngayDiCslt).toISOString());
+      const board = BoardResponse.parse(
+        (
+          await request(app.getHttpServer())
+            .get("/api/v1/frontdesk/board")
+            .query({ from: `2045-${month}-08`, days: 14 })
+            .set("Cookie", cookie)
+            .expect(200)
+        ).body,
+      );
+      expect(
+        board.segments.find((s) => s.reservationRoomId === oldStay.id)?.status,
+      ).toBe("CHECKED_OUT");
+      expect(
+        board.segments.find((s) => s.reservationRoomId === newStay.id)?.status,
+      ).toBe("CHECKED_OUT"); // Recorded at 15:00, still never LATE_CHECKED_OUT.
+      const before = await counts();
+      expect(
+        (
+          await post(`runs/${next}/batches`, {
+            kind: "VN",
+            rows: [second, first],
+          }).expect(200)
+        ).body,
+      ).toMatchObject({ created: 0, staysCreated: 0, skipped: [] });
+      expect(await counts()).toEqual(before);
+      expect(
+        (
+          await db.invoicePayment.findUniqueOrThrow({
+            where: { id: payment.id },
+          })
+        ).amountVnd,
+      ).toBe(BigInt(turnoverDay - 8) * 320000n);
+      await post(`runs/${next}/finish`, { status: "SUCCESS" }).expect(200);
+    },
+  );
+  it.each([false, true])(
+    "joins a next-day companion before planned departure (reverse=%s)",
+    async (reverse) => {
+      const month = reverse ? "05" : "04";
+      const next = (await post("runs", { trigger: "MANUAL" }).expect(201)).body
+        .id;
+      const first = {
+        ...row(`planned-first-${month}`, "B16-5"),
+        ngayDenCslt: time(`2045-${month}-08`),
+        ngayDiDuKien: time(`2045-${month}-11`),
+        ngayDiCslt: time(`2045-${month}-12`, "16:00:00"),
+      };
+      const companion = {
+        ...row(`planned-companion-${month}`, "B16-5"),
+        ngayDenCslt: time(`2045-${month}-09`),
+        ngayDiDuKien: time(`2045-${month}-12`),
+        ngayDiCslt: time(`2045-${month}-12`, "14:00:00"),
+      };
+      for (const row of reverse ? [companion, first] : [first, companion])
+        expect(
+          (
+            await post(`runs/${next}/batches`, {
+              kind: "VN",
+              rows: [row],
+            }).expect(200)
+          ).body.skipped,
+        ).toEqual([]);
+      const stays = await db.reservationRoom.findMany({
+        where: { legacyCode: { startsWith: `KBTT:B16-5:2045-${month}` } },
+      });
+      expect(stays).toHaveLength(1);
+      const stay = stays[0]!;
+      expect(
+        await db.reservationGuest.count({
+          where: { reservationRoomId: stay.id },
+        }),
+      ).toBe(2);
+      expect(
+        (
+          await db.invoicePayment.findFirstOrThrow({
+            where: { invoice: { reservationId: stay.reservationId } },
+          })
+        ).amountVnd,
+      ).toBe(1280000n);
+      await post(`runs/${next}/finish`, { status: "SUCCESS" }).expect(200);
+    },
+  );
   it("expires abandoned runs after thirty minutes on next start", async () => {
     const stale = await db.portalSyncRun.create({
       data: {

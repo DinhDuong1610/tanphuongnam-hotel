@@ -1,6 +1,8 @@
 ﻿import { describe, expect, it } from "vitest";
 import {
   declarationInterval,
+  partyInterval,
+  sameParty,
   intervalGroups,
   overlaps,
   groupFailureReason,
@@ -154,7 +156,7 @@ describe("KBTT normalization (fake data)", () => {
       departedAt: new Date("2043-01-01T12:00:00+07:00"),
       expectedDepartureAt: null,
     });
-    expect(oneNight.end - oneNight.start).toBe(86400000);
+    expect(oneNight.end - oneNight.start).toBe(1);
     expect(
       declarationInterval({
         arrivalAt,
@@ -166,7 +168,66 @@ describe("KBTT normalization (fake data)", () => {
     expect(
       declarationInterval({ arrivalAt, departedAt: null, expectedDepartureAt })
         .end,
-    ).toBe(expectedDepartureAt.getTime());
+    ).toBe(Date.parse("2043-01-04") / 86400000);
+  });
+  it("compares business nights for same-day turnover, not overlapping checkout/checkin hours", () => {
+    const interval = (arrival: string, departure: string) =>
+      declarationInterval({
+        arrivalAt: new Date(arrival),
+        departedAt: new Date(departure),
+        expectedDepartureAt: null,
+      });
+    const partyA = interval(
+      "2044-07-08T12:00:00+07:00",
+      "2044-07-10T14:00:00+07:00",
+    );
+    const partyB = interval(
+      "2044-07-10T12:00:00+07:00",
+      "2044-07-12T10:00:00+07:00",
+    );
+    expect(overlaps(partyA, partyB)).toBe(false);
+    const companion = interval(
+      "2044-07-09T23:00:00+07:00",
+      "2044-07-11T06:00:00+07:00",
+    );
+    expect(overlaps(partyA, companion)).toBe(true);
+    expect(partyA.end).toBe(partyB.start);
+    // UTC dates differ from the Vietnam arrival date; host timezone is irrelevant.
+    expect(interval("2044-07-07T18:00:00Z", "2044-07-09T17:30:00Z")).toEqual(
+      partyA,
+    );
+  });
+  it("separates delayed checkout from companions using maximum planned departure", () => {
+    const make = (arrival: string, expected: string, actual: string) => ({
+      roomNumber: "101",
+      arrivalAt: new Date(`${arrival}T14:00:00+07:00`),
+      expectedDepartureAt: new Date(`${expected}T12:00:00+07:00`),
+      departedAt: new Date(`${actual}T16:00:00+07:00`),
+    });
+    const old = make("2045-01-08", "2045-01-10", "2045-01-12");
+    const next = make("2045-01-10", "2045-01-13", "2045-01-13");
+    const companion = make("2045-01-09", "2045-01-12", "2045-01-12");
+    expect(overlaps(declarationInterval(old), declarationInterval(next))).toBe(
+      true,
+    );
+    expect(sameParty(partyInterval([old]), partyInterval([next]))).toBe(false);
+    const dayUse = { ...old, expectedDepartureAt: old.arrivalAt };
+    expect(partyInterval([dayUse]).plannedEnd).toBe(
+      Date.parse("2045-01-09") / 86400000,
+    );
+    expect(sameParty(partyInterval([next]), partyInterval([old]))).toBe(false);
+    expect(intervalGroups([next, old])).toHaveLength(2);
+    expect(sameParty(partyInterval([old]), partyInterval([companion]))).toBe(
+      true,
+    );
+    expect(partyInterval([old, companion]).plannedEnd).toBe(
+      Date.parse("2045-01-12") / 86400000,
+    );
+    expect(intervalGroups([next, companion, old])).toHaveLength(1);
+    expect(
+      partyInterval([old, { ...companion, expectedDepartureAt: null }])
+        .plannedEnd,
+    ).toBe(Date.parse("2045-01-10") / 86400000);
   });
   it("classifies only data failures, without returning raw database messages", () => {
     expect(

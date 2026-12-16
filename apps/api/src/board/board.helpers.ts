@@ -49,6 +49,7 @@ export function effectiveDeparture(
 }
 
 export interface StatusInput {
+  legacyCode?: string | null;
   status: ReservationRoomStatus;
   arrivalAt: Date;
   departureAt: Date;
@@ -65,6 +66,7 @@ export function deriveBoardStatus(
 ): BoardStatus {
   if (input.status === "NO_SHOW") return "NO_SHOW";
   if (input.status === "CHECKED_OUT") {
+    if (input.legacyCode?.startsWith("KBTT:")) return "CHECKED_OUT";
     const noon = new Date(
       `${serializeHotelDate(input.departureAt)}T12:00:00+07:00`,
     );
