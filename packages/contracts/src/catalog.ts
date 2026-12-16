@@ -34,8 +34,14 @@ export const Room = z.object({
   isVirtual: z.boolean(),
   hkStatus: HousekeepingStatus,
   hkNote: z.string().nullable(),
+  /** Hidden rooms are left out of the board, availability and room pickers (unless they hold a booking in view). */
+  hidden: z.boolean(),
 });
 export type Room = z.infer<typeof Room>;
+
+/** PATCH /rooms/:id/visibility — toggled on the rates page. Returns Room. */
+export const UpdateRoomVisibilityRequest = z.object({ hidden: z.boolean() }).strict();
+export type UpdateRoomVisibilityRequest = z.infer<typeof UpdateRoomVisibilityRequest>;
 
 export const Contact = z.object({ id: Uuid, companyId: Uuid, name: z.string(), phone: z.string().nullable(), email: z.string().nullable() });
 export const Company = z.object({
