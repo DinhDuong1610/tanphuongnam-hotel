@@ -1,0 +1,24 @@
+{
+  "name": "@tpn/kbtt-extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --maxWorkers=1",
+    "test:smoke": "npm run build && node scripts/smoke.mjs"
+  },
+  "dependencies": { "@tpn/contracts": "*", "zod": "^4.1.0" },
+  "devDependencies": {
+    "@types/chrome": "^0.1.0",
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.27.0",
+    "eslint": "^9.39.0",
+    "playwright": "^1.66.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.48.0",
+    "vitest": "^5.1.2"
+  }
+}
