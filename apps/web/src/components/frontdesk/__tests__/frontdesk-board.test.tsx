@@ -64,13 +64,18 @@ describe('FrontdeskBoard component', () => {
     vi.useRealTimers();
   });
 
-  it('renders 44 room rows, day headers, all 12 legend counters, and BOARD_STATUS_META colors', async () => {
+  it('removes board title/description header, renders 40 visible room rows, day headers, all 12 legend counters, and BOARD_STATUS_META colors', async () => {
     renderFrontdeskBoard();
 
     const grid = await screen.findByTestId('board-grid');
     const rows = within(grid).getAllByRole('row');
-    // 1 sticky header row + 44 room rows
-    expect(rows).toHaveLength(45);
+    // 1 sticky header row + 40 visible room rows (801, 802, 9000, 9001 hidden)
+    expect(rows).toHaveLength(41);
+    expect(screen.queryByRole('heading', { name: 'Tiền sảnh' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sơ đồ Gantt/)).not.toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeInTheDocument();
+    expect(screen.queryByTestId('board-row-801')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('board-row-9000')).not.toBeInTheDocument();
 
     // 4 sticky left headers + 14 day headers
     const headers = within(rows[0]!).getAllByRole('columnheader');
@@ -291,5 +296,30 @@ describe('FrontdeskBoard component', () => {
 
     await user.click(screen.getByTestId('range-21'));
     await screen.findByTestId('board-empty');
+  });
+
+  it('filters hidden rooms client-side unless they hold an in-window segment', async () => {
+    server.use(
+      http.get(/\/api\/v1\/frontdesk\/board(?:\?.*)?$/, ({ request }) => {
+        const url = new URL(request.url);
+        const from = url.searchParams.get('from') ?? '2026-12-13';
+        const days = Number(url.searchParams.get('days') ?? 14);
+        // Simulate an unfiltered board response containing all 44 rooms (no hidden room has segments)
+        return HttpResponse.json(
+          buildMockBoardResponse(from, days, {
+            todayIso: '2026-12-13',
+            hiddenRoomIds: new Set(),
+          }),
+        );
+      }),
+    );
+
+    renderFrontdeskBoard();
+    const grid = await screen.findByTestId('board-grid');
+    await waitFor(() => {
+      expect(within(grid).getAllByRole('row')).toHaveLength(41);
+    });
+    expect(screen.queryByTestId('board-row-801')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('board-row-9000')).not.toBeInTheDocument();
   });
 });

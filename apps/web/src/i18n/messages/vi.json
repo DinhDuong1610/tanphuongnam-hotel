@@ -3,7 +3,7 @@
     "hotelName": "Tân Phương Nam Hotel",
     "shortName": "TPN Lễ tân",
     "subtitle": "Hệ thống quản lý lễ tân & thu ngân",
-    "location": "Đà Nẵng · 44 phòng",
+    "location": "Đà Nẵng",
     "loadingSession": "Đang tải phiên làm việc...",
     "mockHint": "Chế độ mô phỏng (MSW): minh / ChangeMe@123 (hoặc huyen để thử đổi mật khẩu lần đầu)"
   },
@@ -199,7 +199,7 @@
     "placeholderHint": "Khung giao diện và phân quyền phiên đăng nhập đã sẵn sàng. Chức năng chi tiết sẽ được triển khai ở mốc tiếp theo theo kế hoạch dự án.",
     "frontdesk": {
       "title": "Tiền sảnh",
-      "description": "Sơ đồ Gantt 44 phòng theo ngày (2 tuần / 3 tuần / tháng), bộ đếm trạng thái và thao tác nhanh lễ tân."
+      "description": "Sơ đồ Gantt phòng theo ngày (2 tuần / 3 tuần / tháng), bộ đếm trạng thái và thao tác nhanh lễ tân."
     },
     "housekeeping": {
       "title": "Buồng phòng",
@@ -939,7 +939,19 @@
     "validationUsd": "Giá USD không hợp lệ (tối đa 2 số lẻ, không âm).",
     "validationStdPersons": "Số người chuẩn phải từ 1 đến 10.",
     "neverUpdated": "Chưa sửa",
-    "updatedByAt": "{user} · {time}"
+    "updatedByAt": "{user} · {time}",
+    "visibility": {
+      "title": "Phòng hiển thị",
+      "description": "Bật công tắc để hiển thị phòng trên sơ đồ Tiền sảnh, tìm phòng trống, buồng phòng và danh sách chọn phòng. Tắt để ẩn các phòng không bán hoặc phòng ảo.",
+      "summaryBadge": "{visible} / {total} phòng hiển thị",
+      "classCount": "{visible}/{total} hiển thị",
+      "virtualBadge": "Ảo",
+      "hiddenBadge": "Đã ẩn",
+      "switchAria": "Hiển thị phòng {room} ({roomClass})",
+      "shownToast": "Đã bật hiển thị phòng {room}.",
+      "hiddenToast": "Đã ẩn phòng {room}.",
+      "errorToast": "Không thể cập nhật trạng thái hiển thị phòng."
+    }
   },
   "apiErrors": {
     "ROOM_OVERLAP": "Phòng đã có đặt chỗ trùng lịch trong khoảng thời gian này.",

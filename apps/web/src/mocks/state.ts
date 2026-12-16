@@ -61,6 +61,7 @@ import {
   type StayRow,
   type UpdatePaymentVoucher,
   UpdateRoomClassPriceRequest,
+  UpdateRoomVisibilityRequest,
 } from '@tpn/contracts';
 import { addDaysIso, todayHotelIso, toHotelDayjs } from '@tpn/ui';
 import type { z } from 'zod';
@@ -430,6 +431,26 @@ export function updateMockRoomClassPrice(
   return updated;
 }
 
+export function updateMockRoomVisibility(
+  id: string,
+  input: z.infer<typeof UpdateRoomVisibilityRequest>,
+): Room {
+  const index = roomsState.findIndex((r) => r.id === id);
+  if (index < 0) {
+    throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy phòng.');
+  }
+  const updated = Room.parse({
+    ...roomsState[index]!,
+    hidden: input.hidden,
+  });
+  roomsState[index] = updated;
+  return updated;
+}
+
+export function getHiddenRoomIds(): Set<string> {
+  return new Set(roomsState.filter((r) => r.hidden).map((r) => r.id));
+}
+
 export function getMockCatalogSnapshot(): CatalogResponse {
   const sortedCompanies = [...companiesState].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
   return CatalogResponse.parse({
@@ -639,7 +660,7 @@ export function computeMockAvailability(
     : getMockRoomClasses();
 
   const byClass = targetClasses.map((rc) => {
-    const roomsInClass = roomsState.filter((r) => r.roomClassId === rc.id);
+    const roomsInClass = roomsState.filter((r) => r.roomClassId === rc.id && !r.hidden);
     const freeCount = roomsInClass.filter(
       (r) => !UNBOOKABLE_HK_STATUSES.has(r.hkStatus) && !occupiedRoomIds.has(r.id),
     ).length;
@@ -657,6 +678,7 @@ export function computeMockAvailability(
   const freeRooms = roomsState
     .filter(
       (r) =>
+        !r.hidden &&
         targetClassCodes.has(r.roomClassCode) &&
         !UNBOOKABLE_HK_STATUSES.has(r.hkStatus) &&
         !occupiedRoomIds.has(r.id),
@@ -1469,7 +1491,7 @@ export function autoAssignMockReservation(reservationId: string): Reservation {
 
   const busy = getAllActiveRoomIntervals().map((item) => ({ ...item }));
   const sortedBookableRooms = [...roomsState]
-    .filter((r) => !UNBOOKABLE_HK_STATUSES.has(r.hkStatus))
+    .filter((r) => !r.hidden && !UNBOOKABLE_HK_STATUSES.has(r.hkStatus))
     .sort((a, b) => a.number.localeCompare(b.number, 'en', { numeric: true }));
 
   const assignments = new Map<string, Room>();
@@ -3256,6 +3278,7 @@ export function getMockHousekeepingBoard(
 
   const filteredRooms = roomsState
     .filter((room) => {
+      if (room.hidden) return false;
       if (query.floor !== undefined && room.floor !== query.floor) return false;
       if (query.status !== undefined && room.hkStatus !== query.status) return false;
       return true;
@@ -3357,7 +3380,7 @@ export function setMockRoomsHkStatus(
 }
 
 export function cleanMockFloor(floor: number): z.infer<typeof CleanFloorResponse> {
-  const floorRooms = roomsState.filter((r) => r.floor === floor);
+  const floorRooms = roomsState.filter((r) => r.floor === floor && !r.hidden);
   if (floorRooms.length === 0) {
     throw new MockHttpError(404, 'NOT_FOUND', 'Không tìm thấy tầng yêu cầu.');
   }

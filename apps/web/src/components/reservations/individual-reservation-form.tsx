@@ -224,7 +224,7 @@ export function IndividualReservationForm({
 
     if (initialPrefill.roomId && !current.roomClassId) {
       const prefillRoom = catalog.rooms.find((r) => r.id === initialPrefill.roomId);
-      if (prefillRoom) {
+      if (prefillRoom && !prefillRoom.hidden) {
         setValue('roomClassId', prefillRoom.roomClassId);
         setValue('roomId', prefillRoom.id);
       }
@@ -258,7 +258,8 @@ export function IndividualReservationForm({
 
     if (currentRoomId) {
       const stillFree = avail.freeRooms.some((r) => r.roomId === currentRoomId);
-      if (!stillFree) {
+      const isHidden = catalog.rooms.some((r) => r.id === currentRoomId && r.hidden);
+      if (!stillFree || isHidden) {
         setValue('roomId', null);
       }
     }

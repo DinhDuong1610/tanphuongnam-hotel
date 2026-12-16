@@ -69,6 +69,7 @@ test.describe('Feature Flags OFF (FE-13: Residence & Invoices hidden by default)
     // 1. Desktop navigation hides "Khai báo lưu trú" and "Danh sách thanh toán", keeps others + Báo cáo
     const nav = page.getByRole('navigation');
     await expect(nav.getByRole('link', { name: 'Báo cáo' })).toBeVisible();
+    await expect(nav.getByRole('button', { name: 'Khai báo lưu trú' })).toHaveCount(0);
     await expect(nav.getByRole('link', { name: 'Khai báo lưu trú' })).toHaveCount(0);
 
     await nav.getByRole('button', { name: 'Quản lý thanh toán' }).click();

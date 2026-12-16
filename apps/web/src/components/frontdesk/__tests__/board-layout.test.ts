@@ -11,6 +11,7 @@ import {
   sortBoardRooms,
 } from '@/components/frontdesk/board-layout';
 import { buildMockBoardResponse } from '@/mocks/data/board';
+import { mockCatalog } from '@/mocks/data/catalog';
 
 function makeSegment(overrides: Partial<BoardSegment> = {}): BoardSegment {
   return {
@@ -271,13 +272,16 @@ describe('board-layout math', () => {
 });
 
 describe('MSW mock board data', () => {
-  it('validates against BoardResponse and keeps all 12 legend counters consistent', () => {
+  it('validates against BoardResponse, excludes hidden rooms by default, and keeps all 12 legend counters consistent', () => {
     const today = '2026-12-13';
     for (const days of [14, 21, 31] as const) {
       const response = buildMockBoardResponse(today, days, { todayIso: today });
       const parsed = BoardResponse.safeParse(response);
       expect(parsed.success).toBe(true);
-      expect(response.rooms).toHaveLength(44);
+      expect(response.rooms).toHaveLength(40);
+      expect(response.rooms.some((r) => ['801', '802', '9000', '9001'].includes(r.number))).toBe(
+        false,
+      );
       expect(response.unassigned.length).toBeGreaterThanOrEqual(1);
 
       for (const status of BoardStatus.options) {
@@ -286,7 +290,79 @@ describe('MSW mock board data', () => {
       expect(response.counters.EMPTY).toBeGreaterThan(0);
 
       const counterSum = BOARD_LEGEND_ORDER.reduce((acc, s) => acc + response.counters[s], 0);
-      expect(counterSum).toBe(44);
+      expect(counterSum).toBe(40);
     }
+  });
+
+  it('keeps a hidden room on the board when it holds an in-window segment while counters ignore hidden rooms', () => {
+    const today = '2026-12-13';
+    const room801 = mockCatalog.rooms.find((r) => r.number === '801')!;
+    const response = buildMockBoardResponse(today, 14, {
+      todayIso: today,
+      extraReservations: [
+        {
+          id: '00000000-0299-4000-8000-000000000001',
+          code: 'W099999',
+          kind: 'INDIVIDUAL',
+          createdAt: `${today}T09:00:00+07:00`,
+          createdBy: 'Minh',
+          companyId: null,
+          contactId: null,
+          customerTypeId: null,
+          marketId: null,
+          provinceId: null,
+          salePlaceId: null,
+          bookerName: 'Khách phòng ẩn',
+          bookerPhone: null,
+          bookerEmail: null,
+          fax: null,
+          groupCode: null,
+          groupName: null,
+          otaRef: null,
+          paymentMethodId: mockCatalog.paymentMethods[0]!.id,
+          currency: 'VND',
+          exchangeRate: 1,
+          companyPaysRoom: false,
+          companyPaysService: false,
+          hidePriceOnInvoice: false,
+          showGuestName: true,
+          confirmed: true,
+          note: null,
+          rooms: [
+            {
+              id: '00000000-0199-4000-8000-000000000001',
+              roomClassId: room801.roomClassId,
+              roomClassCode: room801.roomClassCode,
+              roomId: room801.id,
+              roomNumber: '801',
+              arrivalAt: `${today}T14:00:00+07:00`,
+              departureAt: '2026-12-15T12:00:00+07:00',
+              nights: 2,
+              adults: 1,
+              children: 0,
+              breakfast: 0,
+              priceTypeId: mockCatalog.priceTypes[0]!.id,
+              fixedPrice: false,
+              discountPercent: 0,
+              discountAmountVnd: 0,
+              status: 'CONFIRMED',
+              checkedInAt: null,
+              checkedOutAt: null,
+              roomNights: [],
+              totalVnd: 2_400_000,
+              depositVnd: 0,
+              paidVnd: 0,
+              remainingVnd: 2_400_000,
+              guests: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(response.rooms.some((r) => r.number === '801')).toBe(true);
+    expect(response.rooms.some((r) => r.number === '802')).toBe(false);
+    const counterSum = BOARD_LEGEND_ORDER.reduce((acc, s) => acc + response.counters[s], 0);
+    expect(counterSum).toBe(40);
   });
 });

@@ -456,6 +456,10 @@ function toBoardStatusForExtra(
   return 'TENTATIVE';
 }
 
+const DEFAULT_HIDDEN_ROOM_IDS = new Set(
+  mockCatalog.rooms.filter((room) => room.hidden).map((room) => room.id),
+);
+
 export function buildMockBoardResponse(
   fromIso: string,
   days: number,
@@ -464,10 +468,12 @@ export function buildMockBoardResponse(
     extraReservations?: readonly Reservation[];
     companyNameById?: ReadonlyMap<string, string>;
     roomHkOverrides?: ReadonlyMap<string, HousekeepingStatus>;
+    hiddenRoomIds?: ReadonlySet<string>;
   },
 ): BoardResponse {
   const todayIso = options?.todayIso ?? todayHotelIso();
   const windowEndExclusive = addDaysIso(fromIso, days);
+  const hiddenRoomIds = options?.hiddenRoomIds ?? DEFAULT_HIDDEN_ROOM_IDS;
   const overrideIds = new Set((options?.extraReservations ?? []).map((r) => r.id));
 
   const allSegments = buildSeedSegments(todayIso).filter(
@@ -531,10 +537,23 @@ export function buildMockBoardResponse(
     }
   }
 
-  const rooms = MOCK_BOARD_ROOMS.map((room) => {
+  const visibleSegments = allSegments.filter((seg) =>
+    segmentOverlapsWindow(seg, fromIso, windowEndExclusive),
+  );
+  const inWindowRoomIds = new Set(visibleSegments.map((seg) => seg.roomId));
+
+  const allRooms = MOCK_BOARD_ROOMS.map((room) => {
     const hkOverride = options?.roomHkOverrides?.get(room.roomId);
     return hkOverride ? { ...room, hkStatus: hkOverride } : room;
   });
+
+  // Mirror BE-18: exclude hidden rooms unless they hold a segment in the requested window.
+  const rooms = allRooms.filter(
+    (room) => !hiddenRoomIds.has(room.roomId) || inWindowRoomIds.has(room.roomId),
+  );
+
+  const visibleCatalogRooms = allRooms.filter((room) => !hiddenRoomIds.has(room.roomId));
+  const visibleCatalogRoomIds = new Set(visibleCatalogRooms.map((room) => room.roomId));
 
   const counters = Object.fromEntries(
     BoardStatus.options.map((status) => [status, 0]),
@@ -542,15 +561,12 @@ export function buildMockBoardResponse(
 
   const occupiedTodayRoomIds = new Set<string>();
   for (const seg of allSegments) {
+    if (!visibleCatalogRoomIds.has(seg.roomId)) continue;
     if (segmentCoversDate(seg, todayIso)) {
       counters[seg.status] += 1;
       occupiedTodayRoomIds.add(seg.roomId);
     }
   }
-
-  const visibleSegments = allSegments.filter((seg) =>
-    segmentOverlapsWindow(seg, fromIso, windowEndExclusive),
-  );
 
   return BoardResponse.parse({
     from: fromIso,
@@ -559,7 +575,7 @@ export function buildMockBoardResponse(
     segments: visibleSegments,
     counters: {
       ...counters,
-      EMPTY: Math.max(0, rooms.length - occupiedTodayRoomIds.size),
+      EMPTY: Math.max(0, visibleCatalogRooms.length - occupiedTodayRoomIds.size),
     },
     unassigned,
   });

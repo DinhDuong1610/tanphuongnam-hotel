@@ -65,6 +65,7 @@ import {
   ReservationRoom,
   ReservationSearchQuery,
   ReservationSearchResponse,
+  Room,
   RoomClass,
   SessionResponse,
   SetHkStatusRequest,
@@ -76,6 +77,7 @@ import {
   UpdatePaymentVoucher,
   UpdateReservationRequest,
   UpdateRoomClassPriceRequest,
+  UpdateRoomVisibilityRequest,
   Uuid,
   Vnd,
 } from '@tpn/contracts';
@@ -118,6 +120,7 @@ import {
   finishMockPortalSyncRun,
   getActiveMockUser,
   getCompanyNameMap,
+  getHiddenRoomIds,
   getMockCatalogSnapshot,
   getMockDeposit,
   getMockHousekeepingBoard,
@@ -155,6 +158,7 @@ import {
   updateMockReservationHeader,
   updateMockReservationRoom,
   updateMockRoomClassPrice,
+  updateMockRoomVisibility,
 } from './state';
 
 function errorJson(status: number, body: ApiError) {
@@ -371,6 +375,36 @@ export const handlers = [
     }
   }),
 
+  http.patch(/\/api\/v1\/rooms\/([^/]+)\/visibility$/, async ({ request, params }) => {
+    const auth = requireMockSession('Vui lòng đăng nhập để cập nhật hiển thị phòng.');
+    if (!auth.user) return auth.errorResponse;
+
+    const rawId = typeof params['0'] === 'string' ? params['0'] : '';
+    const parsedId = Uuid.safeParse(rawId);
+    if (!parsedId.success) {
+      return errorJson(400, { code: 'VALIDATION_ERROR', message: 'Mã phòng không hợp lệ.' });
+    }
+
+    const rawBody = await parseJsonBody(request);
+    if (!rawBody.ok) return rawBody.errorResponse;
+
+    const parsed = UpdateRoomVisibilityRequest.safeParse(rawBody.data);
+    if (!parsed.success) {
+      return errorJson(400, {
+        code: 'VALIDATION_ERROR',
+        message: 'Trạng thái hiển thị phòng không hợp lệ.',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    try {
+      const updated = updateMockRoomVisibility(parsedId.data, parsed.data);
+      return HttpResponse.json(Room.parse(updated), { status: 200 });
+    } catch (err) {
+      return handleMockException(err);
+    }
+  }),
+
   http.post(/\/api\/v1\/companies$/, async ({ request }) => {
     const auth = requireMockSession('Vui lòng đăng nhập để thêm công ty.');
     if (!auth.user) return auth.errorResponse;
@@ -449,6 +483,7 @@ export const handlers = [
       extraReservations: getMutatedMockReservations(),
       companyNameById: getCompanyNameMap(),
       roomHkOverrides: getRoomHkOverrides(),
+      hiddenRoomIds: getHiddenRoomIds(),
     });
     return HttpResponse.json(BoardResponse.parse(response), { status: 200 });
   }),

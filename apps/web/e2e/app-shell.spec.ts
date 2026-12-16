@@ -81,7 +81,7 @@ test.describe('App shell, auth gate, i18n, and PWA (MSW enabled)', () => {
     await page.getByRole('button', { name: 'Quản lý khách sạn' }).click();
     await page.getByRole('menuitem', { name: 'Tiền sảnh' }).click();
     await expect(page).toHaveURL(/\/frontdesk$/);
-    await expect(page.getByRole('heading', { name: 'Tiền sảnh' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Tiền sảnh' })).toHaveCount(0);
     await expect(page.getByTestId('board-grid')).toBeVisible();
 
     // Capture desktop shell screenshot on /frontdesk
@@ -172,7 +172,8 @@ test.describe('App shell, auth gate, i18n, and PWA (MSW enabled)', () => {
     await page.getByRole('button', { name: 'Lưu mật khẩu mới' }).click();
 
     await expect(page).toHaveURL(/\/frontdesk$/);
-    await expect(page.getByRole('heading', { name: 'Tiền sảnh' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Tiền sảnh' })).toHaveCount(0);
+    await expect(page.getByTestId('board-grid')).toBeVisible();
 
     expect(unexpectedConsoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
