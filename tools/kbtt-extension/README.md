@@ -25,7 +25,7 @@ Nếu không đặt biến, mặc định `http://localhost:3000`. Danh sách ph
 1. Mở `chrome://extensions`, bật **Developer mode**.
 2. Chọn **Load unpacked**, chọn thư mục `tools/kbtt-extension/dist/`.
 3. Mở popup của **TPN KBTT Sync**, kiểm tra phiên bản và trạng thái đăng nhập.
-4. Bấm **Mở cổng khai báo** để tới `/auth/login`; tự đăng nhập bằng tài khoản cổng và CAPTCHA.
+4. Bấm **Mở cổng** để tới `/auth/login`; tự đăng nhập bằng tài khoản cổng và CAPTCHA.
 5. Tải lại trang web khách sạn để nạp content script và đồng bộ.
 
 Khi cập nhật code hoặc origins: build lại, bấm nút **Reload** của tiện ích trong `chrome://extensions`, rồi tải lại trang web khách sạn. Giữ nguyên thư mục `dist/` trong suốt thời gian dùng tiện ích.
@@ -70,11 +70,26 @@ npm run build -w @tpn/kbtt-extension
 
 Unit test dùng Chrome APIs và dữ liệu giả lập, không gọi cổng thật. Test build dùng origins mẫu; chạy build cuối cùng với `TPN_WEB_ORIGINS` triển khai trước khi cài. Cần nghiệm thu đọc dữ liệu thật trên máy lễ tân với phiên cổng do người dùng tự đăng nhập.
 
-Smoke test tùy chọn: cài Chromium bằng `npx playwright install chromium`, rồi chạy `npm run test:smoke -w @tpn/kbtt-extension`. Lệnh build và nạp tiện ích thật vào Chromium headless, kiểm tra worker/popup/PING không đăng nhập; không gọi cổng thật. Profile thử nghiệm trống nằm trong `tools/kbtt-extension/node_modules/.smoke-profile` (git bỏ qua).
+Smoke test: cài Chromium bằng `npx playwright install chromium`, rồi chạy `npm run test:smoke -w @tpn/kbtt-extension`. Lệnh build và nạp tiện ích thật vào Chromium headless, kiểm tra worker/popup/PING không đăng nhập; không gọi cổng thật. Profile thử nghiệm trống nằm trong `tools/kbtt-extension/node_modules/.smoke-profile-*` (git bỏ qua).
+
+### Giao diện popup
+
+Popup rộng 340px, dùng màu thương hiệu `#c84b18`, nền slate và bo góc 8px theo `packages/ui/src/styles/tokens.css`. Font ưu tiên Be Vietnam Pro nếu máy có sẵn, sau đó dùng font hệ thống; không tải font hay tài nguyên bên ngoài. Hai thẻ nguồn có trạng thái đang kiểm tra, đã đăng nhập, chưa đăng nhập và thông báo khi không thể kết nối. Ngôn ngữ mặc định là tiếng Việt; trình duyệt có locale bắt đầu bằng `en` dùng tiếng Anh. Các nút hỗ trợ bàn phím và vòng focus.
+
+Nút **Mở trang Đồng bộ dữ liệu** mở origin đầu tiên trong `TPN_WEB_ORIGINS` + `/residence/portal-sync`. **Mở cổng** và **Mở One Hotel** giữ luồng mở/kích hoạt tab đăng nhập hiện tại. Icon PNG 16/32/48/128 được tạo cục bộ bằng `scripts/icons.mjs` trong mỗi lần build, không thêm dependency hoặc permission.
+
+Để chụp ba trạng thái popup bằng dữ liệu giả lập với Chromium của smoke test:
+
+```powershell
+$env:TPN_POPUP_SCREENSHOTS = 'D:\IT\JOB\web\tanphuongnam\.agents\outbox\EXT-03'
+npm run test:smoke -w @tpn/kbtt-extension
+```
+
+Ảnh tạo ra: `popup-checking.png`, `popup-signed-in.png`, `popup-signed-out.png`. Unit test popup cũng dùng Chromium thật để kiểm tra nội dung, ngôn ngữ, điều hướng, bàn phím và lỗi kết nối.
 
 ## One Hotel
 
-Tiện ích cũng đọc đặt phòng từ `http://gialinh.onehotelonline.com` bằng phiên cookie của người dùng. Popup có trạng thái và nút **Đăng nhập One Hotel** riêng. Bấm nút để mở hoặc đưa tab One Hotel lên trước rồi tự đăng nhập. Không đọc/lưu cookie, mật khẩu hoặc localStorage; fetch và DOMParser chạy trong isolated world của tab One Hotel với `credentials: 'include'`.
+Tiện ích cũng đọc đặt phòng từ `http://gialinh.onehotelonline.com` bằng phiên cookie của người dùng. Popup có trạng thái và nút **Mở One Hotel** riêng. Bấm nút để mở hoặc đưa tab One Hotel lên trước rồi tự đăng nhập. Không đọc/lưu cookie, mật khẩu hoặc localStorage; fetch và DOMParser chạy trong isolated world của tab One Hotel với `credentials: 'include'`.
 
 Có thể đổi host khi build bằng `$env:TPN_ONEHOTEL_ORIGIN = 'https://legacy.example.vn'` (một origin HTTP(S) chính xác, không có đường dẫn). Manifest chỉ thêm quyền host này; không thêm content script trên One Hotel. Build lại và Reload extension sau khi thay đổi cấu hình.
 

@@ -23,6 +23,15 @@ it('builds a complete MV3 bundle with configured origins and no remote scripts',
   expect(manifest.content_scripts[0].matches).toEqual(['https://hotel.test/*', 'http://localhost:3001/*']);
   expect(manifest.host_permissions).toEqual(['https://hotel.test/*', 'http://localhost:3001/*', 'https://tbltkbtt.bocongan.gov.vn/*', 'https://api-tbltkbtt.bocongan.gov.vn/*', 'http://gialinh.onehotelonline.com/*']);
   expect(manifest.permissions).toEqual(['tabs', 'scripting', 'storage', 'alarms']);
+  expect(manifest.action.default_icon).toEqual(manifest.icons);
+  expect(Object.keys(manifest.icons)).toEqual(['16', '32', '48', '128']);
+  for (const size of [16, 32, 48, 128]) {
+    const png = await readFile(new URL(manifest.icons[size], dist));
+    expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+    expect(png.readUInt32BE(16)).toBe(size);
+    expect(png.readUInt32BE(20)).toBe(size);
+  }
+  expect(await readFile(new URL('popup.css', dist), 'utf8')).toContain('#c84b18');
   expect(manifest).not.toHaveProperty('externally_connectable');
   for (const filename of [manifest.background.service_worker, manifest.action.default_popup, ...manifest.content_scripts[0].js, 'popup.js']) {
     expect((await readFile(new URL(filename, dist), 'utf8')).length).toBeGreaterThan(0);
