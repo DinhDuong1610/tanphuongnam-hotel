@@ -91,7 +91,16 @@ API gốc: `https://api-tbltkbtt.bocongan.gov.vn/client-service`
 - **FE:** trang "Kết nối cổng khai báo" (trạng thái token, lần chạy gần nhất, nút "Đồng bộ ngay") và danh sách lượt khai báo đã lấy về (lọc theo người Việt/người nước ngoài, ngày, phòng).
 - **Vận hành:** job chạy trong container API, cấu hình bằng env: `KBTT_SYNC_INTERVAL_MIN`, `KBTT_TOKEN_KEY`.
 
-## 7. Điểm còn mở (cần khách chốt trước khi code phần ghi dữ liệu)
+## 7a. Đã chốt (2026-12-17)
+- **Thanh toán: chọn cách (a).** Với mỗi lượt đã trả phòng:
+  - Tiền phòng = **giá hiện tại của hạng phòng × số đêm** (từ `ngayDenCslt` tới `ngayDiCslt`, ít nhất 1 đêm).
+  - Tạo chứng từ thanh toán bằng VND cho đúng số tiền đó, ngày thanh toán là ngày đi. Folio tất toán.
+  - Phương thức mặc định là **tiền mặt** `[giả định]`. Chứng từ ghi chú `KBTT` để lọc ra được.
+  - Hệ quả: báo cáo doanh thu, thu ngân và công suất của những ngày cũ **sẽ có số liệu từ dữ liệu cổng**.
+  - Đồng bộ lại thì không tạo thêm chứng từ. Nếu ngày đi thay đổi, chứng từ được cập nhật.
+- **Trùng với dữ liệu nhập tay:** gắn bản ghi từ cổng vào lượt lưu trú đã có (cùng khách, cùng phòng, cùng ngày). Không tạo lượt mới, không tạo thêm chứng từ.
+
+## 7. Điểm còn mở (đã chốt ở mục 7a)
 1. **Số tiền "đã thanh toán":** cổng không có giá hay số tiền. Có 3 cách:
    - (a) Tính theo giá hạng phòng × số đêm, rồi tạo chứng từ thanh toán. Cách này **làm đổi báo cáo doanh thu và thu ngân**.
    - (b) Chỉ đánh dấu folio đã tất toán, số tiền 0. Báo cáo doanh thu không đổi.

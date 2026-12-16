@@ -84,3 +84,7 @@
 52. Seed tạo 10 tài khoản lễ tân với mật khẩu tạm, **bắt đổi mật khẩu lần đầu** — giữ; khi bàn giao, khách đổi hoặc khóa tài khoản không dùng (ghi trong RUNBOOK).
 53. API chặn tài khoản còn `mustChangePassword`: mọi route trả 403 `FORBIDDEN` trừ `/auth/me`, `/auth/change-password`, `/auth/logout` (M4 lỗi #1). DB test đánh dấu `admin`/`asc`/`hoa` đã đổi mật khẩu.
 54. FE-12: màu chữ phụ `--color-text-muted` đổi `#64748b` → `#526071` để đạt tương phản WCAG AA; vùng chạm ≥ 44 px dưới 1280 px (`max-xl:`). `/dev/ui` chỉ mở ở môi trường dev.
+
+## 2026-12-17 — Đồng bộ cổng khai báo lưu trú (feat/legacy-sync)
+55. Lấy dữ liệu từ cổng tbltkbtt bằng **tiện ích Chrome** trên máy lễ tân, dùng phiên đăng nhập sẵn có của cổng; token không rời trình duyệt. Chỉ lấy về, không gửi lên. Tự đồng bộ 60 phút một lần, có thêm nút đồng bộ tay. Lễ tân và admin đều được dùng. Một cơ sở lưu trú. Không tải ảnh giấy tờ.
+56. Mỗi lượt từ cổng tạo thẳng đặt phòng, phòng và khách. Đã có ngày đi thì là CHECKED_OUT và **thanh toán = giá hạng phòng × số đêm** (VND, tiền mặt, ghi chú KBTT). Trùng với lượt nhập tay thì gắn vào lượt có sẵn. Chi tiết ở `docs/design/05-sync-kbtt.md`.
