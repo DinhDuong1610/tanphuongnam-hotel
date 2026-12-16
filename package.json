@@ -4,7 +4,8 @@
   "packageManager": "npm@11.20.0",
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "tools/kbtt-extension"
   ],
   "engines": {
     "node": ">=22"
