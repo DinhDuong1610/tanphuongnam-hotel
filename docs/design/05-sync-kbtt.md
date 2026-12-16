@@ -26,6 +26,12 @@
   - Tiện ích gửi các dòng JSON đã lấy được tới `POST /api/portal-sync/ingest` của web mới, kèm cookie phiên của người dùng web mới.
   - **Token không bao giờ rời trình duyệt.** Server của web mới không lưu token.
   - Nếu chưa mở hoặc chưa đăng nhập cổng, tiện ích báo "Hãy đăng nhập cổng khai báo lưu trú", kèm link mở trang đăng nhập. Người dùng tự nhập mật khẩu và mã xác nhận.
+- **Chốt khi triển khai (v0.3):** tiện ích chỉ làm **proxy đọc cổng**, còn **trang web mới điều khiển** việc đồng bộ:
+  - Trang tự đồng bộ khi mở, sau đó mỗi 60 phút khi vẫn đang mở, và khi bấm nút.
+  - Trang và tiện ích nói chuyện qua `window.postMessage` với content script của tiện ích.
+  - Trang tự gửi dữ liệu lên API bằng phiên đăng nhập web của chính nó.
+  - Nhờ vậy tiện ích không cần cookie hay đăng nhập web mới.
+  - Contract: `packages/contracts/src/portal-sync.ts` (gồm `KbttExtRequest`/`KbttExtResponse`).
 - Web mới phát hiện tiện ích qua `externally_connectable` hoặc `postMessage`. Nếu chưa cài thì hiện hướng dẫn cài (cài bằng chế độ "Load unpacked", hoặc gói `.crx` nội bộ).
 - Hạn chế:
   - Chỉ đồng bộ được khi máy đang bật, Chrome đang mở và vẫn đăng nhập cổng.
