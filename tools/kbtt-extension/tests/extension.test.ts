@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildUrl, FetchQueue, KbttExtResponse, parseMessage, portalError } from '../src/protocol';
+import { buildUrl, FetchQueue, KbttExtResponse, parseMessage, parseResponse, portalError } from '../src/protocol';
 import { portalOperation } from '../src/portal';
 import { createWorker } from '../src/worker-core';
 
@@ -202,5 +202,69 @@ describe('Chrome service worker', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(await pending).toEqual({ ok: false, error: 'TIMEOUT' });
     expect(portalError(new Error('sensitive'))).toEqual({ ok: false, error: 'PORTAL_ERROR' });
+  });
+});
+
+describe('One Hotel worker and bridge responses', () => {
+  const ohOrigin = 'http://gialinh.onehotelonline.com';
+  const ohRequest = { type: 'OH_FETCH' as const, dateFrom: '2026-12-17', dateTo: '2027-12-17' };
+  function setup() {
+    const state = mockChrome();
+    const tab = { id: 10, windowId: 1, status: 'complete', url: `${ohOrigin}/vi/LobbyManagement/RoomState` };
+    state.api.tabs.query.mockResolvedValue([tab]);
+    state.api.tabs.get.mockResolvedValue(tab);
+    state.api.tabs.create.mockResolvedValue(tab);
+    state.api.tabs.update.mockResolvedValue(tab);
+    return state;
+  }
+  it('preserves OH bookings through the bridge and rejects invalid or missing fetch payloads', () => {
+    expect(parseResponse(ohRequest, { ok: true, bookings: [] })).toEqual({ ok: true, bookings: [] });
+    for (const value of [{ ok: true }, { ok: true, bookings: [{}] }, { ok: true, content: [], totalElements: 0 }]) {
+      expect(parseResponse(ohRequest, value)).toEqual({ ok: false, error: 'PARSE_ERROR' });
+    }
+    expect(parseResponse({ type: 'OH_PING' }, { ok: true })).toEqual({ ok: false, error: 'PARSE_ERROR' });
+    const event = { source: self, origin, data: { source: 'tpn-web', id: 'oh-1', ...ohRequest } };
+    expect(parseMessage(event, self, origin, [origin])).toEqual({ id: 'oh-1', request: ohRequest });
+  });
+  it('creates an inactive missing tab and injects the OH operation with a 60-second budget', async () => {
+    const { api, worker } = setup();
+    api.tabs.query.mockResolvedValue([]);
+    api.tabs.get.mockResolvedValueOnce({ id: 10, windowId: 1, status: 'loading', url: '', pendingUrl: `${ohOrigin}/vi/LobbyManagement/RoomState` });
+    api.scripting.executeScript.mockResolvedValue([{ result: { ok: true, bookings: [] } }]);
+    expect(await worker.handle(ohRequest)).toEqual({ ok: true, bookings: [] });
+    expect(api.tabs.create).toHaveBeenCalledWith({ active: false, url: `${ohOrigin}/vi/LobbyManagement/RoomState` });
+    expect(api.scripting.executeScript).toHaveBeenCalledWith(expect.objectContaining({ world: 'ISOLATED', target: { tabId: 10, frameIds: [0] }, args: [ohOrigin, ohRequest, expect.any(Number)] }));
+  });
+  it('focuses an existing One Hotel login tab without discarding its navigation', async () => {
+    const { api, worker } = setup();
+    expect(await worker.handle({ type: 'OH_OPEN_LOGIN' })).toEqual({ ok: true });
+    expect(api.tabs.update).toHaveBeenCalledWith(10, { active: true });
+    expect(api.windows.update).toHaveBeenCalledWith(1, { focused: true });
+    expect(api.tabs.create).not.toHaveBeenCalled();
+  });
+  it('opens a foreground One Hotel tab if none exists', async () => {
+    const { api, worker } = setup();
+    api.tabs.query.mockResolvedValue([]);
+    expect(await worker.handle({ type: 'OH_OPEN_LOGIN' })).toEqual({ ok: true });
+    expect(api.tabs.create).toHaveBeenCalledWith({ active: true, url: `${ohOrigin}/vi/LobbyManagement/RoomState` });
+  });
+  it('bounds a stalled injection and lets the shared queue recover', async () => {
+    vi.useFakeTimers();
+    const { api, worker } = setup();
+    api.scripting.executeScript.mockImplementationOnce(() => new Promise(() => undefined));
+    const pending = worker.handle(ohRequest);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await pending).toEqual({ ok: false, error: 'TIMEOUT' });
+    const next = worker.handle({ type: 'OH_PING' });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await next).toEqual({ ok: true, loggedIn: true });
+  });
+  it('rejects an invalid injected fetch response', async () => {
+    const { api, worker } = setup();
+    expect(await worker.handle(ohRequest)).toEqual({ ok: false, error: 'PARSE_ERROR' });
+    api.scripting.executeScript.mockClear();
+    api.tabs.get.mockResolvedValue({ id: 10, status: 'complete', url: 'https://other.test/' });
+    expect(await worker.handle({ type: 'OH_PING' })).toEqual({ ok: false, error: 'PORTAL_ERROR' });
+    expect(api.scripting.executeScript).not.toHaveBeenCalled();
   });
 });

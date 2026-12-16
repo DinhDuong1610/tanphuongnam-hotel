@@ -15,18 +15,21 @@ export function webOrigins(value = 'http://localhost:3000') {
 
 export async function buildExtension() {
   const origins = webOrigins(process.env.TPN_WEB_ORIGINS);
+  const ohOrigins = webOrigins(process.env.TPN_ONEHOTEL_ORIGIN ?? 'http://gialinh.onehotelonline.com');
+  if (ohOrigins.length !== 1) throw new Error('TPN_ONEHOTEL_ORIGIN must be one exact origin');
+  const oneHotelOrigin = ohOrigins[0];
   const { version } = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'));
   await mkdir(new URL('./dist/', import.meta.url), { recursive: true });
   await build({
     absWorkingDir: fileURLToPath(new URL('.', import.meta.url)),
     entryPoints: ['src/content.ts', 'src/worker.ts', 'src/popup.ts'],
     outdir: 'dist', bundle: true, format: 'iife', target: 'chrome120',
-    define: { __WEB_ORIGINS__: JSON.stringify(origins), __VERSION__: JSON.stringify(version) },
+    define: { __WEB_ORIGINS__: JSON.stringify(origins), __VERSION__: JSON.stringify(version), __ONEHOTEL_ORIGIN__: JSON.stringify(oneHotelOrigin) },
   });
   const manifest = {
     manifest_version: 3, name: 'TPN KBTT Sync', version, minimum_chrome_version: '120',
     permissions: ['tabs', 'scripting', 'storage', 'alarms'],
-    host_permissions: [...origins.map(o => `${o}/*`), 'https://tbltkbtt.bocongan.gov.vn/*', 'https://api-tbltkbtt.bocongan.gov.vn/*'],
+    host_permissions: [...origins.map(o => `${o}/*`), 'https://tbltkbtt.bocongan.gov.vn/*', 'https://api-tbltkbtt.bocongan.gov.vn/*', `${oneHotelOrigin}/*`],
     background: { service_worker: 'worker.js' },
     content_scripts: [{ matches: origins.map(o => `${o}/*`), js: ['content.js'], run_at: 'document_start', all_frames: false }],
     action: { default_popup: 'popup.html', default_title: 'TPN KBTT Sync' },

@@ -1,10 +1,11 @@
-import { buildUrl, FetchQueue, KbttExtRequest, KbttExtResponse, portalError, parseRequest } from './protocol';
+import { buildUrl, FetchQueue, ExtensionRequest, OneHotelExtRequest, OneHotelExtResponse, KbttExtResponse, portalError, parseRequest, parseResponse } from './protocol';
+import { oneHotelOperation } from './onehotel';
 import { portalOperation } from './portal';
 
 const PORTAL = 'https://tbltkbtt.bocongan.gov.vn';
 const PREFIX = 'kbtt-owned-';
 const IDLE_MS = 120_000;
-export function createWorker(api: typeof chrome, origins: string[], version: string) {
+export function createWorker(api: typeof chrome, origins: string[], version: string, oneHotelOrigin = 'http://gialinh.onehotelonline.com') {
   const queue = new FetchQueue();
   const busy = new Set<number>();
   const key = (id: number) => `${PREFIX}${id}`;
@@ -23,11 +24,13 @@ export function createWorker(api: typeof chrome, origins: string[], version: str
   async function portalTabs() {
     return (await api.tabs.query({ url: `${PORTAL}/*` })).filter(tab => tab.id !== undefined);
   }
-  async function waitLoaded(id: number, deadline: number) {
+  async function waitLoaded(id: number, deadline: number, expectedOrigin = PORTAL) {
     while (Date.now() < deadline) {
       const tab = await api.tabs.get(id);
-      if (!tab.url?.startsWith(`${PORTAL}/`)) throw new Error('Tab navigated away');
-      if (tab.status === 'complete') return;
+      const expected = `${expectedOrigin}/`;
+      if (tab.status === 'complete' && tab.url?.startsWith(expected)) return;
+      // Newly created tabs can expose only pendingUrl until navigation commits.
+      if (tab.url && tab.url !== 'about:blank' && !tab.url.startsWith(expected) && !tab.pendingUrl?.startsWith(expected)) throw new Error('Tab navigated away');
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     throw new DOMException('Portal load timeout', 'TimeoutError');
@@ -50,7 +53,48 @@ export function createWorker(api: typeof chrome, origins: string[], version: str
       await touch(id);
     }
   }
-  async function handle(request: KbttExtRequest): Promise<KbttExtResponse> {
+  async function handleOneHotel(request: OneHotelExtRequest): Promise<OneHotelExtResponse> {
+    return queue.run(async () => {
+      const deadline = Date.now() + (request.type === 'OH_FETCH' ? 60_000 : 30_000);
+      const keepAlive = setInterval(() => { void api.storage.session.get('keepAlive').catch(() => undefined); }, 20_000);
+      let id: number | undefined;
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const tabs = (await api.tabs.query({ url: `${oneHotelOrigin}/*` })).filter(tab => tab.id !== undefined);
+        let tab: chrome.tabs.Tab | undefined = tabs[0];
+        if (request.type === 'OH_OPEN_LOGIN') {
+          tab = tab ? await api.tabs.update(tab.id!, { active: true }) : await own(await api.tabs.create({ active: true, url: `${oneHotelOrigin}/vi/LobbyManagement/RoomState` }));
+          if (tab?.windowId !== undefined) await api.windows.update(tab.windowId, { focused: true });
+          return { ok: true };
+        }
+        if (!tab) tab = await own(await api.tabs.create({ active: false, url: `${oneHotelOrigin}/vi/LobbyManagement/RoomState` }));
+        id = tab.id!;
+        busy.add(id);
+        await touch(id);
+        // Also bound executeScript: a navigating tab can prevent an injected promise from returning.
+        return await Promise.race([
+          (async () => {
+            await waitLoaded(id!, deadline, oneHotelOrigin);
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) throw new DOMException('One Hotel timeout', 'TimeoutError');
+            const results = await api.scripting.executeScript({
+              target: { tabId: id!, frameIds: [0] }, world: 'ISOLATED',
+              func: oneHotelOperation, args: [oneHotelOrigin, request, remaining],
+            });
+            return parseResponse(request, results[0]?.result);
+          })(),
+          new Promise<OneHotelExtResponse>(resolve => { timeout = setTimeout(() => resolve({ ok: false, error: 'TIMEOUT' }), Math.max(0, deadline - Date.now())); }),
+        ]);
+      } catch (error) { return portalError(error); }
+      finally {
+        clearInterval(keepAlive);
+        clearTimeout(timeout);
+        if (id !== undefined) { busy.delete(id); await touch(id); }
+      }
+    });
+  }
+  async function handle(request: ExtensionRequest): Promise<KbttExtResponse | OneHotelExtResponse> {
+    if (request.type === 'OH_PING' || request.type === 'OH_FETCH' || request.type === 'OH_OPEN_LOGIN') return handleOneHotel(request);
     try {
       if (request.type === 'PING') {
         const deadline = Date.now() + 30_000;
@@ -78,7 +122,7 @@ export function createWorker(api: typeof chrome, origins: string[], version: str
         const deadline = Date.now() + 30_000;
         try {
           const tabs = await portalTabs();
-          let tab = tabs[0];
+          let tab: chrome.tabs.Tab | undefined = tabs[0];
           // Prefer a signed-in tab when several portal tabs are open.
           for (const candidate of tabs) {
             try {
@@ -112,7 +156,7 @@ export function createWorker(api: typeof chrome, origins: string[], version: str
     try {
       const tab = await api.tabs.get(id);
       // Do not close a tab the user has repurposed for another website.
-      if (tab.url?.startsWith(`${PORTAL}/`)) await api.tabs.remove(id);
+      if (tab.url?.startsWith(`${PORTAL}/`) || tab.url?.startsWith(`${oneHotelOrigin}/`)) await api.tabs.remove(id);
     } catch { /* Tab already closed. */ }
     await api.storage.session.remove(name);
   }

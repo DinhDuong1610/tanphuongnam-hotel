@@ -1,11 +1,27 @@
 import { z } from 'zod';
 import { KbttExtRequest, KbttExtResponse } from '../../../packages/contracts/src/portal-sync';
-export { KbttExtRequest, KbttExtResponse };
+import { OneHotelExtRequest, OneHotelExtResponse } from '../../../packages/contracts/src/onehotel-sync';
+export { KbttExtRequest, KbttExtResponse, OneHotelExtRequest, OneHotelExtResponse };
+export type ExtensionRequest = KbttExtRequest | OneHotelExtRequest;
+export type ExtensionResponse = KbttExtResponse | OneHotelExtResponse;
+export function parseResponse(request: ExtensionRequest, value: unknown): ExtensionResponse {
+  const oneHotel = request.type.startsWith('OH_');
+  const parsed = (oneHotel ? OneHotelExtResponse : KbttExtResponse).safeParse(value);
+  if (parsed.success) {
+    const result = parsed.data;
+    if (!result.ok) return result;
+    if ((request.type === 'OH_FETCH' && 'bookings' in result)
+      || (request.type === 'FETCH' && 'content' in result)
+      || ((request.type === 'PING' || request.type === 'OH_PING') && 'loggedIn' in result)
+      || request.type === 'OPEN_LOGIN' || request.type === 'OH_OPEN_LOGIN') return result;
+  }
+  return { ok: false, error: oneHotel ? 'PARSE_ERROR' : 'PORTAL_ERROR' };
+}
 export const Envelope = z.object({ source: z.literal('tpn-web'), id: z.string().min(1).max(128) });
-export function parseRequest(value: unknown): KbttExtRequest | null {
-  const parsed = KbttExtRequest.safeParse(value);
+export function parseRequest(value: unknown): ExtensionRequest | null {
+  const parsed = z.union([KbttExtRequest, OneHotelExtRequest]).safeParse(value);
   if (!parsed.success) return null;
-  if (parsed.data.type === 'FETCH' && parsed.data.endpoint === 'history') {
+  if (parsed.data.type === 'OH_FETCH' || (parsed.data.type === 'FETCH' && parsed.data.endpoint === 'history')) {
     const { dateFrom, dateTo } = parsed.data;
     const validDate = (date?: string) => !!date && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
     if (!validDate(dateFrom) || !validDate(dateTo) || dateFrom! > dateTo!) return null;
