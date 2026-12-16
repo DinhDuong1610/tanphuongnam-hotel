@@ -9,3 +9,4 @@ export * from './housekeeping';
 export * from './reports';
 export * from './residence';
 export * from './portal-sync';
+export * from './onehotel-sync';
