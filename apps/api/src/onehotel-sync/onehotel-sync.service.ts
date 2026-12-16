@@ -257,7 +257,13 @@ export class OneHotelSyncService {
     const snapshot = await tx.oneHotelBookingSnapshot.findUniqueOrThrow({
       where: { reservationId: booking.reservationId },
     });
-    if (reservation && snapshot.writtenHash !== hash(reservation))
+    // A staff-edited group label does not transfer ownership of other fields.
+    // Compare those fields against the last sync while tracking the label separately.
+    if (
+      reservation &&
+      snapshot.writtenHash !==
+        hash({ ...reservation, groupName: snapshot.writtenGroupName })
+    )
       return result;
     const existed = Boolean(reservation);
     const oldRooms = reservation
@@ -280,7 +286,22 @@ export class OneHotelSyncService {
       ]
         .filter(Boolean)
         .join("\n") || null;
+    const isGroup = Boolean(
+      booking.groupCode ||
+      /^G/i.test(booking.code) ||
+      booking.roomCount > 1 ||
+      new Set(booking.assignments.map((a) => a.roomNumber)).size > 1,
+    );
+    const syncOwnsGroupName =
+      !reservation?.groupName?.trim() ||
+      reservation.groupName === snapshot.writtenGroupName;
+    const groupName =
+      isGroup && syncOwnsGroupName
+        ? booking.guestName?.trim() || null
+        : (reservation?.groupName ?? null);
     const parent = {
+      kind: isGroup ? ("GROUP" as const) : ("INDIVIDUAL" as const),
+      groupName,
       bookerName: booking.bookerName,
       companyId: company?.id ?? null,
       note,
@@ -393,19 +414,12 @@ export class OneHotelSyncService {
       if (!reservation) {
         let code = booking.code;
         while (await tx.reservation.findUnique({ where: { code } }))
-          code = await this.codes.next(
-            booking.groupCode || booking.roomCount > 1 ? "B" : "W",
-            tx,
-          );
+          code = await this.codes.next(isGroup ? "B" : "W", tx);
         reservation = await tx.reservation.create({
           data: {
             ...parent,
             legacyCode,
             code,
-            kind:
-              booking.groupCode || booking.roomCount > 1
-                ? "GROUP"
-                : "INDIVIDUAL",
             groupCode: booking.groupCode,
             currencyCode: "VND",
             paymentMethodId: method.id,
@@ -425,6 +439,8 @@ export class OneHotelSyncService {
       } else if (
         !parentChanged &&
         hash({
+          kind: reservation.kind,
+          groupName: reservation.groupName,
           bookerName: reservation.bookerName,
           companyId: reservation.companyId,
           note: reservation.note,
@@ -548,7 +564,15 @@ export class OneHotelSyncService {
         where: { reservationId: booking.reservationId },
         data: {
           localReservationId: reservation.id,
-          writtenHash: hash(reservation),
+          writtenHash: hash({
+            ...reservation,
+            groupName: syncOwnsGroupName
+              ? reservation.groupName
+              : snapshot.writtenGroupName,
+          }),
+          writtenGroupName: syncOwnsGroupName
+            ? reservation.groupName
+            : snapshot.writtenGroupName,
         },
       });
     return result;

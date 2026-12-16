@@ -23,6 +23,8 @@ import {
   CreateCompanyRequest,
   CreateContactRequest,
   RoomClass,
+  Room,
+  UpdateRoomVisibilityRequest,
   UpdateRoomClassPriceRequest,
   Uuid,
 } from "@tpn/contracts";
@@ -70,6 +72,18 @@ export class CatalogController {
       `"${createHash("sha256").update(JSON.stringify(result)).digest("hex")}"`,
     );
     return result;
+  }
+
+  @Patch("rooms/:id/visibility")
+  @ApiParam({ name: "id", format: "uuid" })
+  @ApiBody({ schema: schema(UpdateRoomVisibilityRequest) })
+  @ApiOkResponse({ schema: schema(Room) })
+  updateVisibility(
+    @Param("id", new ZodValidationPipe(Uuid)) id: string,
+    @Body(new ZodValidationPipe(UpdateRoomVisibilityRequest))
+    input: UpdateRoomVisibilityRequest,
+  ) {
+    return this.catalogService.updateVisibility(id, input);
   }
 
   @Get("room-classes")

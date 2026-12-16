@@ -51,6 +51,8 @@ beforeAll(async () => {
     .get(AuthService)
     .login({ username: "admin", password: seedPassword() });
   cookie = `tpn_session=${session.token}`;
+  // Legacy fixtures exercise all 44 rooms; visibility has dedicated cases below.
+  await db.room.updateMany({ data: { hidden: false } });
   rooms = await db.room.findMany({ orderBy: { number: "asc" } });
   const paymentMethodId = (await db.paymentMethod.findFirstOrThrow()).id;
   const priceTypeId = (
@@ -239,6 +241,10 @@ afterAll(async () => {
   await db.deposit.updateMany({
     where: { code: { startsWith: prefix } },
     data: { status: "CANCELLED", cancelledAt: new Date() },
+  });
+  await db.room.updateMany({
+    where: { number: { in: ["801", "802", "9000", "9001"] } },
+    data: { hidden: true },
   });
   if (app) await app.close();
   await db.$disconnect();
@@ -517,5 +523,129 @@ describe("GET /frontdesk/board", () => {
       `BE-13 board SQL statements per request: ${statements.join(", ")}`,
     );
     expect(Math.max(...measurements)).toBeLessThan(1000);
+  });
+});
+
+describe("BE-18 board visibility and group labels", () => {
+  it("keeps hidden in-window bookings, drops empty/cancelled/outside rooms and ignores all hidden counters", async () => {
+    const baseline = await board();
+    const ids = ["CONFIRMED", "cancelled", "right-edge"].map(
+      (name) => fixtures[name]!,
+    );
+    const rows = await db.reservationRoom.findMany({
+      where: { id: { in: ids } },
+    });
+    const empty = rooms.find(
+      (room) =>
+        !baseline.segments.some((segment) => segment.roomId === room.id) &&
+        !rows.some((row) => row.roomId === room.id),
+    )!;
+    const hiddenIds = [...rows.map((row) => row.roomId!), empty.id];
+    await db.room.updateMany({
+      where: { id: { in: hiddenIds } },
+      data: { hidden: true },
+    });
+    try {
+      const result = await board();
+      const occupiedId = rows.find(
+        (row) => row.id === fixtures.CONFIRMED,
+      )!.roomId;
+      expect(result.rooms.some((room) => room.roomId === occupiedId)).toBe(
+        true,
+      );
+      expect(
+        result.segments.some(
+          (segment) => segment.reservationRoomId === fixtures.CONFIRMED,
+        ),
+      ).toBe(true);
+      for (const id of hiddenIds.filter((id) => id !== occupiedId))
+        expect(result.rooms.some((room) => room.roomId === id)).toBe(false);
+      expect(Object.values(result.counters).reduce((a, b) => a + b, 0)).toBe(
+        40,
+      );
+      expect(
+        (await board("from=2027-03-01&days=14")).rooms.some((room) =>
+          hiddenIds.includes(room.roomId),
+        ),
+      ).toBe(false);
+    } finally {
+      await db.room.updateMany({
+        where: { id: { in: hiddenIds } },
+        data: { hidden: false },
+      });
+    }
+  });
+
+  it("falls back from group name to room guest, reservation representative, booker and code", async () => {
+    const row = await db.reservationRoom.findUniqueOrThrow({
+      where: { id: fixtures.group! },
+      include: { reservation: true },
+    });
+    const siblingId = fixtures["group-sibling"]!;
+    const roomGuest = await db.guest.create({
+      data: { fullName: "Room guest" },
+    });
+    const representative = await db.guest.create({
+      data: { fullName: "Reservation representative" },
+    });
+    const label = async () =>
+      (await board()).segments.find(
+        (segment) => segment.reservationRoomId === row.id,
+      )!.label;
+    try {
+      await db.reservation.update({
+        where: { id: row.reservationId },
+        data: {
+          groupName: "  ",
+          bookerName: "Group booker",
+          showGuestName: false,
+        },
+      });
+      expect(await label()).toBe("Group booker");
+      await db.reservationGuest.create({
+        data: {
+          reservationRoomId: siblingId,
+          guestId: representative.id,
+          isRepresentative: true,
+        },
+      });
+      expect(await label()).toBe("Reservation representative");
+      await db.reservationGuest.create({
+        data: {
+          reservationRoomId: row.id,
+          guestId: roomGuest.id,
+          isRepresentative: false,
+        },
+      });
+      expect(await label()).toBe("Room guest");
+      await db.reservation.update({
+        where: { id: row.reservationId },
+        data: { groupName: "Named group" },
+      });
+      expect(await label()).toBe("Named group");
+      await db.reservationGuest.deleteMany({
+        where: { guestId: { in: [roomGuest.id, representative.id] } },
+      });
+      await db.reservation.update({
+        where: { id: row.reservationId },
+        data: { groupName: null, bookerName: " " },
+      });
+      expect(await label()).toBe(row.reservation.code);
+    } finally {
+      await db.reservationGuest.deleteMany({
+        where: { guestId: { in: [roomGuest.id, representative.id] } },
+      });
+      await db.guest.deleteMany({
+        where: { id: { in: [roomGuest.id, representative.id] } },
+      });
+      await db.reservation.update({
+        where: { id: row.reservationId },
+        data: {
+          groupName: row.reservation.groupName,
+          bookerName: row.reservation.bookerName,
+          showGuestName: row.reservation.showGuestName,
+        },
+      });
+    }
   });
 });

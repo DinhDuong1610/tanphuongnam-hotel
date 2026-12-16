@@ -106,6 +106,7 @@ model Room {
   number                       String             @unique
   floor                        Int
   area                         String?
+  hidden                       Boolean            @default(false)
   isVirtual                    Boolean            @default(false) @map("is_virtual")
   hkStatus                     HousekeepingStatus @default(CLEAN) @map("hk_status")
   hkNote                       String?            @map("hk_note")
@@ -966,6 +967,7 @@ model OneHotelBookingSnapshot {
   localReservationId String? @map("local_reservation_id") @db.Uuid
   localReservation Reservation? @relation(fields: [localReservationId], references: [id], onDelete: Restrict)
   writtenHash String? @map("written_hash")
+  writtenGroupName String? @map("written_group_name")
   @@index([lastSeenRunId])
   @@index([localReservationId])
   @@map("onehotel_booking_snapshot")

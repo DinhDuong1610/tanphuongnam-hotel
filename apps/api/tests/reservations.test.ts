@@ -198,22 +198,38 @@ describe("reservation HTTP API", () => {
     const reservation = await create();
     const id = reservation.rooms[0]!.id;
     try {
-      expect(reservation.rooms[0]!.arrivalAt).toBe("2040-01-01T14:00:00.000+07:00");
+      expect(reservation.rooms[0]!.arrivalAt).toBe(
+        "2040-01-01T14:00:00.000+07:00",
+      );
       const [created] = await db.$queryRaw<{ utc: string; hotel: string }[]>`
         SELECT to_char(arrival_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS utc,
           to_char(arrival_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS') AS hotel
         FROM reservation_room WHERE id = ${id}::uuid`;
-      expect(created).toEqual({ utc: "2040-01-01 07:00:00", hotel: "2040-01-01 14:00:00" });
-      await probe.reservationRoom.update({ where: { id }, data: { arrivalAt: new Date(at(1)) } });
-      const [raw] = await probe.$queryRaw<{ utc: string; hotel: string; zone: string }[]>`
+      expect(created).toEqual({
+        utc: "2040-01-01 07:00:00",
+        hotel: "2040-01-01 14:00:00",
+      });
+      await probe.reservationRoom.update({
+        where: { id },
+        data: { arrivalAt: new Date(at(1)) },
+      });
+      const [raw] = await probe.$queryRaw<
+        { utc: string; hotel: string; zone: string }[]
+      >`
         SELECT to_char(arrival_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS utc,
           to_char(arrival_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS') AS hotel,
           current_setting('TimeZone') AS zone
         FROM reservation_room WHERE id = ${id}::uuid`;
-      expect(raw).toEqual({ utc: "2040-01-01 07:00:00", hotel: "2040-01-01 14:00:00", zone: "UTC" });
+      expect(raw).toEqual({
+        utc: "2040-01-01 07:00:00",
+        hotel: "2040-01-01 14:00:00",
+        zone: "UTC",
+      });
       const [instant] = await probe.$queryRaw<{ arrival_at: Date }[]>`
         SELECT arrival_at FROM reservation_room WHERE id = ${id}::uuid`;
-      expect(instant!.arrival_at.toISOString()).toBe("2040-01-01T07:00:00.000Z");
+      expect(instant!.arrival_at.toISOString()).toBe(
+        "2040-01-01T07:00:00.000Z",
+      );
       console.info(`BE-11 raw booking: ${JSON.stringify(raw)}`);
     } finally {
       await probe.$disconnect();
@@ -820,4 +836,58 @@ describe("reservation HTTP API", () => {
     );
     expect(plan.length).toBeGreaterThan(0);
   });
+});
+
+it("BE-18 hides unsold availability and permits direct booking/assignment on hidden rooms", async () => {
+  const room = rooms[0]!;
+  await db.room.update({ where: { id: room.id }, data: { hidden: true } });
+  const availability = async () =>
+    AvailabilityResponse.parse(
+      (
+        await http()
+          .get("/api/v1/availability")
+          .set("Cookie", cookie)
+          .query({
+            from: "2050-01-28",
+            to: "2050-01-29",
+            roomClassId: room.roomClassId,
+          })
+          .expect(200)
+      ).body,
+    );
+  try {
+    const before = await availability();
+    expect(before.freeRooms.some((r) => r.roomId === room.id)).toBe(false);
+    expect(before.byClass[0]!.total).toBe(4);
+    const created = await post(
+      "reservations/individual",
+      individual({
+        roomId: room.id,
+        arrivalAt: at(28).replace("2040", "2050"),
+        departureAt: at(29, "12:00").replace("2040", "2050"),
+      }),
+    );
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const reservation = Reservation.parse(created.body);
+    expect((await availability()).byClass[0]!.total).toBe(4);
+    expect(
+      (await availability()).freeRooms.some((r) => r.roomId === room.id),
+    ).toBe(false);
+    await post(`reservations/${reservation.id}/cancel`);
+    const unassigned = await post(
+      "reservations/individual",
+      individual({
+        arrivalAt: at(28).replace("2040", "2050"),
+        departureAt: at(29, "12:00").replace("2040", "2050"),
+      }),
+    );
+    const pending = Reservation.parse(unassigned.body);
+    await post(
+      `reservations/${pending.id}/rooms/${pending.rooms[0]!.id}/assign`,
+      { roomId: room.id },
+    ).then((response) => expect(response.status).toBe(200));
+    await post(`reservations/${pending.id}/cancel`);
+  } finally {
+    await db.room.update({ where: { id: room.id }, data: { hidden: false } });
+  }
 });

@@ -1378,6 +1378,20 @@ export class ReservationService {
           orderBy: { sort: "asc" },
           include: {
             roomRoomClassIdRecords: {
+              where: {
+                OR: [
+                  { hidden: false },
+                  {
+                    reservationRoomRoomIdRecords: {
+                      some: {
+                        status: { not: "CANCELLED" },
+                        arrivalAt: { lt: end },
+                        departureAt: { gt: start },
+                      },
+                    },
+                  },
+                ],
+              },
               orderBy: { number: "asc" },
               include: {
                 reservationRoomRoomIdRecords: {
@@ -1401,6 +1415,8 @@ export class ReservationService {
         const byClass = classes.map((roomClass) => {
           const free = roomClass.roomRoomClassIdRecords.filter(
             (room) =>
+              // Occupied hidden rooms remain in the query but are never offered for sale.
+              !room.hidden &&
               bookable.includes(room.hkStatus as (typeof bookable)[number]) &&
               !room.reservationRoomRoomIdRecords.length,
           );
@@ -1416,7 +1432,9 @@ export class ReservationService {
             roomClassId: roomClass.id,
             code: roomClass.code,
             name: roomClass.name,
-            total: roomClass.roomRoomClassIdRecords.length,
+            total: roomClass.roomRoomClassIdRecords.filter(
+              (room) => !room.hidden,
+            ).length,
             free: free.length,
             rackRateVnd: serializeVnd(roomClass.rackRateVnd),
           };
