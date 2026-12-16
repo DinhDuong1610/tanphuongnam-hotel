@@ -1,6 +1,47 @@
 # 05 — Đồng bộ dữ liệu từ cổng khai báo lưu trú (Bộ Công an)
 
-> Trạng thái: **NHÁP**, chờ khách hàng trả lời mục 6 · nhánh `feat/legacy-sync` · khảo sát ngày 2026-12-17
+> Trạng thái: **v0.2**: khách hàng đã trả lời mục 6, còn 2 điểm mở ở mục 7 · nhánh `feat/legacy-sync` · cập nhật ngày 2026-12-17
+
+## 0. Quyết định của khách hàng (2026-12-17)
+| # | Quyết định |
+|---|---|
+| K1 | Mở web mới thì tự lấy phiên đăng nhập cổng **trên chính máy đó**, không phải copy-dán token hay cookie. Bấm "Đồng bộ" là cập nhật ngay danh sách khách và phòng. |
+| K2 | Dữ liệu cổng **tạo trực tiếp lượt lưu trú** (đặt phòng, phòng, khách) và trạng thái phòng tính theo **ngày hiện tại**. Khách đã có ngày đi thì coi là đã trả phòng và **đã thanh toán đủ**. Không gắn cờ để lễ tân xem lại. |
+| K3 | Không tải ảnh giấy tờ. |
+| K4 | Chỉ lấy về từ cổng, không bao giờ gửi khai báo ngược lên. |
+| K5 | Tự đồng bộ **60 phút một lần**, ngoài ra có nút "Đồng bộ ngay". |
+| K6 | Cả **lễ tân và admin** được xem dữ liệu khai báo và bấm đồng bộ. |
+| K7 | Chỉ có **một** cơ sở lưu trú. |
+
+**Thay thế mục 3 và mục 4 bên dưới:** mục 3a và mục 4a ghi đè lên chỗ nào mâu thuẫn.
+
+## 3a. Lấy phiên đăng nhập trên cùng máy: dùng tiện ích Chrome "TPN Sync"
+- Đã kiểm chứng ngày 17/12:
+  - API cổng **chặn CORS** từ origin khác (preflight trả 403).
+  - Token nằm trong `localStorage` của origin `tbltkbtt.bocongan.gov.vn`.
+  - Vì vậy web mới **không thể** tự đọc token hay gọi thẳng API cổng. Trình duyệt chặn việc này với mọi website.
+- Giải pháp là một **tiện ích Chrome (Manifest V3) cài trên máy lễ tân**:
+  - Quyền `host_permissions`: `https://tbltkbtt.bocongan.gov.vn/*`, `https://api-tbltkbtt.bocongan.gov.vn/*` và domain của web mới.
+  - Khi web mới gửi yêu cầu (bấm nút, hoặc theo hẹn giờ 60 phút qua `chrome.alarms`), tiện ích tìm tab cổng đang đăng nhập, đọc token trong tab đó và **tự gọi API cổng** với token ấy.
+  - Tiện ích gửi các dòng JSON đã lấy được tới `POST /api/portal-sync/ingest` của web mới, kèm cookie phiên của người dùng web mới.
+  - **Token không bao giờ rời trình duyệt.** Server của web mới không lưu token.
+  - Nếu chưa mở hoặc chưa đăng nhập cổng, tiện ích báo "Hãy đăng nhập cổng khai báo lưu trú", kèm link mở trang đăng nhập. Người dùng tự nhập mật khẩu và mã xác nhận.
+- Web mới phát hiện tiện ích qua `externally_connectable` hoặc `postMessage`. Nếu chưa cài thì hiện hướng dẫn cài (cài bằng chế độ "Load unpacked", hoặc gói `.crx` nội bộ).
+- Hạn chế:
+  - Chỉ đồng bộ được khi máy đang bật, Chrome đang mở và vẫn đăng nhập cổng.
+  - Sau mỗi lần cổng bắt đăng nhập lại, có thể phải có người đăng nhập.
+
+## 4a. Ghi dữ liệu (thay cho mục 4)
+1. Lưu bản ghi gốc vào `portal_declaration` (upsert theo `kind + portal_id`, không lưu ảnh).
+2. **Gom thành lượt lưu trú:**
+   - Các bản ghi trùng `soPhong` và `ngayDenCslt` (cùng ngày) gộp vào cùng một `reservation_room`. Người có `regDate` sớm nhất làm khách đại diện.
+   - Khách được upsert vào `guest` theo số giấy tờ hoặc hộ chiếu cùng ngày sinh. Không có giấy tờ thì theo họ tên cùng ngày sinh.
+3. **Trạng thái tính theo ngày hiện tại:**
+   - Có `ngayDiCslt` thì lượt lưu trú là `CHECKED_OUT`, folio **đã tất toán**.
+   - Không có `ngayDiCslt` thì lượt lưu trú là `IN_HOUSE`, phòng có khách. Quá `ngayDiDuKien` thì hiện là khách quá hạn, theo cách web mới đang làm.
+4. Mã đặt phòng sinh theo dãy riêng (ví dụ `K…`), và `legacyCode` để là `KBTT:<kind>:<id>`. Đồng bộ lại chỉ cập nhật, không tạo trùng.
+5. Số phòng trên cổng không có trong danh mục 44 phòng thì bỏ qua bản ghi đó và ghi vào log lần chạy.
+6. Lượt lưu trú do lễ tân tạo trên web mới và lượt lấy từ cổng (cùng phòng, giao ngày) **không được tạo trùng**. Xem mục 7.
 
 ## 1. Mục tiêu
 Lấy **toàn bộ** lượt khai báo lưu trú của khách sạn trên cổng `tbltkbtt.bocongan.gov.vn` (người Việt Nam và người nước ngoài, từ trước tới nay) về web mới, sau đó đồng bộ tự động định kỳ.
@@ -50,7 +91,15 @@ API gốc: `https://api-tbltkbtt.bocongan.gov.vn/client-service`
 - **FE:** trang "Kết nối cổng khai báo" (trạng thái token, lần chạy gần nhất, nút "Đồng bộ ngay") và danh sách lượt khai báo đã lấy về (lọc theo người Việt/người nước ngoài, ngày, phòng).
 - **Vận hành:** job chạy trong container API, cấu hình bằng env: `KBTT_SYNC_INTERVAL_MIN`, `KBTT_TOKEN_KEY`.
 
-## 6. Câu hỏi cho khách hàng
+## 7. Điểm còn mở (cần khách chốt trước khi code phần ghi dữ liệu)
+1. **Số tiền "đã thanh toán":** cổng không có giá hay số tiền. Có 3 cách:
+   - (a) Tính theo giá hạng phòng × số đêm, rồi tạo chứng từ thanh toán. Cách này **làm đổi báo cáo doanh thu và thu ngân**.
+   - (b) Chỉ đánh dấu folio đã tất toán, số tiền 0. Báo cáo doanh thu không đổi.
+   - (c) Như (a), nhưng chứng từ có nguồn "KBTT" và mặc định không tính vào báo cáo thu ngân.
+   - Đề xuất: **(b)**.
+2. **Trùng với dữ liệu nhập tay:** nếu lễ tân đã tạo lượt lưu trú trên web mới cho cùng khách, cùng phòng, cùng ngày, thì **gắn bản ghi cổng vào lượt đó** (không tạo mới). Đề xuất: đồng ý.
+
+## 6. Câu hỏi cho khách hàng (đã trả lời, xem mục 0)
 1. Có cần tải **ảnh giấy tờ** về không? Mặc định là không.
 2. Chỉ **lấy về** (cổng là nguồn chính), hay sau này web mới còn **gửi khai báo lên** cổng? Gửi lên cổng là phần riêng và phức tạp hơn nhiều.
 3. Tần suất đồng bộ mong muốn (5, 15 hay 60 phút) và thời hạn token thực tế. Ví dụ: sau bao lâu thì cổng bắt đăng nhập lại?
